@@ -39,11 +39,10 @@ export function providerConfigs(env = process.env) {
       apiKey: env.XAI_API_KEY,
       model: env.XAI_MODEL || 'grok-3-mini',
     },
-    // Manus：OpenAI Responses API 互換（タスク型のため完了まで待つ）。
-    // 接続先ホストは公式ドキュメントの記載が分かれているため既定値なし（README参照）。
+    // Manus：公式の OpenAI SDK 互換（Responses API）。タスク型のため完了まで待つ。
     manus: {
       kind: 'openai-responses',
-      baseUrl: env.MANUS_BASE_URL,
+      baseUrl: env.MANUS_BASE_URL || 'https://api.manus.im',
       apiKey: env.MANUS_API_KEY,
       authHeader: env.MANUS_AUTH_HEADER || 'API_KEY',
       model: env.MANUS_MODEL || 'manus-1.6-lite',

@@ -113,7 +113,7 @@ export class Council extends EventEmitter {
   setStatus(status) {
     this.state.status = status;
     this.persist();
-    this.emitEvent('status', { status, thinking: this.thinking });
+    this.emitEvent('status', { status, thinking: this.thinking, usage: { ...this.state.usage, limit: this.dailyCallLimit } });
   }
 
   updateSettings(patch) {

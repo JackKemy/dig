@@ -83,6 +83,10 @@ function handleEvent(ev) {
   } else if (ev.type === 'status') {
     state.status = ev.status;
     state.thinking = ev.thinking;
+    if (ev.usage) {
+      state.usage = ev.usage;
+      $('usage').textContent = `本日のAI呼び出し：${state.usage.calls} / ${state.usage.limit} 回`;
+    }
     if (ev.status === 'stopped') stopSpeech();
     renderStatus();
     renderSeats();
@@ -221,6 +225,7 @@ $('btn-menu').onclick = () => {
   const m = $('menu');
   m.hidden = !m.hidden;
   $('btn-menu').setAttribute('aria-expanded', String(!m.hidden));
+  if (!m.hidden) renderVoiceLab();
 };
 $('btn-save-settings').onclick = async () => {
   await api('/api/settings', {
@@ -269,7 +274,7 @@ function loadVoices() {
 }
 if (synth) {
   loadVoices();
-  synth.onvoiceschanged = loadVoices;
+  synth.addEventListener?.('voiceschanged', loadVoices);
 }
 
 function updateVoiceButton() {
@@ -295,15 +300,60 @@ function speakMessage(m) {
   spoken.add(m.id);
   if (!voiceOn || !synth || m.speaker === 'human' || m.speaker === 'system') return;
   const p = participant(m.speaker);
-  if (!p) return;
-  const u = new SpeechSynthesisUtterance(m.text.replace(/@/g, ''));
-  u.lang = 'ja-JP';
+  if (p) enqueueSpeech(p, m.text);
+}
+
+// 声の選択：端末の日本語音声から各AIに割り当て（試聴メニューで変更でき、端末に保存）
+function voiceFor(p) {
+  const saved = localStorage.getItem(`voice:${p.id}`);
+  const found = jaVoices.find((v) => v.voiceURI === saved);
+  if (found) return found;
   const idx = state.participants.filter((x) => x.id !== 'human').findIndex((x) => x.id === p.id);
-  if (jaVoices.length) u.voice = jaVoices[idx % jaVoices.length];
-  u.pitch = p.voice?.pitch ?? 1;
-  u.rate = p.voice?.rate ?? 1;
+  return jaVoices.length ? jaVoices[idx % jaVoices.length] : null;
+}
+
+// 文ごとに区切り、AIごとの「間」と、問いかけの抑揚を付けて順番に読み上げる
+const speechQueue = [];
+let speechTimer = null;
+let speechBusy = false;
+
+function splitSentences(text) {
+  return text
+    .replace(/@/g, '')
+    .split(/(?<=[。！？!?])[\s…]*|…+|\n+/) // 「……」は読まずに間として扱う
+    .map((t) => t.trim())
+    .filter(Boolean);
+}
+
+function enqueueSpeech(p, text) {
+  for (const sentence of splitSentences(text)) speechQueue.push({ p, sentence });
+  if (!speechBusy) playNext();
+}
+
+function playNext() {
+  const item = speechQueue.shift();
+  if (!item) {
+    speechBusy = false;
+    setSpeaking(null);
+    return;
+  }
+  speechBusy = true;
+  const { p, sentence } = item;
+  const v = p.voice || {};
+  const u = new SpeechSynthesisUtterance(sentence);
+  u.lang = 'ja-JP';
+  const voice = voiceFor(p);
+  if (voice) u.voice = voice;
+  const question = /[？?]$/.test(sentence);
+  u.pitch = Math.min(2, (v.pitch ?? 1) + (question ? 0.12 : 0));
+  u.rate = v.rate ?? 1;
   u.onstart = () => setSpeaking(p.id);
-  u.onend = u.onerror = () => setSpeaking(null);
+  u.onend = u.onerror = () => {
+    const next = speechQueue[0];
+    const gap = next && next.p.id === p.id ? (v.pauseMs ?? 250) : 500;
+    if (!next || next.p.id !== p.id) setSpeaking(null);
+    speechTimer = setTimeout(playNext, gap);
+  };
   synth.speak(u);
 }
 
@@ -313,9 +363,53 @@ function setSpeaking(id) {
 }
 
 function stopSpeech() {
+  speechQueue.length = 0;
+  clearTimeout(speechTimer);
+  speechBusy = false;
   synth?.cancel();
   setSpeaking(null);
 }
+
+// ---------- 声の試聴 ----------
+function renderVoiceLab() {
+  const box = $('voice-lab');
+  if (!box || !state) return;
+  box.innerHTML = '';
+  if (!synth) {
+    box.textContent = 'このブラウザは音声読み上げに対応していません';
+    return;
+  }
+  for (const p of state.participants.filter((x) => x.id !== 'human')) {
+    const row = document.createElement('div');
+    row.className = 'voice-row';
+    row.style.setProperty('--c', p.color);
+    const label = document.createElement('div');
+    label.innerHTML = `<b></b>${p.voice?.provisional ? ' <span class="tag">仮</span>' : ''}<div class="style"></div>`;
+    label.querySelector('b').textContent = p.name;
+    label.querySelector('.style').textContent = p.voice?.style || '';
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', `${p.name}の声`);
+    const current = voiceFor(p);
+    for (const v of jaVoices) {
+      const o = document.createElement('option');
+      o.value = v.voiceURI;
+      o.textContent = v.name;
+      if (current && v.voiceURI === current.voiceURI) o.selected = true;
+      select.appendChild(o);
+    }
+    if (!jaVoices.length) select.disabled = true;
+    select.onchange = () => localStorage.setItem(`voice:${p.id}`, select.value);
+    const play = document.createElement('button');
+    play.textContent = '▶ 試聴';
+    play.onclick = () => {
+      stopSpeech();
+      enqueueSpeech(p, p.voice?.sample || `${p.name}です。`);
+    };
+    row.append(label, select, play);
+    box.appendChild(row);
+  }
+}
+if (synth) synth.addEventListener?.('voiceschanged', renderVoiceLab);
 
 // ---------- マイク（人間の音声参加） ----------
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;

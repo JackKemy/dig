@@ -57,6 +57,15 @@ input, textarea {
 .menu[hidden] { display: none; }
 .menu label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 .usage { font-size: 12px; color: var(--muted); }
+.menu { max-height: calc(100dvh - 72px); overflow-y: auto; }
+.voice-lab-wrap summary { cursor: pointer; font-size: 13px; padding: 4px 0; }
+#voice-lab { display: grid; gap: 6px; }
+.voice-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 6px; align-items: center; padding: 6px; border-radius: 8px; background: var(--panel-2); border-left: 3px solid var(--c); }
+.voice-row b { color: var(--c); }
+.voice-row .style { font-size: 11px; color: var(--muted); }
+.voice-row select { grid-column: 1; min-width: 0; background: var(--bg); border: 1px solid #2c3342; border-radius: 6px; padding: 4px; font-size: 12px; }
+.voice-row button { grid-column: 2; grid-row: 1 / span 2; }
+.tag { font-size: 10px; background: #3a2c10; color: var(--accent); border-radius: 4px; padding: 1px 5px; }
 
 .layout {
   flex: 1; min-height: 0;
