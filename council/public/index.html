@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>KEMY AI井戸端会議</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div id="login" class="login" hidden>
+    <form id="login-form" class="login-card">
+      <h1>KEMY AI井戸端会議</h1>
+      <p>合言葉を入力してください</p>
+      <input id="login-token" type="password" autocomplete="current-password" required>
+      <button type="submit">入室</button>
+      <p id="login-error" class="error" role="alert"></p>
+    </form>
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <strong>KEMY AI井戸端会議</strong>
+      <span id="status" class="status">接続中…</span>
+    </div>
+    <div class="controls">
+      <button id="btn-stop" class="danger" title="即時停止">■ 停止</button>
+      <button id="btn-run" title="自動会話を開始・再開">▶ 再開</button>
+      <label class="toggle"><input id="auto" type="checkbox"> 自動会話</label>
+      <button id="btn-voice" aria-pressed="false">🔈 音声OFF</button>
+      <button id="btn-menu" aria-expanded="false">⋯</button>
+    </div>
+  </header>
+
+  <div id="menu" class="menu" hidden>
+    <label>テーマ <input id="topic" maxlength="500" placeholder="会議のテーマ"></label>
+    <label>1回の最大発言数 <input id="max-turns" type="number" min="1" max="50"></label>
+    <label>発言間隔(ミリ秒) <input id="turn-delay" type="number" min="0" max="30000" step="500"></label>
+    <div id="usage" class="usage"></div>
+    <button id="btn-save-settings">設定を保存</button>
+    <button id="btn-reset" class="danger">新しい会議を始める</button>
+  </div>
+
+  <main class="layout">
+    <section class="stage" aria-label="参加者">
+      <div id="seats" class="seats"></div>
+    </section>
+
+    <section class="chat" aria-label="会話">
+      <div id="log" class="log" aria-live="polite"></div>
+      <form id="composer" class="composer">
+        <button type="button" id="btn-mic" title="マイクで発言" hidden>🎤</button>
+        <textarea id="input" rows="1" placeholder="会議に発言する" title="Enterで送信、Shift+Enterで改行"></textarea>
+        <button type="submit">送信</button>
+      </form>
+    </section>
+
+    <aside class="artifacts" aria-label="成果物">
+      <h2>成果物</h2>
+      <ul id="artifact-list"></ul>
+      <div class="preview-wrap">
+        <iframe id="preview" title="成果物プレビュー" sandbox="allow-scripts allow-forms allow-modals"></iframe>
+        <a id="open-artifact" target="_blank" rel="noopener" hidden>別タブで開く</a>
+      </div>
+    </aside>
+  </main>
+
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

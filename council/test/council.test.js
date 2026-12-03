@@ -1,0 +1,202 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Council, extractHtml } from '../src/council.js';
+import { Store } from '../src/store.js';
+import { callProvider, providerConfigs, isConfigured } from '../src/providers.js';
+import { createApp } from '../src/server.js';
+
+const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'council-'));
+const ALL = () => true;
+
+// テスト専用の呼び出し関数（本番では使わない）
+function scripted(replies) {
+  const calls = [];
+  let i = 0;
+  const fn = async (id, req) => {
+    calls.push({ id, prompt: req.prompt });
+    const r = typeof replies === 'function' ? replies(id, i, req) : replies[i % replies.length];
+    i++;
+    return { text: await r, model: 'test' };
+  };
+  fn.calls = calls;
+  return fn;
+}
+
+test('人間の発言のあとMUSEが司会として最初に話し、@指名が次の発言者になる', async () => {
+  const call = scripted((id, i) => (id === 'muse' ? '論点を整理します。@Grok どう思いますか？' : `${id}の意見${i}`));
+  const c = new Council({ call, isConnected: ALL, maxTurns: 3, turnDelayMs: 0 });
+  c.humanSays('新しいアプリを考えよう');
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(call.calls.map((x) => x.id), ['muse', 'grok', 'chatgpt']);
+  assert.equal(c.state.status, 'idle');
+  // 共通会話履歴：後の発言者は前の発言をプロンプトで受け取っている
+  assert.match(call.calls[1].prompt, /論点を整理します/);
+  assert.match(call.calls[1].prompt, /新しいアプリを考えよう/);
+});
+
+test('未接続のAIは発言しない（模擬返信を作らない）', async () => {
+  const call = scripted((id, i) => `発言${i}`);
+  const c = new Council({ call, isConnected: (id) => id === 'chatgpt' || id === 'claude', maxTurns: 4, turnDelayMs: 0 });
+  c.humanSays('テスト');
+  await new Promise((r) => setTimeout(r, 20));
+  assert.ok(call.calls.every((x) => ['chatgpt', 'claude'].includes(x.id)));
+  const ps = c.publicState().participants;
+  assert.equal(ps.find((p) => p.id === 'grok').connected, false);
+  assert.ok(ps.find((p) => p.id === 'chatgpt').verifiedAt);
+});
+
+test('接続AIがいなければ会議を進めず案内を出す', async () => {
+  const c = new Council({ call: scripted(['x']), isConnected: () => false, turnDelayMs: 0 });
+  c.humanSays('こんにちは');
+  await new Promise((r) => setTimeout(r, 10));
+  assert.match(c.state.messages.at(-1).text, /公式接続済みのAIがいない/);
+});
+
+test('停止は即座に効き、停止後に届いた返信は破棄される', async () => {
+  let release;
+  const call = async (id, { signal }) =>
+    new Promise((resolve, reject) => {
+      release = () => resolve({ text: '遅れて届いた返信', model: 'test' });
+      signal.addEventListener('abort', () => {
+        // 中断を無視して後から返信が来るケースも想定し、ここでは reject しない
+      });
+    });
+  const c = new Council({ call, isConnected: ALL, turnDelayMs: 0 });
+  c.humanSays('開始');
+  await new Promise((r) => setTimeout(r, 10));
+  const t0 = Date.now();
+  c.stop();
+  assert.ok(Date.now() - t0 < 1000);
+  assert.equal(c.state.status, 'stopped');
+  release();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.ok(!c.state.messages.some((m) => m.text === '遅れて届いた返信'));
+});
+
+test('停止で発言間の待機も解除され、再開できる', async () => {
+  const call = scripted((id, i) => `意見${i}`);
+  const c = new Council({ call, isConnected: ALL, maxTurns: 3, turnDelayMs: 60000 });
+  c.humanSays('開始');
+  await new Promise((r) => setTimeout(r, 10));
+  c.stop();
+  assert.equal(c.running, false);
+  c.updateSettings({ turnDelayMs: 0 });
+  await c.resume();
+  assert.equal(c.state.status, 'idle');
+  assert.equal(call.calls.length, 4);
+});
+
+test('同じ発言の繰り返しはループとして止める', async () => {
+  const call = scripted(['同じことを言います', '同じことを言います']);
+  const c = new Council({ call, isConnected: ALL, maxTurns: 5, turnDelayMs: 0 });
+  c.humanSays('開始');
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(c.state.status, 'stopped');
+  assert.match(c.state.messages.at(-1).text, /ループ防止/);
+});
+
+test('失敗は1回再試行し、続けば止める', async () => {
+  let n = 0;
+  const call = async () => {
+    n++;
+    throw Object.assign(new Error('HTTP 500'), { retryable: true, status: 500 });
+  };
+  const c = new Council({ call, isConnected: (id) => id === 'claude', maxTurns: 5, turnDelayMs: 0 });
+  c.sleep = async () => {};
+  c.humanSays('開始');
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(n, 4); // 2発言 × (初回+再試行)
+  assert.equal(c.state.status, 'stopped');
+  assert.ok(c.publicState().participants.find((p) => p.id === 'claude').lastError);
+});
+
+test('1日の呼び出し上限で止まる（無断課金防止）', async () => {
+  const call = scripted((id, i) => `意見${i}`);
+  const c = new Council({ call, isConnected: ALL, maxTurns: 10, turnDelayMs: 0, dailyCallLimit: 2 });
+  c.humanSays('開始');
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(call.calls.length, 2);
+  assert.match(c.state.messages.at(-1).text, /上限/);
+});
+
+test('HTML成果物を抽出して保存し、再起動後に履歴を復元する', async () => {
+  const dir = tmpDir();
+  const store = new Store(dir);
+  const call = scripted(['作りました。\n```html\n<!DOCTYPE html><title>タイマー</title><p>hi</p>\n```']);
+  const c = new Council({ call, isConnected: (id) => id === 'manus', store, maxTurns: 1, turnDelayMs: 0 });
+  c.humanSays('タイマーを作って');
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(c.state.artifacts.length, 1);
+  const art = c.state.artifacts[0];
+  assert.equal(art.title, 'タイマー');
+  assert.match(fs.readFileSync(store.artifactPath(art.id), 'utf8'), /<p>hi<\/p>/);
+
+  const c2 = new Council({ call, isConnected: ALL, store: new Store(dir) });
+  assert.equal(c2.state.messages.length, 2);
+  assert.equal(c2.state.status, 'stopped'); // 再起動直後は勝手に進まない
+  assert.ok(c2.state.agentStatus.manus.verifiedAt);
+});
+
+test('extractHtml はコードブロックが無ければ null', () => {
+  assert.equal(extractHtml('ただの文章'), null);
+});
+
+test('providers: 各公式APIの形式でリクエストし、応答を取り出す', async () => {
+  const cfgs = providerConfigs({
+    OPENAI_API_KEY: 'k1', GEMINI_API_KEY: 'k2', ANTHROPIC_API_KEY: 'k3', XAI_API_KEY: 'k4',
+  });
+  assert.equal(isConfigured(cfgs.manus), false);
+  assert.equal(isConfigured(cfgs.muse), false);
+  const seen = [];
+  const fake = async (url, headers, body) => {
+    seen.push({ url, headers, body });
+    if (url.includes('generateContent')) return { candidates: [{ content: { parts: [{ text: 'G' }] } }] };
+    if (url.endsWith('/messages')) return { content: [{ type: 'text', text: 'C' }] };
+    return { choices: [{ message: { content: 'O' } }] };
+  };
+  const req = { system: 'S', prompt: 'P', fetchImpl: fake };
+  assert.equal((await callProvider(cfgs.openai, req)).text, 'O');
+  assert.equal((await callProvider(cfgs.gemini, req)).text, 'G');
+  assert.equal((await callProvider(cfgs.anthropic, req)).text, 'C');
+  assert.equal((await callProvider(cfgs.xai, req)).text, 'O');
+  assert.equal(seen[0].url, 'https://api.openai.com/v1/chat/completions');
+  assert.equal(seen[0].headers.authorization, 'Bearer k1');
+  assert.equal(seen[1].headers['x-goog-api-key'], 'k2');
+  assert.equal(seen[2].headers['x-api-key'], 'k3');
+  assert.equal(seen[2].body.system, 'S');
+  assert.equal(seen[3].url, 'https://api.x.ai/v1/chat/completions');
+  await assert.rejects(callProvider(cfgs.manus, req), /未接続/);
+});
+
+test('server: 合言葉なしではAPIに触れず、ログイン後は操作できる', async () => {
+  const { server } = createApp({
+    env: { COUNCIL_TOKEN: 'secret-word', OPENAI_API_KEY: 'k' },
+    dataDir: tmpDir(),
+    call: async () => ({ text: '了解です', model: 'test' }),
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    assert.equal((await fetch(`${base}/api/state`)).status, 401);
+    assert.equal((await fetch(`${base}/`)).status, 200);
+    const bad = await fetch(`${base}/api/login`, { method: 'POST', body: JSON.stringify({ token: 'x' }) });
+    assert.equal(bad.status, 401);
+    const ok = await fetch(`${base}/api/login`, { method: 'POST', body: JSON.stringify({ token: 'secret-word' }) });
+    const cookie = ok.headers.get('set-cookie').split(';')[0];
+    assert.match(ok.headers.get('set-cookie'), /HttpOnly/);
+    const h = { cookie, 'content-type': 'application/json' };
+    await fetch(`${base}/api/settings`, { method: 'POST', headers: h, body: JSON.stringify({ turnDelayMs: 0, maxTurns: 1 }) });
+    await fetch(`${base}/api/message`, { method: 'POST', headers: h, body: JSON.stringify({ text: 'やあ' }) });
+    await new Promise((r) => setTimeout(r, 30));
+    const st = await (await fetch(`${base}/api/state`, { headers: h })).json();
+    assert.equal(st.participants.length, 7);
+    assert.deepEqual(st.messages.map((m) => m.speaker), ['human', 'chatgpt']);
+    assert.equal((await fetch(`${base}/artifacts/../session`, { headers: h })).status, 404);
+    assert.equal((await fetch(`${base}/../package.json`)).status, 404);
+  } finally {
+    server.close();
+  }
+});
