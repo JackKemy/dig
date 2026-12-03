@@ -7,6 +7,7 @@ import { Council, extractHtml } from '../src/council.js';
 import { Store } from '../src/store.js';
 import { callProvider, providerConfigs, isConfigured } from '../src/providers.js';
 import { createApp } from '../src/server.js';
+import { runCheck } from '../src/check.js';
 
 const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'council-'));
 const ALL = () => true;
@@ -230,4 +231,27 @@ test('server: 合言葉なしではAPIに触れず、ログイン後は操作で
   } finally {
     server.close();
   }
+});
+
+test('check: 接続設定のあるAIだけに1回ずつ問い合わせ、結果を保存して会議に反映する', async () => {
+  const dir = tmpDir();
+  const store = new Store(dir);
+  const seen = [];
+  const call = async (cfg) => {
+    seen.push(cfg.model);
+    if (cfg.model === 'grok-x') throw new Error('HTTP 401: invalid key');
+    return { text: '総合戦略家のChatGPTです。', model: cfg.model };
+  };
+  const logs = [];
+  const results = await runCheck({
+    env: { OPENAI_API_KEY: 'k', OPENAI_MODEL: 'gpt-x', XAI_API_KEY: 'k', XAI_MODEL: 'grok-x' },
+    store, call, log: (l) => logs.push(l),
+  });
+  assert.deepEqual(seen, ['gpt-x', 'grok-x']);
+  assert.equal(results.filter((r) => r.skipped).length, 4);
+  assert.match(logs.at(-1), /1 \/ 6 AI（16.7%）/);
+  const c = new Council({ call: async () => ({ text: '' }), isConnected: ALL, store: new Store(dir) });
+  const ps = c.publicState().participants;
+  assert.ok(ps.find((p) => p.id === 'chatgpt').verifiedAt);
+  assert.match(ps.find((p) => p.id === 'grok').lastError, /401/);
 });

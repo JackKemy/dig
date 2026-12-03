@@ -46,8 +46,22 @@ export class Council extends EventEmitter {
     this.state.settings ??= { auto: true, maxTurns, turnDelayMs };
     this.state.agentStatus ??= {};
     this.state.usage ??= { date: today(), calls: 0 };
+    this.mergeCheckResults(store?.loadCheck());
     // 再起動時は必ず停止状態から始める（勝手に課金が走らないように）
     this.state.status = this.state.messages.length ? 'stopped' : 'idle';
+  }
+
+  // npm run check の結果を参加者の確認状況に反映
+  mergeCheckResults(check) {
+    for (const r of check?.results || []) {
+      if (r.skipped) continue;
+      const prev = this.state.agentStatus[r.id] || {};
+      if (r.ok) {
+        this.state.agentStatus[r.id] = { ...prev, verifiedAt: prev.verifiedAt || r.at, model: r.model };
+      } else if (!prev.lastErrorAt || prev.lastErrorAt < r.at) {
+        this.state.agentStatus[r.id] = { ...prev, lastError: r.error, lastErrorAt: r.at };
+      }
+    }
   }
 
   freshState({ maxTurns = 12, turnDelayMs = 1500 } = {}) {
