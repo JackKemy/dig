@@ -1,0 +1,12 @@
+{
+  "name": "kemy-ai-council",
+  "version": "0.3.0",
+  "private": true,
+  "description": "KEMY AI井戸端会議 — 人間1人＋AI6人の会議システム",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  }
+}

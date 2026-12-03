@@ -1,0 +1,47 @@
+// 会話履歴・成果物・進捗の保存と復元（再起動後も続きから）
+import fs from 'node:fs';
+import path from 'node:path';
+
+export class Store {
+  constructor(dir) {
+    this.dir = dir;
+    this.file = path.join(dir, 'session.json');
+    this.artifactDir = path.join(dir, 'artifacts');
+    this.archiveDir = path.join(dir, 'archive');
+    for (const d of [dir, this.artifactDir, this.archiveDir]) fs.mkdirSync(d, { recursive: true });
+  }
+
+  load() {
+    try {
+      return JSON.parse(fs.readFileSync(this.file, 'utf8'));
+    } catch (err) {
+      if (err.code === 'ENOENT') return null;
+      // 壊れたファイルは退避して新規開始
+      const bad = `${this.file}.broken-${Date.now()}`;
+      fs.renameSync(this.file, bad);
+      console.error(`保存データを読めなかったため ${bad} に退避しました: ${err.message}`);
+      return null;
+    }
+  }
+
+  save(state) {
+    const tmp = `${this.file}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(state, null, 2));
+    fs.renameSync(tmp, this.file);
+  }
+
+  archive(state) {
+    if (!state?.messages?.length) return;
+    const file = path.join(this.archiveDir, `${state.meetingId}.json`);
+    fs.writeFileSync(file, JSON.stringify(state, null, 2));
+  }
+
+  saveArtifact(id, html) {
+    fs.writeFileSync(this.artifactPath(id), html);
+  }
+
+  artifactPath(id) {
+    if (!/^[a-z0-9-]+$/.test(id)) throw new Error('invalid artifact id');
+    return path.join(this.artifactDir, `${id}.html`);
+  }
+}

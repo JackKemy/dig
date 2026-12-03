@@ -1,0 +1,225 @@
+// KEMY AI井戸端会議 サーバー（依存パッケージなし）
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { AGENTS } from './agents.js';
+import { providerConfigs, isConfigured, callProvider } from './providers.js';
+import { Council } from './council.js';
+import { Store } from './store.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+export function loadDotEnv(file = path.join(ROOT, '.env')) {
+  if (!fs.existsSync(file)) return;
+  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
+    if (!m || line.trim().startsWith('#')) continue;
+    const value = m[2].replace(/^(['"])(.*)\1$/, '$2');
+    if (process.env[m[1]] === undefined) process.env[m[1]] = value;
+  }
+}
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.json': 'application/json',
+};
+
+function safeEqual(a, b) {
+  const ab = Buffer.from(String(a));
+  const bb = Buffer.from(String(b));
+  return ab.length === bb.length && timingSafeEqual(ab, bb);
+}
+
+function parseCookies(header = '') {
+  return Object.fromEntries(
+    header
+      .split(';')
+      .map((p) => p.trim().split('='))
+      .filter(([k]) => k)
+      .map(([k, ...v]) => [k, decodeURIComponent(v.join('='))]),
+  );
+}
+
+async function readJson(req, limit = 64 * 1024) {
+  let size = 0;
+  const chunks = [];
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) throw Object.assign(new Error('too large'), { status: 413 });
+    chunks.push(chunk);
+  }
+  if (!chunks.length) return {};
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw Object.assign(new Error('invalid json'), { status: 400 });
+  }
+}
+
+function send(res, status, body, headers = {}) {
+  const isObj = typeof body === 'object' && !Buffer.isBuffer(body);
+  res.writeHead(status, {
+    'content-type': isObj ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8',
+    'cache-control': 'no-store',
+    ...headers,
+  });
+  res.end(isObj ? JSON.stringify(body) : body);
+}
+
+export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data'), call } = {}) {
+  const configs = providerConfigs(env);
+  const providerOf = (agentId) => configs[AGENTS.find((a) => a.id === agentId)?.provider];
+  const token = env.COUNCIL_TOKEN || randomBytes(12).toString('base64url');
+  const generatedToken = !env.COUNCIL_TOKEN;
+
+  const store = new Store(dataDir);
+  const council = new Council({
+    store,
+    isConnected: (id) => isConfigured(providerOf(id)),
+    call: call || ((id, req) => callProvider(providerOf(id), req)),
+    dailyCallLimit: Number(env.DAILY_CALL_LIMIT) || 200,
+    maxTurns: Number(env.MAX_TURNS_PER_RUN) || 12,
+  });
+
+  const clients = new Set();
+  council.on('event', (ev) => {
+    const data = `data: ${JSON.stringify(ev)}\n\n`;
+    for (const res of clients) res.write(data);
+  });
+
+  const authed = (req) => {
+    const cookie = parseCookies(req.headers.cookie).council_token;
+    const bearer = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    return (cookie && safeEqual(cookie, token)) || (bearer && safeEqual(bearer, token));
+  };
+
+  const securityHeaders = {
+    'x-content-type-options': 'nosniff',
+    'referrer-policy': 'no-referrer',
+    'x-robots-tag': 'noindex, nofollow',
+  };
+
+  async function handle(req, res) {
+    const url = new URL(req.url, 'http://localhost');
+    const p = url.pathname;
+    for (const [k, v] of Object.entries(securityHeaders)) res.setHeader(k, v);
+
+    if (req.method === 'POST' && p === '/api/login') {
+      const body = await readJson(req);
+      if (!body.token || !safeEqual(body.token, token)) return send(res, 401, { error: '合言葉が違います' });
+      const secure = req.headers['x-forwarded-proto'] === 'https' || req.socket.encrypted ? '; Secure' : '';
+      return send(res, 200, { ok: true }, {
+        'set-cookie': `council_token=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${secure}`,
+      });
+    }
+
+    // 静的ファイル（ログイン画面を含むため認証不要）
+    if (req.method === 'GET' && !p.startsWith('/api/') && !p.startsWith('/artifacts/')) {
+      const file = path.join(ROOT, 'public', p === '/' ? 'index.html' : path.normalize(p).replace(/^([/\\])+/, ''));
+      if (!file.startsWith(path.join(ROOT, 'public'))) return send(res, 404, 'not found');
+      fs.readFile(file, (err, buf) => {
+        if (err) return send(res, 404, 'not found');
+        res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });
+        res.end(buf);
+      });
+      return;
+    }
+
+    if (!authed(req)) return send(res, 401, { error: 'unauthorized' });
+
+    if (req.method === 'GET' && p.startsWith('/artifacts/')) {
+      const id = p.slice('/artifacts/'.length);
+      let file;
+      try {
+        file = store.artifactPath(id);
+      } catch {
+        return send(res, 404, 'not found');
+      }
+      return fs.readFile(file, (err, buf) => {
+        if (err) return send(res, 404, 'not found');
+        res.writeHead(200, {
+          'content-type': 'text/html; charset=utf-8',
+          // 成果物は会議室のCookieやAPIに触れられない隔離環境で動かす
+          'content-security-policy': "sandbox allow-scripts allow-forms allow-modals; frame-ancestors 'self'",
+          'cache-control': 'no-store',
+        });
+        res.end(buf);
+      });
+    }
+
+    if (req.method === 'GET' && p === '/api/events') {
+      res.writeHead(200, {
+        'content-type': 'text/event-stream; charset=utf-8',
+        'cache-control': 'no-store',
+        connection: 'keep-alive',
+        'x-accel-buffering': 'no',
+      });
+      res.write(`data: ${JSON.stringify({ type: 'state', state: council.publicState() })}\n\n`);
+      clients.add(res);
+      const ping = setInterval(() => res.write(': ping\n\n'), 25000);
+      req.on('close', () => {
+        clearInterval(ping);
+        clients.delete(res);
+      });
+      return;
+    }
+
+    if (req.method === 'GET' && p === '/api/state') return send(res, 200, council.publicState());
+
+    if (req.method === 'POST') {
+      const body = await readJson(req);
+      switch (p) {
+        case '/api/message': {
+          const msg = council.humanSays(body.text);
+          return msg ? send(res, 200, { ok: true, message: msg }) : send(res, 400, { error: 'empty' });
+        }
+        case '/api/run':
+          council.resume();
+          return send(res, 200, { ok: true });
+        case '/api/stop':
+          council.stop();
+          return send(res, 200, { ok: true });
+        case '/api/settings':
+          council.updateSettings(body);
+          return send(res, 200, { ok: true });
+        case '/api/reset':
+          council.reset();
+          return send(res, 200, { ok: true });
+        default:
+      }
+    }
+    return send(res, 404, { error: 'not found' });
+  }
+
+  const server = http.createServer((req, res) => {
+    handle(req, res).catch((err) => {
+      if (!res.headersSent) send(res, err.status || 500, { error: err.status ? err.message : 'server error' });
+      if (!err.status) console.error(err);
+    });
+  });
+
+  return { server, council, token, generatedToken, configs };
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  loadDotEnv();
+  const host = process.env.HOST || '127.0.0.1';
+  const port = Number(process.env.PORT) || 8787;
+  const { server, token, generatedToken, configs } = createApp();
+  server.listen(port, host, () => {
+    console.log(`KEMY AI井戸端会議: http://${host}:${port}`);
+    console.log(generatedToken ? `合言葉（今回限り・.env の COUNCIL_TOKEN で固定可）: ${token}` : '合言葉: .env の COUNCIL_TOKEN');
+    for (const a of AGENTS) {
+      const cfg = configs[a.provider];
+      console.log(`  ${a.name.padEnd(8)} ${isConfigured(cfg) ? `接続設定あり (${cfg.model})` : '未接続'}`);
+    }
+    if (host !== '127.0.0.1' && host !== 'localhost') {
+      console.warn('注意: HOST が 127.0.0.1 以外です。一般公開されないようネットワーク設定を確認してください。');
+    }
+  });
+}

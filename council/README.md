@@ -1,0 +1,84 @@
+# KEMY AI井戸端会議 — 会議システム本体
+
+人間1人＋AI6人（ChatGPT・Gemini・Claude・Manus・MUSE・Grok）が同じ会議室で、文字と音声で議論・共同制作するシステムです。仕様は [docs/SPEC_V3.md](docs/SPEC_V3.md) を参照してください。
+
+- 依存パッケージなし（Node.js 20以上だけで動きます）
+- APIキーが無いAIは「未接続」と表示され、**模擬返信は一切作りません**
+- 既定では `127.0.0.1` だけで待ち受け、合言葉なしでは入れません
+
+## 起動（Windows / PC）
+
+```powershell
+cd council
+copy .env.example .env   # .env を開いて APIキーと COUNCIL_TOKEN を設定
+npm start
+```
+
+ブラウザで `http://127.0.0.1:8787` を開き、合言葉（`COUNCIL_TOKEN`）で入室します。起動時のログに、各AIの接続設定の有無が表示されます。
+
+テスト：`npm test`
+
+## iPhone から使う（Tailscale・非公開HTTPS）
+
+サーバーは `127.0.0.1` のまま、Tailscale Serve に HTTPS を任せます。tailnet（自分の端末）の中だけで有効な証明書付きHTTPSになり、一般公開はされません。
+
+```powershell
+tailscale serve --bg --https=443 http://127.0.0.1:8787
+tailscale serve status   # https://<PC名>.<tailnet名>.ts.net が表示される
+```
+
+- iPhone 側も Tailscale にログインし、表示された `https://…ts.net` を Safari で開きます。
+- **`tailscale funnel` は使わないでください**（インターネットに公開されます）。
+- Tailscale 管理画面で MagicDNS と HTTPS 証明書を有効にしておく必要があります。
+- マイク（音声入力）は HTTPS でないと Safari が許可しないため、この経路が必要です。
+
+## 公式AIの接続
+
+`.env` に各社の正規APIキーを設定します。
+
+| AI | 接続先 | 設定 |
+|---|---|---|
+| ChatGPT | OpenAI API | `OPENAI_API_KEY`, `OPENAI_MODEL` |
+| Gemini | Google Gemini API | `GEMINI_API_KEY`, `GEMINI_MODEL` |
+| Claude | Anthropic API | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` |
+| Grok | xAI API | `XAI_API_KEY`, `XAI_MODEL` |
+| Manus | OpenAI互換API（要確認） | `MANUS_BASE_URL`, `MANUS_API_KEY`, `MANUS_MODEL` |
+| MUSE | OpenAI互換API（要確認） | `MUSE_BASE_URL`, `MUSE_API_KEY`, `MUSE_MODEL` |
+
+- モデル名の既定値は例です。各社の管理画面で利用可能なモデル名を確認して設定してください。
+- Manus と MUSE は正規の公式エンドポイントが未確認のため、既定の接続先はありません。公式のチャットAPI（OpenAI互換）のURLが分かったら設定してください。互換でない場合は `src/providers.js` に接続方式を追加します。
+- 実際に返信が届いたAIは、画面上で「実返信確認済み」になり、`data/session.json` の `agentStatus.<id>.verifiedAt` に日時が記録されます（完成条件1の確認に使えます）。
+
+## しくみ
+
+| 仕様の完成条件 | 実装 |
+|---|---|
+| 2. 7人参加の会議室 | 参加者パネルに人間＋6AIを表示（`public/app.js`） |
+| 3. 共通会話履歴 | 全AIが直近30発言を共有してから発言（`Council.buildPrompt`） |
+| 4. 自然な自動連続会話 | 人間の発言後、AI同士が自動で発言を続ける。`@名前` で指名された参加者が次に話す |
+| 5. 個性・性格 | `src/agents.js` のキャラクター設定（本人を名乗らない） |
+| 6・7. 音声・音声会議 | ブラウザの音声合成で、AIごとに声の高さ・速さを変えて読み上げ。🎤で人間も音声発言（本人の声の複製はしない） |
+| 8. キャラクターアニメーション | 発言中は口と頭が動き、考え中は「…」を表示 |
+| 9. 司会・役割分担 | MUSE が人間の発言を最初に受け、4発言ごとに論点整理と指名 |
+| 10. 共同制作 | AIが ```html ブロックを書くと成果物として保存し、右側でそのまま動かせる |
+| 11. 即時停止・再開 | ■停止で通信を即中断。停止後に届いた返信は破棄。▶再開で続きから |
+| 12. 保存・復元 | `data/session.json` に毎回保存。再起動後は停止状態で復元（勝手に再開しない） |
+| 13. エラー処理 | タイムアウト・通信障害・429は1回だけ再試行。失敗が続く／同じ発言の繰り返し（ループ）で自動停止 |
+| 14. プレビューと完成版の一致 | プレビューと「別タブで開く」は同じファイルを同じURLで表示 |
+| 17. 安全性 | 合言葉＋HttpOnly Cookie、127.0.0.1待ち受け、1日の呼び出し上限（`DAILY_CALL_LIMIT`）、成果物は隔離（sandbox）して実行、`.env` はコミット対象外 |
+
+1・15・16・18（実返信・PC実機・iPhone実機・最終統合試験）は、実際のAPIキーと実機での確認が必要です。このリポジトリのテストは偽の応答を使った動作確認であり、完成判定にはなりません。
+
+## ファイル
+
+```
+council/
+  src/agents.js     6AIのキャラクター設定
+  src/providers.js  各社公式APIへの接続
+  src/council.js    会議エンジン（発言順・停止/再開・エラー処理・保存）
+  src/store.js      保存と復元
+  src/server.js     HTTPサーバー・認証・リアルタイム配信
+  public/           画面（PC・iPhone共通）
+  test/             自動テスト
+  data/             会話・成果物の保存先（自動作成・コミットしない）
+```
