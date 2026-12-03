@@ -36,6 +36,19 @@ export class Store {
     fs.writeFileSync(file, JSON.stringify(state, null, 2));
   }
 
+  // 接続確認（npm run check）の最新結果
+  saveCheck(result) {
+    fs.writeFileSync(path.join(this.dir, 'check.json'), JSON.stringify(result, null, 2));
+  }
+
+  loadCheck() {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(this.dir, 'check.json'), 'utf8'));
+    } catch {
+      return null;
+    }
+  }
+
   saveArtifact(id, html) {
     fs.writeFileSync(this.artifactPath(id), html);
   }
