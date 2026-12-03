@@ -13,7 +13,7 @@
     {"id": "gemini", "name": "Gemini", "title": "天才研究者", "role": "研究・調査・技術分析", "voice": "穏やかで明瞭な知的音声", "official_reply": "unverified"},
     {"id": "claude", "name": "Claude", "title": "慎重な論理学者", "role": "矛盾の発見・品質管理・安全性", "voice": "静かで丁寧な落ち着いた音声", "official_reply": "unverified"},
     {"id": "manus", "name": "Manus", "title": "実行型エンジニア", "role": "実装・操作・制作・検証", "voice": "テンポがよく明快な音声", "official_reply": "unverified"},
-    {"id": "muse", "name": "MUSE", "title": "会議の司令塔", "role": "司会・進行・役割分担・調整", "voice": "聞き取りやすい安定した音声", "official_reply": "in_progress", "note": "実際の開発元・責任者との関係は要確認"},
+    {"id": "muse", "name": "MUSE", "title": "会議の司令塔", "role": "司会・進行・役割分担・調整", "voice": "聞き取りやすい安定した音声", "official_reply": "in_progress", "note": "Meta の Muse モデル（Meta Model API）。2026-12-03 確認"},
     {"id": "grok", "name": "Grok", "title": "常識破壊型の革命家", "role": "反論・常識の再検討・革新的な提案", "voice": "低めで独特の間を持つ音声", "official_reply": "unverified"}
   ],
   "character_policy": {

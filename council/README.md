@@ -42,11 +42,13 @@ tailscale serve status   # https://<PC名>.<tailnet名>.ts.net が表示され�
 | Gemini | Google Gemini API | `GEMINI_API_KEY`, `GEMINI_MODEL` |
 | Claude | Anthropic API | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` |
 | Grok | xAI API | `XAI_API_KEY`, `XAI_MODEL` |
-| Manus | OpenAI互換API（要確認） | `MANUS_BASE_URL`, `MANUS_API_KEY`, `MANUS_MODEL` |
-| MUSE | OpenAI互換API（要確認） | `MUSE_BASE_URL`, `MUSE_API_KEY`, `MUSE_MODEL` |
+| Manus | Manus API（OpenAI Responses API互換） | `MANUS_BASE_URL`, `MANUS_API_KEY`, `MANUS_AUTH_HEADER`, `MANUS_MODEL` |
+| MUSE | Meta Model API（Muse Spark、OpenAI互換） | `MUSE_API_KEY`, `MUSE_MODEL`（接続先は `https://api.meta.ai/v1` が既定） |
 
 - モデル名の既定値は例です。各社の管理画面で利用可能なモデル名を確認して設定してください。
-- Manus と MUSE は正規の公式エンドポイントが未確認のため、既定の接続先はありません。公式のチャットAPI（OpenAI互換）のURLが分かったら設定してください。互換でない場合は `src/providers.js` に接続方式を追加します。
+- **MUSE** は Meta の Muse モデルとして、Meta Model API（[dev.meta.ai](https://dev.meta.ai/docs/quickstart)）に接続します。キーは dev.meta.ai のダッシュボードで発行します。モデル名の既定は `muse-spark-1.3` です。
+- **Manus** は公式の「OpenAI SDK互換」（Responses API）で接続します。Manusはタスク型のエージェントなので、タスクが完了するまで数秒おきに状態を確認して待ちます（上限 `MANUS_TIMEOUT_MS`、■停止で即中断）。公式ページ内で接続先の記載が `https://api.manus.im` と `https://api.manus.ai` に分かれているため既定値は置いていません。[互換ページ](https://open.manus.im/docs/v1/openai-compatibility/overview) で確認して `MANUS_BASE_URL` に設定してください。キーは Manus の設定画面（API連携）で発行します。
+- ManusとMUSEの接続形式は公式ページの検索結果をもとに実装したもので、実際のキーでの確認はまだです。
 - 実際に返信が届いたAIは、画面上で「実返信確認済み」になり、`data/session.json` の `agentStatus.<id>.verifiedAt` に日時が記録されます（完成条件1の確認に使えます）。
 
 ## しくみ

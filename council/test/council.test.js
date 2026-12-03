@@ -151,7 +151,7 @@ test('providers: 各公式APIの形式でリクエストし、応答を取り出
   assert.equal(isConfigured(cfgs.manus), false);
   assert.equal(isConfigured(cfgs.muse), false);
   const seen = [];
-  const fake = async (url, headers, body) => {
+  const fake = async (method, url, headers, body) => {
     seen.push({ url, headers, body });
     if (url.includes('generateContent')) return { candidates: [{ content: { parts: [{ text: 'G' }] } }] };
     if (url.endsWith('/messages')) return { content: [{ type: 'text', text: 'C' }] };
@@ -169,6 +169,37 @@ test('providers: 各公式APIの形式でリクエストし、応答を取り出
   assert.equal(seen[2].body.system, 'S');
   assert.equal(seen[3].url, 'https://api.x.ai/v1/chat/completions');
   await assert.rejects(callProvider(cfgs.manus, req), /未接続/);
+  // MUSE は Meta Model API が既定
+  assert.equal(cfgs.muse.baseUrl, 'https://api.meta.ai/v1');
+});
+
+test('providers: Manus は Responses API でタスク完了まで待つ', async () => {
+  const cfg = providerConfigs({ MANUS_BASE_URL: 'https://manus.example/v1/', MANUS_API_KEY: 'mk' }).manus;
+  const seen = [];
+  let polls = 0;
+  const fake = async (method, url, headers, body) => {
+    seen.push({ method, url, headers, body });
+    if (method === 'POST') return { id: 'r1', status: 'in_progress' };
+    polls++;
+    if (polls < 2) return { id: 'r1', status: 'in_progress' };
+    return { id: 'r1', status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: '実装しました' }] }] };
+  };
+  const out = await callProvider(cfg, { system: 'S', prompt: 'P', fetchImpl: fake, pollMs: 1 });
+  assert.equal(out.text, '実装しました');
+  assert.equal(seen[0].url, 'https://manus.example/v1/responses');
+  assert.equal(seen[0].headers.API_KEY, 'mk');
+  assert.equal(seen[0].body.instructions, 'S');
+  assert.equal(seen[1].url, 'https://manus.example/v1/responses/r1');
+  assert.equal(seen.length, 3);
+
+  const failed = async (method) => (method === 'POST' ? { id: 'r2', status: 'failed' } : null);
+  await assert.rejects(callProvider(cfg, { system: 'S', prompt: 'P', fetchImpl: failed }), /完了しませんでした/);
+
+  const ctrl = new AbortController();
+  const hang = async (method) => ({ id: 'r3', status: 'in_progress' });
+  const p = callProvider(cfg, { system: 'S', prompt: 'P', fetchImpl: hang, pollMs: 50, signal: ctrl.signal });
+  ctrl.abort();
+  await assert.rejects(p);
 });
 
 test('server: 合言葉なしではAPIに触れず、ログイン後は操作できる', async () => {

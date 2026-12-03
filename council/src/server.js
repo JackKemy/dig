@@ -84,6 +84,7 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     call: call || ((id, req) => callProvider(providerOf(id), req)),
     dailyCallLimit: Number(env.DAILY_CALL_LIMIT) || 200,
     maxTurns: Number(env.MAX_TURNS_PER_RUN) || 12,
+    timeoutFor: (id) => providerOf(id)?.timeoutMs || 90000,
   });
 
   const clients = new Set();
