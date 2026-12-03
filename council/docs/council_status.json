@@ -1,0 +1,52 @@
+{
+  "project": "COUNCIL_OFFICIAL_V2",
+  "spec_version": "V3",
+  "spec_date": "2026-12-02",
+  "status": "開発継続中",
+  "source_note": "前回報告ベース。今回新たなPC接続・実機試験による再確認は未実施。",
+  "top_priorities": [
+    "非公開HTTPS接続の正常化",
+    "残り5AIの公式実返信の取得"
+  ],
+  "agents": [
+    {"id": "chatgpt", "name": "ChatGPT", "title": "総合戦略家", "role": "総合判断・設計・問題解決", "voice": "落ち着いた知的な低音", "official_reply": "verified"},
+    {"id": "gemini", "name": "Gemini", "title": "天才研究者", "role": "研究・調査・技術分析", "voice": "穏やかで明瞭な知的音声", "official_reply": "unverified"},
+    {"id": "claude", "name": "Claude", "title": "慎重な論理学者", "role": "矛盾の発見・品質管理・安全性", "voice": "静かで丁寧な落ち着いた音声", "official_reply": "unverified"},
+    {"id": "manus", "name": "Manus", "title": "実行型エンジニア", "role": "実装・操作・制作・検証", "voice": "テンポがよく明快な音声", "official_reply": "unverified"},
+    {"id": "muse", "name": "MUSE", "title": "会議の司令塔", "role": "司会・進行・役割分担・調整", "voice": "聞き取りやすい安定した音声", "official_reply": "in_progress", "note": "実際の開発元・責任者との関係は要確認"},
+    {"id": "grok", "name": "Grok", "title": "常識破壊型の革命家", "role": "反論・常識の再検討・革新的な提案", "voice": "低めで独特の間を持つ音声", "official_reply": "unverified"}
+  ],
+  "character_policy": {
+    "personas_are_original": true,
+    "no_impersonation": true,
+    "no_voice_cloning": true
+  },
+  "completion_criteria": [
+    {"id": 1, "name": "公式6AIの実返信", "passed": false},
+    {"id": 2, "name": "7人参加の会議室", "passed": false},
+    {"id": 3, "name": "共通会話履歴", "passed": false},
+    {"id": 4, "name": "自然な自動連続会話", "passed": false},
+    {"id": 5, "name": "開発者を参考にした個性・性格", "passed": false},
+    {"id": 6, "name": "開発者を参考にした音声", "passed": false},
+    {"id": 7, "name": "全員参加の音声会議", "passed": false},
+    {"id": 8, "name": "キャラクターアニメーション", "passed": false},
+    {"id": 9, "name": "自動役割分担・司会", "passed": false},
+    {"id": 10, "name": "共同開発・制作", "passed": false},
+    {"id": 11, "name": "即時停止・再開（1秒以内）", "passed": false},
+    {"id": 12, "name": "保存・復元", "passed": false},
+    {"id": 13, "name": "エラー処理", "passed": false},
+    {"id": 14, "name": "プレビューと完成版の一致", "passed": false},
+    {"id": 15, "name": "PC実機検証（Windows）", "passed": false},
+    {"id": 16, "name": "iPhone実機検証（Safari）", "passed": false},
+    {"id": 17, "name": "安全性・アクセス制御", "passed": false},
+    {"id": 18, "name": "最終統合試験（実環境）", "passed": false}
+  ],
+  "environment": {
+    "dev_pc": "DESKTOP-J6RJD7G",
+    "phone": "iPhone 15",
+    "connection": "Tailscale・非公開HTTPS",
+    "scheduled_run": "毎日20:25",
+    "billing_policy": "無断課金禁止",
+    "publish_policy": "一般公開禁止"
+  }
+}
