@@ -42,11 +42,13 @@ tailscale serve status   # https://<PC名>.<tailnet名>.ts.net が表示され�
 | Gemini | Google Gemini API | `GEMINI_API_KEY`, `GEMINI_MODEL` |
 | Claude | Anthropic API | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` |
 | Grok | xAI API | `XAI_API_KEY`, `XAI_MODEL` |
-| Manus | OpenAI互換API（要確認） | `MANUS_BASE_URL`, `MANUS_API_KEY`, `MANUS_MODEL` |
-| MUSE | OpenAI互換API（要確認） | `MUSE_BASE_URL`, `MUSE_API_KEY`, `MUSE_MODEL` |
+| Manus | Manus API（OpenAI Responses API互換） | `MANUS_BASE_URL`, `MANUS_API_KEY`, `MANUS_AUTH_HEADER`, `MANUS_MODEL` |
+| MUSE | Meta Model API（Muse Spark、OpenAI互換） | `MUSE_API_KEY`, `MUSE_MODEL`（接続先は `https://api.meta.ai/v1` が既定） |
 
 - モデル名の既定値は例です。各社の管理画面で利用可能なモデル名を確認して設定してください。
-- Manus と MUSE は正規の公式エンドポイントが未確認のため、既定の接続先はありません。公式のチャットAPI（OpenAI互換）のURLが分かったら設定してください。互換でない場合は `src/providers.js` に接続方式を追加します。
+- **MUSE** は Meta の Muse モデルとして、Meta Model API（[dev.meta.ai](https://dev.meta.ai/docs/quickstart)）に接続します。キーは dev.meta.ai のダッシュボードで発行します。モデル名の既定は `muse-spark-1.3` です。
+- **Manus** は公式の「OpenAI SDK互換」（Responses API）で接続します。Manusはタスク型のエージェントなので、タスクが完了するまで数秒おきに状態を確認して待ちます（上限 `MANUS_TIMEOUT_MS`、■停止で即中断）。接続先の既定値は、公式の[互換ページ](https://open.manus.im/docs/v1/openai-compatibility/overview)の記載どおり `https://api.manus.im` です（通常のREST APIは `https://api.manus.ai` と案内されているため、つながらない場合は `MANUS_BASE_URL` で切り替えてください）。キーは Manus の設定画面（API連携）で発行します。
+- ManusとMUSEの接続形式は公式ページの検索結果をもとに実装したもので、実際のキーでの確認はまだです。
 - 実際に返信が届いたAIは、画面上で「実返信確認済み」になり、`data/session.json` の `agentStatus.<id>.verifiedAt` に日時が記録されます（完成条件1の確認に使えます）。
 
 ## しくみ
@@ -57,7 +59,7 @@ tailscale serve status   # https://<PC名>.<tailnet名>.ts.net が表示され�
 | 3. 共通会話履歴 | 全AIが直近30発言を共有してから発言（`Council.buildPrompt`） |
 | 4. 自然な自動連続会話 | 人間の発言後、AI同士が自動で発言を続ける。`@名前` で指名された参加者が次に話す |
 | 5. 個性・性格 | `src/agents.js` のキャラクター設定（本人を名乗らない） |
-| 6・7. 音声・音声会議 | ブラウザの音声合成で、AIごとに声の高さ・速さを変えて読み上げ。🎤で人間も音声発言（本人の声の複製はしない） |
+| 6・7. 音声・音声会議 | 有料の音声モデルは使わず、端末の音声合成で読み上げ。AIごとに声の高さ・速さ・文の間（Grokは長めの間）・問いかけの抑揚を変える。ManusとMUSEは公式の音声が無いため「仮」の声をイメージで設定。⋯メニューの「声の試聴・変更」で聴き比べ・声の種類の変更ができる。🎤で人間も音声発言（本人の声の複製はしない） |
 | 8. キャラクターアニメーション | 発言中は口と頭が動き、考え中は「…」を表示 |
 | 9. 司会・役割分担 | MUSE が人間の発言を最初に受け、4発言ごとに論点整理と指名 |
 | 10. 共同制作 | AIが ```html ブロックを書くと成果物として保存し、右側でそのまま動かせる |

@@ -29,13 +29,14 @@ export class Council extends EventEmitter {
    * @param {(agentId:string) => boolean} opts.isConnected
    * @param {import('./store.js').Store} [opts.store]
    */
-  constructor({ call, isConnected, store, dailyCallLimit = 200, maxTurns = 12, turnDelayMs = 1500, timeoutMs = 90000 }) {
+  constructor({ call, isConnected, store, dailyCallLimit = 200, maxTurns = 12, turnDelayMs = 1500, timeoutMs = 90000, timeoutFor }) {
     super();
     this.call = call;
     this.isConnected = isConnected;
     this.store = store;
     this.dailyCallLimit = dailyCallLimit;
     this.timeoutMs = timeoutMs;
+    this.timeoutFor = timeoutFor || (() => timeoutMs);
     this.epoch = 0;
     this.running = false;
     this.controller = null;
@@ -112,7 +113,7 @@ export class Council extends EventEmitter {
   setStatus(status) {
     this.state.status = status;
     this.persist();
-    this.emitEvent('status', { status, thinking: this.thinking });
+    this.emitEvent('status', { status, thinking: this.thinking, usage: { ...this.state.usage, limit: this.dailyCallLimit } });
   }
 
   updateSettings(patch) {
@@ -309,7 +310,7 @@ export class Council extends EventEmitter {
     for (let attempt = 0; attempt < 2; attempt++) {
       const controller = new AbortController();
       this.controller = controller;
-      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(this.timeoutMs)]);
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(this.timeoutFor(agent.id))]);
       try {
         const { text, model } = await this.call(agent.id, { ...req, signal });
         if (epoch !== this.epoch) return 'discarded';

@@ -38,6 +38,11 @@
     <label>1回の最大発言数 <input id="max-turns" type="number" min="1" max="50"></label>
     <label>発言間隔(ミリ秒) <input id="turn-delay" type="number" min="0" max="30000" step="500"></label>
     <div id="usage" class="usage"></div>
+    <details class="voice-lab-wrap">
+      <summary>声の試聴・変更</summary>
+      <p class="usage">「仮」はイメージとして作った声です。声の種類は端末に入っている日本語音声から選べます。</p>
+      <div id="voice-lab"></div>
+    </details>
     <button id="btn-save-settings">設定を保存</button>
     <button id="btn-reset" class="danger">新しい会議を始める</button>
   </div>

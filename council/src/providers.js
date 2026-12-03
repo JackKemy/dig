@@ -39,17 +39,21 @@ export function providerConfigs(env = process.env) {
       apiKey: env.XAI_API_KEY,
       model: env.XAI_MODEL || 'grok-3-mini',
     },
+    // Manus：公式の OpenAI SDK 互換（Responses API）。タスク型のため完了まで待つ。
     manus: {
-      kind: 'openai-chat',
-      baseUrl: env.MANUS_BASE_URL,
+      kind: 'openai-responses',
+      baseUrl: env.MANUS_BASE_URL || 'https://api.manus.im',
       apiKey: env.MANUS_API_KEY,
-      model: env.MANUS_MODEL,
+      authHeader: env.MANUS_AUTH_HEADER || 'API_KEY',
+      model: env.MANUS_MODEL || 'manus-1.6-lite',
+      timeoutMs: Number(env.MANUS_TIMEOUT_MS) || 600000,
     },
+    // MUSE：Meta の Muse（Meta Model API、OpenAI互換）
     muse: {
       kind: 'openai-chat',
-      baseUrl: env.MUSE_BASE_URL,
+      baseUrl: env.MUSE_BASE_URL || 'https://api.meta.ai/v1',
       apiKey: env.MUSE_API_KEY,
-      model: env.MUSE_MODEL,
+      model: env.MUSE_MODEL || 'muse-spark-1.3',
     },
   };
 }
@@ -58,13 +62,13 @@ export function isConfigured(cfg) {
   return Boolean(cfg && cfg.apiKey && cfg.baseUrl && cfg.model);
 }
 
-async function postJson(url, headers, body, signal) {
+async function httpJson(method, url, headers, body, signal) {
   let res;
   try {
     res = await fetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', ...headers },
-      body: JSON.stringify(body),
+      method,
+      headers: body === undefined ? headers : { 'content-type': 'application/json', ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
       signal,
     });
   } catch (err) {
@@ -85,10 +89,37 @@ async function postJson(url, headers, body, signal) {
 }
 
 // system: システムプロンプト, prompt: 会話履歴を含むユーザー側の指示
-export async function callProvider(cfg, { system, prompt, maxTokens = 800, signal, fetchImpl }) {
+function authHeaders(cfg) {
+  const name = cfg.authHeader || 'authorization';
+  return name.toLowerCase() === 'authorization' ? { authorization: `Bearer ${cfg.apiKey}` } : { [name]: cfg.apiKey };
+}
+
+function responsesText(data) {
+  if (typeof data?.output_text === 'string') return data.output_text;
+  return (data?.output || [])
+    .filter((o) => o.type === 'message')
+    .flatMap((o) => o.content || [])
+    .filter((c) => c.type === 'output_text' || c.type === 'text')
+    .map((c) => c.text)
+    .join('');
+}
+
+function abortableSleep(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const t = setTimeout(resolve, ms);
+    signal?.addEventListener('abort', () => {
+      clearTimeout(t);
+      reject(signal.reason);
+    }, { once: true });
+  });
+}
+
+export async function callProvider(cfg, { system, prompt, maxTokens = 800, signal, fetchImpl, pollMs = 3000 }) {
   if (!isConfigured(cfg)) throw new ProviderError('未接続（APIキー等が未設定）');
   const base = trimSlash(cfg.baseUrl);
-  const doPost = fetchImpl || postJson;
+  const http = fetchImpl || httpJson;
+  const doPost = (url, headers, body, sig) => http('POST', url, headers, body, sig);
   let data;
   let text;
 
@@ -132,6 +163,23 @@ export async function callProvider(cfg, { system, prompt, maxTokens = 800, signa
       signal,
     );
     text = (data?.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
+  } else if (cfg.kind === 'openai-responses') {
+    const h = authHeaders(cfg);
+    data = await doPost(
+      `${base}/responses`,
+      h,
+      { model: cfg.model, instructions: system, input: prompt, max_output_tokens: maxTokens },
+      signal,
+    );
+    // 非同期タスクは完了するまで状態を確認する（停止・タイムアウトで中断）
+    while (data && ['queued', 'in_progress', 'running', 'pending'].includes(data.status)) {
+      await abortableSleep(pollMs, signal);
+      data = await http('GET', `${base}/responses/${encodeURIComponent(data.id)}`, h, undefined, signal);
+    }
+    if (data?.status && data.status !== 'completed') {
+      throw new ProviderError(`タスクが完了しませんでした（${data.status}）`);
+    }
+    text = responsesText(data);
   } else {
     throw new ProviderError(`未知の接続方式: ${cfg.kind}`);
   }
