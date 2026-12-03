@@ -6,6 +6,16 @@
 - APIキーが無いAIは「未接続」と表示され、**模擬返信は一切作りません**
 - 既定では `127.0.0.1` だけで待ち受け、合言葉なしでは入れません
 
+## いちばん簡単な使い方（Windows）
+
+`council` フォルダの中のファイルをダブルクリックします。
+
+| ファイル | すること |
+|---|---|
+| `start-council.bat` | 会議室を起動してブラウザで開く。初回は `.env` を作ってメモ帳で開くので、APIキーと合言葉を書いて保存し、もう一度実行 |
+| `check-council.bat` | 公式6AIの実返信を確認（`npm run check` と同じ） |
+| `iphone-https.bat` | iPhone用の非公開HTTPS（Tailscale Serve）を設定し、iPhoneで開くアドレスを表示 |
+
 ## 起動（Windows / PC）
 
 ```powershell
