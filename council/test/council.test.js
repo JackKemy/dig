@@ -654,6 +654,7 @@ test('中継所：会議の発言を送り、ノリの返事を取り込み、�
   const c = new Council({ call: scripted(['x']), isConnected: () => false });
   c.addMessage({ speaker: 'human', text: '会議を始めます' });
   c.addMessage({ speaker: 'system', text: '通知' });
+  c.addMessage({ speaker: 'muse', text: '直接の窓口からの発言', via: 'bridge' });
   const relay = startRelaySync({ council: c, url: 'https://relay.example/_api/', token: 'room-t', nameOf: (id) => (id === 'human' ? 'Jack' : id), fetchImpl: fake, setTimer: () => 0, clearTimer: () => {}, log: () => {} });
   await new Promise((r) => setTimeout(r, 20));
   assert.deepEqual(sent.map((m) => [m.author, m.role, m.text]), [['Jack', 'owner', '会議を始めます']]); // システム通知は送らない

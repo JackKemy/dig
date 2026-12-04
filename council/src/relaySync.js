@@ -22,7 +22,8 @@ export function startRelaySync({ council, url, token, nameOf, pullMs = 60000, fe
     try {
       for (;;) {
         const batch = council.state.messages
-          .filter((m) => m.seq > rs.pushedSeq && m.speaker !== 'system' && m.via !== 'relay' && m.text?.trim())
+          // MUSE（ノリ）自身の発言は送らない（ノリは自分の発言を知っている）
+          .filter((m) => m.seq > rs.pushedSeq && m.speaker !== 'system' && m.speaker !== 'muse' && m.text?.trim())
           .slice(0, 100);
         if (!batch.length) break;
         const body = {
@@ -70,7 +71,7 @@ export function startRelaySync({ council, url, token, nameOf, pullMs = 60000, fe
   }
 
   const onEvent = (ev) => {
-    if (ev.type !== 'message' || ev.message?.via === 'relay' || ev.message?.speaker === 'system') return;
+    if (ev.type !== 'message' || ev.message?.speaker === 'muse' || ev.message?.speaker === 'system') return;
     clearTimeout(pushTimer);
     pushTimer = setTimeout(push, 1000);
   };
