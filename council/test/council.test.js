@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Council, extractHtml } from '../src/council.js';
+import { Council, extractHtml, detectMood } from '../src/council.js';
 import { Store } from '../src/store.js';
 import { callProvider, providerConfigs, isConfigured } from '../src/providers.js';
 import { createApp } from '../src/server.js';
@@ -254,4 +254,16 @@ test('check: 接続設定のあるAIだけに1回ずつ問い合わせ、結果�
   const ps = c.publicState().participants;
   assert.ok(ps.find((p) => p.id === 'chatgpt').verifiedAt);
   assert.match(ps.find((p) => p.id === 'grok').lastError, /401/);
+});
+
+test('発言内容から表情を決め、メッセージに付ける', async () => {
+  assert.equal(detectMood('その案には懸念があります。'), 'concerned');
+  assert.equal(detectMood('まさか、そんな方法が！'), 'surprised');
+  assert.equal(detectMood('賛成です。進めましょう。'), 'happy');
+  assert.equal(detectMood('別の仮説も考えられるかもしれません'), 'thinking');
+  assert.equal(detectMood('次に進みます。'), 'neutral');
+  const c = new Council({ call: scripted(['いいですね、賛成です。']), isConnected: (id) => id === 'gemini', maxTurns: 1, turnDelayMs: 0 });
+  c.humanSays('どう？');
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(c.state.messages.at(-1).mood, 'happy');
 });

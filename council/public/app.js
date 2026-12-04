@@ -130,6 +130,8 @@ function renderSeats() {
     if (!p.connected) el.classList.add('offline');
     if (state.thinking === p.id) el.classList.add('thinking');
     if (speakingId === p.id) el.classList.add('speaking');
+    const lastMsg = [...state.messages].reverse().find((m) => m.speaker === p.id);
+    if (lastMsg?.mood) el.classList.add(`mood-${lastMsg.mood}`);
     let stateText;
     let err = false;
     if (p.id === 'human') stateText = '参加中';
@@ -142,6 +144,7 @@ function renderSeats() {
     else stateText = '接続設定あり（未確認）';
     el.innerHTML = `
       <div class="avatar" style="--c:${p.color}">
+        <span class="brow l"></span><span class="brow r"></span>
         <span class="eye l"></span><span class="eye r"></span><span class="mouth"></span>
         ${p.moderator ? '<span class="badge" title="司会">🎙</span>' : ''}
       </div>
