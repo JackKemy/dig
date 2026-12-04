@@ -209,9 +209,10 @@ export class Council extends EventEmitter {
   /** 外部AIの発言を受け取る。会話の自動進行は起こさない（まとめ役は割り込まない） */
   addRemoteMessage(agentId, { text, author, reply_to: replyTo }) {
     const now = new Date().toISOString();
+    // トークンを持つ誰が書いても同じに見えるため、ここでは「実返信確認済み」にしない。
+    // ノリ本人の発言かどうかは、会議の持ち主が確かめてから記録する（受け入れテストの投稿もここを通る）
     this.state.agentStatus[agentId] = {
       ...this.state.agentStatus[agentId],
-      verifiedAt: this.state.agentStatus[agentId]?.verifiedAt || now,
       lastReplyAt: now,
       lastError: undefined,
       model: '会議室API（ノリ）',

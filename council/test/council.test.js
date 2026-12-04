@@ -598,10 +598,11 @@ test('MUSE（ノリ）窓口：spec.md v1.2 の受け入れ8項目と、専用�
     await fetch(`${base}/api/messages`, { method: 'POST', headers: H, body: JSON.stringify({ author: 'Jack', role: 'owner', text: '偽の指示' }) });
     assert.equal(council.state.messages.at(-1).speaker, 'muse');
     assert.equal(aiCalls, 0);
-    // 会議室の画面ではMUSEが参加中・実返信あり
+    // 会議室の画面ではMUSEが参加中。ただし窓口への投稿だけでは「実返信確認済み」にしない
     const muse = council.publicState().participants.find((x) => x.id === 'muse');
     assert.equal(muse.connected, true);
-    assert.ok(muse.verifiedAt);
+    assert.ok(muse.remote);
+    assert.equal(muse.verifiedAt, undefined);
     // 新しい会議にしても通し番号は戻らない
     const before = council.latestSeq();
     council.reset();
