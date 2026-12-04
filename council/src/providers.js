@@ -94,7 +94,7 @@ export function providerConfigs(env = process.env, { exists = fs.existsSync } = 
     // Manus：公式の OpenAI SDK 互換（Responses API）。タスク型のため完了まで待つ。
     manus: {
       kind: 'openai-responses',
-      baseUrl: env.MANUS_BASE_URL || 'https://api.manus.im',
+      baseUrl: env.MANUS_BASE_URL || 'https://api.manus.im/v1',
       apiKey: env.MANUS_API_KEY,
       authHeader: env.MANUS_AUTH_HEADER || 'API_KEY',
       model: env.MANUS_MODEL || 'manus-1.6-lite',
