@@ -635,3 +635,42 @@ test('MUSE窓口：トークン未設定なら窓口は無効、連投は429', a
   for (let i = 0; i < 3; i++) { const r = fakeRes(); await bridge(fakeReq({ text: 'まとめ' }), r); codes.push(r.code); }
   assert.deepEqual(codes, [201, 201, 429]);
 });
+
+test('中継所：会議の発言を送り、ノリの返事を取り込み、送り返さない', async () => {
+  const { startRelaySync } = await import('../src/relaySync.js');
+  const sent = [];
+  let pulls = 0;
+  const fake = async (url, init = {}) => {
+    if (url.endsWith('/room/push')) {
+      sent.push(...JSON.parse(init.body).messages);
+      assert.equal(init.headers['x-room-token'], 'room-t');
+      return { ok: true, json: async () => ({ ok: true }) };
+    }
+    pulls++;
+    assert.match(url, /\/room\/pull\?after=\d+$/);
+    const messages = pulls === 1 ? [{ id: 7, ts: '2026-12-04T00:00:00Z', author: 'ノリ', role: 'facilitator', text: 'ここまでの論点を整理します。', reply_to: null }] : [];
+    return { ok: true, json: async () => ({ messages, muse_last_seen_at: new Date().toISOString() }) };
+  };
+  const c = new Council({ call: scripted(['x']), isConnected: () => false });
+  c.addMessage({ speaker: 'human', text: '会議を始めます' });
+  c.addMessage({ speaker: 'system', text: '通知' });
+  c.addMessage({ speaker: 'muse', text: '直接の窓口からの発言', via: 'bridge' });
+  const relay = startRelaySync({ council: c, url: 'https://relay.example/_api/', token: 'room-t', nameOf: (id) => (id === 'human' ? 'Jack' : id), fetchImpl: fake, setTimer: () => 0, clearTimer: () => {}, log: () => {} });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(sent.map((m) => [m.author, m.role, m.text]), [['Jack', 'owner', '会議を始めます']]); // システム通知は送らない
+  const nori = c.state.messages.at(-1);
+  assert.equal(nori.speaker, 'muse');
+  assert.equal(nori.via, 'relay');
+  assert.equal(c.state.relay.cursor, 7);
+  assert.equal(c.publicState().participants.find((p) => p.id === 'muse').connected, true);
+  await relay.push();
+  assert.equal(sent.length, 1); // ノリの返事は中継所へ送り返さない
+  // 新しい会議にしても、中継所とのやり取りの位置は引き継ぐ
+  c.reset();
+  assert.equal(c.state.relay.cursor, 7);
+  c.addMessage({ speaker: 'human', text: '次の会議です' });
+  await relay.push();
+  assert.equal(sent.at(-1).text, '次の会議です');
+  assert.equal(sent.length, 2);
+  relay.stop();
+});

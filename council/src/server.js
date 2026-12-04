@@ -9,6 +9,7 @@ import { providerConfigs, isConfigured, callProvider } from './providers.js';
 import { applyVaultKeys } from './vault.js';
 import { xaiTts, speechText } from './voice.js';
 import { createMuseBridge } from './museBridge.js';
+import { startRelaySync } from './relaySync.js';
 import { Council } from './council.js';
 import { Store } from './store.js';
 
@@ -328,7 +329,13 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     });
   });
 
-  return { server, council, token, generatedToken, configs, builderReady: isConfigured(builder) };
+  // Floot の中継所（ノリとの中継）。PC から外へ出ていく通信だけで、PC の会議室は公開しない
+  const startRelay = () =>
+    env.RELAY_URL && env.RELAY_ROOM_TOKEN
+      ? startRelaySync({ council, url: env.RELAY_URL, token: env.RELAY_ROOM_TOKEN, nameOf, pullMs: Number(env.RELAY_PULL_MS) || 60000 })
+      : null;
+
+  return { server, council, token, generatedToken, configs, builderReady: isConfigured(builder), startRelay };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
@@ -339,7 +346,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   }
   const host = process.env.HOST || '127.0.0.1';
   const port = Number(process.env.PORT) || 8787;
-  const { server, token, generatedToken, configs } = createApp({ port });
+  const { server, token, generatedToken, configs, startRelay } = createApp({ port });
+  if (startRelay()) console.log(`ノリとの中継所につなぎました：${process.env.RELAY_URL}`);
   server.listen(port, host, () => {
     console.log(`KEMY AI井戸端会議: http://${host}:${port}`);
     console.log(generatedToken ? `合言葉（今回限り・.env の COUNCIL_TOKEN で固定可）: ${token}` : '合言葉: .env の COUNCIL_TOKEN');
