@@ -147,6 +147,7 @@ function renderSeats() {
     if (p.id === 'human') stateText = '参加中';
     else if (!p.connected) stateText = '未接続';
     else if (state.thinking === p.id) stateText = '考え中…';
+    else if (p.remote) stateText = `会議室APIで参加中（${new Date(p.remote.lastSeenAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}）`;
     else if (p.lastError) {
       stateText = `エラー：${p.lastError.slice(0, 40)}`;
       err = true;
