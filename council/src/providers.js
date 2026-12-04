@@ -99,6 +99,8 @@ export function providerConfigs(env = process.env, { exists = fs.existsSync } = 
       authHeader: env.MANUS_AUTH_HEADER || 'API_KEY',
       model: env.MANUS_MODEL || 'manus-1.6-lite',
       timeoutMs: Number(env.MANUS_TIMEOUT_MS) || 600000,
+      // 互換APIは返事を返さないため、返事は Manus 本来の v2 API（task.listMessages）から読む
+      messagesUrl: env.MANUS_MESSAGES_URL || 'https://api.manus.ai/v2',
     },
     // MUSE：Meta の Muse（Meta Model API、OpenAI互換）
     muse: {
@@ -256,10 +258,28 @@ function authHeaders(cfg) {
   return name.toLowerCase() === 'authorization' ? { authorization: `Bearer ${cfg.apiKey}` } : { [name]: cfg.apiKey };
 }
 
+// Manus：タスクの会話履歴から、エージェントが止まった後の返事を取り出す
+export async function waitManusReply(cfg, taskId, { http, signal, pollMs = 3000 }) {
+  const url = `${trimSlash(cfg.messagesUrl)}/task.listMessages?task_id=${encodeURIComponent(taskId)}`;
+  const h = { 'x-manus-api-key': cfg.apiKey };
+  for (;;) {
+    await abortableSleep(pollMs, signal);
+    const data = await http('GET', url, h, undefined, signal);
+    const msgs = [...(data?.messages || [])].sort((a, b) => Number(a.timestamp) - Number(b.timestamp));
+    const statuses = msgs.filter((m) => m.type === 'status_update');
+    const last = statuses.at(-1)?.status_update?.agent_status;
+    if (!last || last === 'running') continue;
+    if (/error|fail/i.test(last)) throw new ProviderError(`Manusのタスクが失敗しました（${last}）`);
+    const replies = msgs.filter((m) => m.type === 'assistant_message' && m.assistant_message?.content);
+    const results = replies.filter((m) => m.assistant_message.delivery_kind === 'result');
+    return (results.length ? results : replies).map((m) => m.assistant_message.content).join('\n').trim();
+  }
+}
+
 function responsesText(data) {
   if (typeof data?.output_text === 'string') return data.output_text;
   return (data?.output || [])
-    .filter((o) => o.type === 'message')
+    .filter((o) => o.type === 'message' && o.role !== 'user') // 自分が送った問いは返事ではない
     .flatMap((o) => o.content || [])
     .filter((c) => c.type === 'output_text' || c.type === 'text')
     .map((c) => c.text)
@@ -345,6 +365,12 @@ export async function callProvider(cfg, { system, prompt, maxTokens = 800, signa
       { model: cfg.model, instructions: system, input: prompt, max_output_tokens: maxTokens },
       signal,
     );
+    if (cfg.messagesUrl) {
+      if (!data?.id) throw new ProviderError('Manusのタスクが作成されませんでした');
+      text = await waitManusReply(cfg, data.id, { http, signal, pollMs });
+      if (typeof text !== 'string' || !text.trim()) throw new ProviderError('空の応答');
+      return { text: text.trim(), model: cfg.model };
+    }
     // 非同期タスクは完了するまで状態を確認する（停止・タイムアウトで中断）
     while (data && ['queued', 'in_progress', 'running', 'pending'].includes(data.status)) {
       await abortableSleep(pollMs, signal);

@@ -174,8 +174,35 @@ test('providers: 各公式APIの形式でリクエストし、応答を取り出
   assert.equal(cfgs.muse.baseUrl, 'https://api.meta.ai/v1');
 });
 
-test('providers: Manus は Responses API でタスク完了まで待つ', async () => {
-  const cfg = providerConfigs({ MANUS_BASE_URL: 'https://manus.example/v1/', MANUS_API_KEY: 'mk' }).manus;
+test('providers: Manus は互換APIでタスクを作り、v2 の task.listMessages から返事を読む（送った問いは返事にしない）', async () => {
+  const cfg = providerConfigs({ MANUS_API_KEY: 'mk' }).manus;
+  const seen = [];
+  let polls = 0;
+  const fake = async (method, url, headers, body) => {
+    seen.push({ method, url, headers, body });
+    if (method === 'POST') return { id: 'T1', status: 'running', output: [] };
+    polls++;
+    const base = [
+      { id: 'a', type: 'status_update', timestamp: '1', status_update: { agent_status: 'running' } },
+      { id: 'u', type: 'user_message', timestamp: '0', user_message: { content: 'あなたは？' } },
+    ];
+    if (polls < 2) return { messages: base };
+    return { messages: [
+      { id: 's', type: 'status_update', timestamp: '3', status_update: { agent_status: 'stopped' } },
+      { id: 'r', type: 'assistant_message', timestamp: '2', assistant_message: { content: '私の名前はマヌスです。', delivery_kind: 'result' } },
+      ...base,
+    ] };
+  };
+  const out = await callProvider(cfg, { system: 'S', prompt: 'あなたは？', fetchImpl: fake, pollMs: 1 });
+  assert.equal(out.text, '私の名前はマヌスです。');
+  assert.equal(seen[0].url, 'https://api.manus.im/v1/responses');
+  assert.equal(seen[0].headers.API_KEY, 'mk');
+  assert.equal(seen[1].url, 'https://api.manus.ai/v2/task.listMessages?task_id=T1');
+  assert.equal(seen[1].headers['x-manus-api-key'], 'mk');
+});
+
+test('providers: Responses API でタスク完了まで待つ（返事取得用URLが無い場合）', async () => {
+  const cfg = { ...providerConfigs({ MANUS_BASE_URL: 'https://manus.example/v1/', MANUS_API_KEY: 'mk' }).manus, messagesUrl: null };
   const seen = [];
   let polls = 0;
   const fake = async (method, url, headers, body) => {
@@ -187,6 +214,9 @@ test('providers: Manus は Responses API でタスク完了まで待つ', async 
   };
   const out = await callProvider(cfg, { system: 'S', prompt: 'P', fetchImpl: fake, pollMs: 1 });
   assert.equal(out.text, '実装しました');
+  // 出力に自分が送った問い（role: user）しか無ければ、返事が無いとして失敗にする
+  const echoOnly = async (method) => (method === 'POST' ? { id: 'e', status: 'completed', output: [{ type: 'message', role: 'user', content: [{ type: 'output_text', text: 'P' }] }] } : null);
+  await assert.rejects(callProvider(cfg, { system: 'S', prompt: 'P', fetchImpl: echoOnly }), /空の応答/);
   assert.equal(seen[0].url, 'https://manus.example/v1/responses');
   assert.equal(seen[0].headers.API_KEY, 'mk');
   assert.equal(seen[0].body.instructions, 'S');
