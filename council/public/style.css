@@ -106,6 +106,31 @@ input, textarea {
 .seat.speaking .avatar { animation: bob .6s ease-in-out infinite; }
 .seat.speaking .mouth { animation: talk .22s ease-in-out infinite alternate; }
 .seat.thinking .eye { top: 14px; animation: none; }
+
+/* ---- 表情（直近の発言内容に合わせて変化） ---- */
+.avatar .brow {
+  position: absolute; top: 12px; width: 10px; height: 2px; background: #111; border-radius: 2px;
+  transition: transform .3s, top .3s;
+}
+.avatar .brow.l { left: 12px; } .avatar .brow.r { right: 12px; }
+.avatar .eye, .avatar .mouth { transition: height .3s, border-radius .3s, transform .3s, top .3s; }
+/* うれしい：口角を上げて笑顔、目を細める */
+.seat.mood-happy .mouth { height: 7px; border-radius: 0 0 10px 10px; }
+.seat.mood-happy .eye { height: 5px; top: 20px; border-radius: 5px 5px 0 0; }
+/* 懸念：眉尻を下げた困り顔で口をへの字 */
+.seat.mood-concerned .brow.l { transform: rotate(-16deg); top: 11px; }
+.seat.mood-concerned .brow.r { transform: rotate(16deg); top: 11px; }
+.seat.mood-concerned .mouth { height: 4px; border-radius: 8px 8px 0 0; }
+/* 驚き：眉を上げて目と口を丸く */
+.seat.mood-surprised .brow { top: 8px; }
+.seat.mood-surprised .eye { height: 11px; width: 9px; }
+.seat.mood-surprised .mouth { width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; }
+.seat.mood-surprised .avatar { animation: hop .5s ease-out 1; }
+/* 考え中・問いかけ：片眉を上げて首をかしげる */
+.seat.mood-thinking .brow.r { top: 9px; transform: rotate(-10deg); }
+.seat.mood-thinking .avatar { transform: rotate(-6deg); transition: transform .4s; }
+.seat.mood-thinking .mouth { width: 10px; margin-left: -2px; }
+@keyframes hop { 30% { transform: translateY(-6px); } 60% { transform: translateY(0); } }
 .seat.thinking .avatar::after {
   content: "…"; position: absolute; top: -14px; right: -6px; font-size: 20px; color: var(--text);
   animation: pulse 1s infinite;
@@ -169,6 +194,7 @@ input, textarea {
   .avatar { width: 40px; height: 40px; }
   .avatar .eye { top: 13px; width: 6px; height: 8px; }
   .avatar .eye.l { left: 10px; } .avatar .eye.r { right: 10px; }
+  .avatar .brow { top: 8px; width: 8px; } .avatar .brow.l { left: 9px; } .avatar .brow.r { right: 9px; }
   .avatar .mouth { bottom: 8px; width: 12px; margin-left: -6px; }
   .seat.thinking .eye { top: 10px; }
   .artifacts { max-height: 32dvh; overflow: hidden; }

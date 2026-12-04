@@ -18,6 +18,19 @@ export function extractHtml(text) {
   return { html, display };
 }
 
+// 発言内容から表情を決める（キャラクターアニメーション用）
+const MOODS = [
+  ['concerned', /懸念|リスク|危険|問題点|注意が必要|反対|心配|見落とし|矛盾/],
+  ['surprised', /まさか|驚|なんと|本当に[？?!！]|えっ/],
+  ['happy', /賛成|いいですね|良いですね|素晴らしい|面白い|同意|ありがとう|最高|完成しました|作りました/],
+  ['thinking', /[？?]|かもしれ|検討|仮説|考えて|どうでしょう|整理/],
+];
+
+export function detectMood(text) {
+  for (const [mood, re] of MOODS) if (re.test(text)) return mood;
+  return 'neutral';
+}
+
 function normalize(text) {
   return text.replace(/\s+/g, '').toLowerCase();
 }
@@ -387,7 +400,7 @@ export class Council extends EventEmitter {
       model,
     };
     this.thinking = null;
-    this.addMessage({ speaker: agent.id, text: display, model, artifactId });
+    this.addMessage({ speaker: agent.id, text: display, model, artifactId, mood: detectMood(text) });
     return 'ok';
   }
 }
