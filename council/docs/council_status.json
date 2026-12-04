@@ -4,7 +4,7 @@
   "spec_date": "2026-12-02",
   "status": "開発継続中",
   "source_note": "2026-12-04 PC実機（DESKTOP-J6RJD7G）で npm run check により実返信を確認。他の項目は過去の報告ベース。",
-  "official_reply_verified": 4,
+  "official_reply_verified": 5,
   "official_reply_total": 6,
   "top_priorities": [
     "非公開HTTPS接続の正常化",
@@ -16,7 +16,7 @@
     {"id": "claude", "name": "Claude", "title": "慎重な論理学者", "role": "矛盾の発見・品質管理・安全性", "voice": "静かで丁寧な落ち着いた音声", "official_reply": "verified", "route": "Claude Code CLI（claude.ai Pro）/ sonnet", "verified_at": "2026-12-04", "note": "Anthropic API は残高不足"},
     {"id": "manus", "name": "Manus", "title": "実行型エンジニア", "role": "実装・操作・制作・検証", "voice": "テンポがよく明快な音声", "official_reply": "verified", "route": "Manus API / manus-1.6-lite（返事は v2 task.listMessages）", "verified_at": "2026-12-04"},
     {"id": "muse", "name": "MUSE", "title": "会議の司令塔", "role": "司会・進行・役割分担・調整", "voice": "聞き取りやすい安定した音声", "official_reply": "in_progress", "note": "Meta の Muse モデル（Meta Model API）。2026-12-03 確認"},
-    {"id": "grok", "name": "Grok", "title": "常識破壊型の革命家", "role": "反論・常識の再検討・革新的な提案", "voice": "低めで独特の間を持つ音声", "official_reply": "unverified"}
+    {"id": "grok", "name": "Grok", "title": "常識破壊型の革命家", "role": "反論・常識の再検討・革新的な提案", "voice": "低めで独特の間を持つ音声", "official_reply": "verified", "route": "xAI API / grok-3-mini", "verified_at": "2026-12-04"}
   ],
   "character_policy": {
     "personas_are_original": true,
