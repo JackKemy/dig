@@ -536,3 +536,13 @@ test('発言の依頼には、いま参加しているAIだけを伝え、やっ
   assert.doesNotMatch(call.calls[0].prompt, /現在の参加者：[^\n]*Grok/);
   assert.match(systemPrompt(getAgent('gemini')), /実際に行っていない検証/);
 });
+
+test('複数のAIが指名されたら、いちばん長く話していないAIが次に話す', async () => {
+  const lines = { chatgpt: '@Gemini と @Grok に聞きたい。', gemini: '賛成です。@Claude どう？', claude: '慎重に。@Gemini と @Grok はどう？', grok: '常識を疑おう。' };
+  const call = scripted((id) => lines[id] || 'はい');
+  const c = new Council({ call, isConnected: (id) => ['chatgpt', 'gemini', 'claude', 'grok'].includes(id), maxTurns: 4, turnDelayMs: 0 });
+  c.humanSays('始めよう');
+  await new Promise((r) => setTimeout(r, 30));
+  // chatgpt → (Gemini と Grok を指名、どちらも未発言なので先の Gemini) → claude → (Gemini は発言済み、Grok は未発言なので Grok)
+  assert.deepEqual(call.calls.map((x) => x.id), ['chatgpt', 'gemini', 'claude', 'grok']);
+});
