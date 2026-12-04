@@ -307,6 +307,13 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
         case '/api/reset':
           council.reset();
           return send(res, 200, { ok: true });
+        case '/api/confirm-remote': {
+          // 会議の持ち主が「外部から参加したAIの発言は本人のもの」と確認した記録（管理用の合言葉が必要）
+          const agentId = String(body.agent || '');
+          const msg = [...council.state.messages].reverse().find((m) => m.speaker === agentId);
+          if (!msg) return send(res, 400, { error: 'このAIの発言がまだありません' });
+          return send(res, 200, { ok: true, status: council.confirmRemote(agentId, { messageText: msg.text.slice(0, 300) }) });
+        }
         case '/api/approve':
           return send(res, 200, { ok: true, approved: council.approve(body.calls) });
         case '/api/build': {

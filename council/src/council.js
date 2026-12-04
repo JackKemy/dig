@@ -206,6 +206,25 @@ export class Council extends EventEmitter {
     };
   }
 
+  /** 外部から参加するAI（MUSE）の発言を、会議の持ち主が本人のものと確認したことを記録する */
+  confirmRemote(agentId, { messageText } = {}) {
+    if (!getAgent(agentId)) throw new Error('unknown agent');
+    const now = new Date().toISOString();
+    this.state.agentStatus[agentId] = {
+      ...this.state.agentStatus[agentId],
+      verifiedAt: this.state.agentStatus[agentId]?.verifiedAt || now,
+      verifiedBy: 'owner',
+    };
+    // npm run check の累計にも反映する
+    const check = this.store?.loadCheck() || { results: [] };
+    const results = (check.results || []).filter((r) => r.id !== agentId);
+    results.push({ id: agentId, name: getAgent(agentId).name, ok: true, at: now, verifiedAt: now, model: '会議室API（持ち主が本人確認）', reply: messageText });
+    this.store?.saveCheck({ checkedAt: now, results });
+    this.persist();
+    this.emitEvent('state', { state: this.publicState() });
+    return this.state.agentStatus[agentId];
+  }
+
   /** 外部AIの発言を受け取る。会話の自動進行は起こさない（まとめ役は割り込まない） */
   addRemoteMessage(agentId, { text, author, reply_to: replyTo }, via = 'bridge') {
     const now = new Date().toISOString();

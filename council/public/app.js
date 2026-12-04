@@ -145,6 +145,7 @@ function renderSeats() {
     let stateText;
     let err = false;
     if (p.id === 'human') stateText = '参加中';
+    else if (!p.connected && p.verifiedAt) stateText = '実返信確認済み・いまは不在';
     else if (!p.connected) stateText = '未接続';
     else if (state.thinking === p.id) stateText = '考え中…';
     else if (p.remote) stateText = `会議室APIで参加中（${new Date(p.remote.lastSeenAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}）`;
