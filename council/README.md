@@ -14,6 +14,7 @@
 |---|---|
 | `start-council.bat` | 会議室を起動してブラウザで開く。初回は `.env` を作ってメモ帳で開くので、APIキーと合言葉を書いて保存し、もう一度実行 |
 | `check-council.bat` | 公式6AIの実返信を確認（`npm run check` と同じ） |
+| `set-key.bat` | APIキーをWindowsの暗号化（DPAPI）で保存。`.env` に平文で書かなくて済む |
 | `iphone-https.bat` | iPhone用の非公開HTTPS（Tailscale Serve）を設定し、iPhoneで開くアドレスを表示 |
 
 ## 起動（Windows / PC）
@@ -61,12 +62,24 @@ tailscale serve status   # https://<PC名>.<tailnet名>.ts.net が表示され�
 - ManusとMUSEの接続形式は公式ページの検索結果をもとに実装したもので、実際のキーでの確認はまだです。
 - 実際に返信が届いたAIは、画面上で「実返信確認済み」になり、`data/session.json` の `agentStatus.<id>.verifiedAt` に日時が記録されます（完成条件1の確認に使えます）。
 
+## 旧 COUNCIL_OFFICIAL_V2 から引き継いだ機能
+
+| 機能 | 内容 |
+|---|---|
+| APIキーの暗号化保存 | `set-key.bat`（`npm run key -- set <接続名>`）で Windows DPAPI により暗号化保存。保存場所は旧システムと同じ `%LOCALAPPDATA%\COUNCIL_OFFICIAL_V2\secure_keys` なので、旧システムで保存したキーもそのまま使える。`.env` に書いたキーが優先 |
+| ChatGPT の Codex CLI 接続 | `OPENAI_API_KEY` が無ければ、旧システムで入れた公式Codex CLI（既存のChatGPTサインイン）で発言する。モデルは旧システムの実返信と同じ `gpt-6.2-sol`。CLIには他社のキーを渡さず、読み取り専用で動かし、停止でプロセスごと止める |
+| 呼び出しの承認制 | 会議を進める前に、呼び出すAI・モデル・最大回数を画面で承認する。承認した回数を使い切ると一旦止まる。停止ボタンや再起動で残りの承認は失効する |
+| 会話から試作品を作る | 「⋯」→「会話から試作品を作る」で、ChatGPT（Codex）に動くWeb試作品を1回依頼。完全なHTMLか、外部への読み込み・通信が無いかを検査してから成果物にする。1分に1回まで、停止で中断 |
+| iPhone接続の制限 | 受け付けるホストを `127.0.0.1`／`localhost` と `*.ts.net`（または `PHONE_HTTPS_ORIGIN` の1つ）に限定。他サイトからの操作（Origin不一致）は拒否 |
+
+旧システムのフォルダ（`COUNCIL_OFFICIAL_V2`）は変更していません。会議データ・PIN・ブラウザのプロフィール・バックアップは移していません。
+
 ## 公式実返信の確認（完成条件1）
 
 `.env` にキーを入れたら、会議の前に接続を確認します。
 
 ```powershell
-npm run check          # 接続設定のある全AIに1回ずつ短い質問を送る
+npm run check          # 接続設定のある全AIに1回ずつ短い質問を送る（送る前に確認あり）
 npm run check -- grok  # 指定したAIだけ
 ```
 
