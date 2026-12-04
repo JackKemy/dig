@@ -8,7 +8,8 @@ export function startRelaySync({ council, url, token, nameOf, pullMs = 60000, fe
   const base = url.replace(/\/+$/, '');
   const headers = { 'x-room-token': token, 'content-type': 'application/json' };
   council.state.relay ??= { pushedSeq: 0, cursor: 0 };
-  const rs = council.state.relay;
+  // 会議を切り替えても同じ記録を見るよう、毎回 council.state から読む
+  const rsOf = () => (council.state.relay ??= { pushedSeq: 0, cursor: 0 });
   let pushTimer = null;
   let pushing = false;
   let failures = 0;
@@ -23,7 +24,7 @@ export function startRelaySync({ council, url, token, nameOf, pullMs = 60000, fe
       for (;;) {
         const batch = council.state.messages
           // MUSE（ノリ）自身の発言は送らない（ノリは自分の発言を知っている）
-          .filter((m) => m.seq > rs.pushedSeq && m.speaker !== 'system' && m.speaker !== 'muse' && m.text?.trim())
+          .filter((m) => m.seq > rsOf().pushedSeq && m.speaker !== 'system' && m.speaker !== 'muse' && m.text?.trim())
           .slice(0, 100);
         if (!batch.length) break;
         const body = {
@@ -37,7 +38,7 @@ export function startRelaySync({ council, url, token, nameOf, pullMs = 60000, fe
         };
         const res = await fetchImpl(`${base}/room/push`, { method: 'POST', headers, body: JSON.stringify(body) });
         if (!res.ok) throw new Error(`push HTTP ${res.status}`);
-        rs.pushedSeq = batch.at(-1).seq;
+        rsOf().pushedSeq = batch.at(-1).seq;
         council.persist();
       }
       failures = 0;
@@ -51,12 +52,12 @@ export function startRelaySync({ council, url, token, nameOf, pullMs = 60000, fe
 
   async function pull() {
     try {
-      const res = await fetchImpl(`${base}/room/pull?after=${rs.cursor}`, { headers });
+      const res = await fetchImpl(`${base}/room/pull?after=${rsOf().cursor}`, { headers });
       if (!res.ok) throw new Error(`pull HTTP ${res.status}`);
       const data = await res.json();
       for (const m of data.messages || []) {
         council.addRemoteMessage('muse', { text: m.text, author: m.author, reply_to: m.reply_to }, 'relay');
-        rs.cursor = Math.max(rs.cursor, m.id);
+        rsOf().cursor = Math.max(rsOf().cursor, m.id);
       }
       if (data.messages?.length) council.persist();
       const seen = data.muse_last_seen_at ? Date.parse(data.muse_last_seen_at) : 0;

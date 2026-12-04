@@ -665,5 +665,12 @@ test('中継所：会議の発言を送り、ノリの返事を取り込み、�
   assert.equal(c.publicState().participants.find((p) => p.id === 'muse').connected, true);
   await relay.push();
   assert.equal(sent.length, 1); // ノリの返事は中継所へ送り返さない
+  // 新しい会議にしても、中継所とのやり取りの位置は引き継ぐ
+  c.reset();
+  assert.equal(c.state.relay.cursor, 7);
+  c.addMessage({ speaker: 'human', text: '次の会議です' });
+  await relay.push();
+  assert.equal(sent.at(-1).text, '次の会議です');
+  assert.equal(sent.length, 2);
   relay.stop();
 });

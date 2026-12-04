@@ -295,8 +295,9 @@ export class Council extends EventEmitter {
   reset() {
     this.stop();
     this.store?.archive(this.state);
-    const { settings, agentStatus, seq } = this.state;
-    this.state = { ...this.freshState(), settings, agentStatus, seq };
+    // 中継所とのやり取りの位置（relay）も引き継ぐ。消すとノリの過去の発言を二重に取り込む
+    const { settings, agentStatus, seq, relay } = this.state;
+    this.state = { ...this.freshState(), settings, agentStatus, seq, relay };
     this.persist();
     this.emitEvent('state', { state: this.publicState() });
   }
