@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { AGENTS } from './agents.js';
 import { providerConfigs, isConfigured, callProvider } from './providers.js';
 import { applyVaultKeys } from './vault.js';
+import { xaiTts, speechText } from './voice.js';
 import { Council } from './council.js';
 import { Store } from './store.js';
 
@@ -106,7 +107,7 @@ export function makeHostCheck(env, getPort) {
   };
 }
 
-export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data'), call, port = Number(env.PORT) || 8787 } = {}) {
+export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data'), call, port = Number(env.PORT) || 8787, ttsImpl } = {}) {
   const configs = providerConfigs(env);
   const hostCheck = makeHostCheck(env, () => server.address()?.port || port);
   const providerOf = (agentId) => configs[AGENTS.find((a) => a.id === agentId)?.provider];
@@ -114,6 +115,15 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
   const generatedToken = !env.COUNCIL_TOKEN;
 
   const store = new Store(dataDir);
+  const transportOf = (cfg) => ({ 'codex-cli': 'Codex CLI', 'claude-cli': 'Claude Code CLI' }[cfg?.kind] || 'API');
+
+  // 公式の声（会社自身の音声合成）。Grok は xAI の Text to Speech。キーがある時だけ有効
+  const officialVoice = {};
+  if (env.XAI_API_KEY && env.XAI_VOICE !== 'off') {
+    officialVoice.grok = { label: `xAI公式（${env.XAI_VOICE || 'rex'}）`, voiceId: env.XAI_VOICE || 'rex' };
+  }
+  const ttsLimit = Number(env.DAILY_TTS_CHAR_LIMIT) || 50000; // 1日5万字 ≒ $0.75 まで
+  const tts = ttsImpl || ((opts) => xaiTts({ apiKey: env.XAI_API_KEY, ...opts }));
   const council = new Council({
     store,
     isConnected: (id) => isConfigured(providerOf(id)),
@@ -124,7 +134,8 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     requireApproval: env.COUNCIL_REQUIRE_APPROVAL !== 'false',
     describe: (id) => {
       const cfg = providerOf(id);
-      return { model: cfg?.model, transport: cfg?.kind === 'codex-cli' ? 'Codex CLI' : 'API' };
+      if (officialVoice[id]) return { model: cfg?.model, transport: transportOf(cfg), officialVoice: officialVoice[id].label };
+      return { model: cfg?.model, transport: transportOf(cfg) };
     },
   });
 
@@ -220,6 +231,47 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
 
     if (req.method === 'GET' && p === '/api/state') return send(res, 200, council.publicState());
 
+    // 公式の声：?msg=<発言ID> または ?agent=<AI>（試聴用サンプル）
+    if (req.method === 'GET' && p === '/api/tts') {
+      let agentId = url.searchParams.get('agent');
+      let text;
+      let key;
+      const msgId = url.searchParams.get('msg');
+      if (msgId) {
+        const m = council.state.messages.find((x) => x.id === msgId);
+        if (!m) return send(res, 404, { error: 'not found' });
+        agentId = m.speaker;
+        text = speechText(m.text);
+        key = `msg-${msgId}`;
+      } else {
+        text = speechText(AGENTS.find((a) => a.id === agentId)?.voice?.sample);
+        key = `sample-${agentId}-${officialVoice[agentId]?.voiceId}`;
+      }
+      const ov = officialVoice[agentId];
+      if (!ov || !text) return send(res, 404, { error: '公式の声はありません' });
+      let file;
+      try {
+        file = store.audioPath(key.toLowerCase().replace(/[^a-z0-9-]/g, '-'));
+      } catch {
+        return send(res, 400, { error: 'bad request' });
+      }
+      if (!fs.existsSync(file)) {
+        const u = council.state.usage;
+        u.ttsChars = (u.ttsDate === u.date ? u.ttsChars || 0 : 0);
+        u.ttsDate = u.date;
+        if (u.ttsChars + text.length > ttsLimit) return send(res, 429, { error: '本日の公式音声の上限に達しました' });
+        u.ttsChars += text.length;
+        council.persist();
+        try {
+          fs.writeFileSync(file, await tts({ text, voiceId: ov.voiceId, language: 'ja', signal: AbortSignal.timeout(30000) }));
+        } catch (err) {
+          return send(res, 502, { error: err.message });
+        }
+      }
+      res.writeHead(200, { 'content-type': 'audio/mpeg', 'cache-control': 'private, max-age=86400' });
+      return fs.createReadStream(file).pipe(res);
+    }
+
     if (req.method === 'POST') {
       const body = await readJson(req);
       switch (p) {
@@ -278,8 +330,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     console.log(generatedToken ? `合言葉（今回限り・.env の COUNCIL_TOKEN で固定可）: ${token}` : '合言葉: .env の COUNCIL_TOKEN');
     for (const a of AGENTS) {
       const cfg = configs[a.provider];
-      const via = cfg.kind === 'codex-cli' ? 'Codex CLI' : 'API';
-      const why = cfg.kind === 'codex-cli' && !cfg.cliPath ? '未接続（Codex CLIが見つかりません）' : '未接続';
+      const via = { 'codex-cli': 'Codex CLI', 'claude-cli': 'Claude Code CLI' }[cfg.kind] || 'API';
+      const why = cfg.kind?.endsWith('-cli') && !cfg.cliPath ? `未接続（${via}が見つかりません）` : '未接続';
       console.log(`  ${a.name.padEnd(8)} ${isConfigured(cfg) ? `接続設定あり (${via} / ${cfg.model})` : why}`);
     }
     if (host !== '127.0.0.1' && host !== 'localhost') {

@@ -356,7 +356,10 @@ $('btn-voice').onclick = () => {
   }
   voiceOn = !voiceOn;
   localStorage.setItem('voiceOn', voiceOn ? '1' : '0');
-  if (voiceOn) synth.speak(new SpeechSynthesisUtterance('')); // iPhone: タップ操作で音声を有効化
+  if (voiceOn) {
+    synth.speak(new SpeechSynthesisUtterance('')); // iPhone: タップ操作で音声を有効化
+    officialAudio.play().catch(() => {});
+  }
   else stopSpeech();
   updateVoiceButton();
 };
@@ -366,7 +369,18 @@ function speakMessage(m) {
   spoken.add(m.id);
   if (!voiceOn || !synth || m.speaker === 'human' || m.speaker === 'system') return;
   const p = participant(m.speaker);
-  if (p) enqueueSpeech(p, m.text);
+  if (!p) return;
+  if (p.officialVoice) enqueueAudio(p, `/api/tts?msg=${encodeURIComponent(m.id)}`, m.text);
+  else enqueueSpeech(p, m.text);
+}
+
+// 公式の声（会社自身の音声合成）の再生。iPhone でも鳴るよう、1つの audio 要素を使い回す
+const officialAudio = new Audio();
+officialAudio.preload = 'auto';
+
+function enqueueAudio(p, url, fallbackText) {
+  speechQueue.push({ p, url, fallbackText });
+  if (!speechBusy) playNext();
 }
 
 // 声の選択：端末の日本語音声から各AIに割り当て（試聴メニューで変更でき、端末に保存）
@@ -404,6 +418,25 @@ function playNext() {
     return;
   }
   speechBusy = true;
+  if (item.url) {
+    const { p } = item;
+    let finished = false;
+    const done = (failed) => {
+      if (finished) return; // エラーと再生失敗の両方が来ても1回だけ
+      finished = true;
+      officialAudio.onplaying = officialAudio.onended = officialAudio.onerror = null;
+      // 公式の声が使えない時は、端末の声で読み上げる
+      if (failed && item.fallbackText) speechQueue.unshift(...splitSentences(item.fallbackText).map((sentence) => ({ p, sentence })));
+      setSpeaking(null);
+      speechTimer = setTimeout(playNext, 400);
+    };
+    officialAudio.onplaying = () => setSpeaking(p.id);
+    officialAudio.onended = () => done(false);
+    officialAudio.onerror = () => done(true);
+    officialAudio.src = item.url;
+    officialAudio.play().catch(() => done(true));
+    return;
+  }
   const { p, sentence } = item;
   const v = p.voice || {};
   const u = new SpeechSynthesisUtterance(sentence);
@@ -433,6 +466,8 @@ function stopSpeech() {
   clearTimeout(speechTimer);
   speechBusy = false;
   synth?.cancel();
+  officialAudio.onplaying = officialAudio.onended = officialAudio.onerror = null;
+  officialAudio.pause();
   setSpeaking(null);
 }
 
@@ -450,9 +485,9 @@ function renderVoiceLab() {
     row.className = 'voice-row';
     row.style.setProperty('--c', p.color);
     const label = document.createElement('div');
-    label.innerHTML = `<b></b>${p.voice?.provisional ? ' <span class="tag">仮</span>' : ''}<div class="style"></div>`;
+    label.innerHTML = `<b></b>${p.officialVoice ? ' <span class="tag official">公式の声</span>' : p.voice?.provisional ? ' <span class="tag">仮</span>' : ''}<div class="style"></div>`;
     label.querySelector('b').textContent = p.name;
-    label.querySelector('.style').textContent = p.voice?.style || '';
+    label.querySelector('.style').textContent = p.officialVoice || p.voice?.style || '';
     const select = document.createElement('select');
     select.setAttribute('aria-label', `${p.name}の声`);
     const current = voiceFor(p);
@@ -463,13 +498,14 @@ function renderVoiceLab() {
       if (current && v.voiceURI === current.voiceURI) o.selected = true;
       select.appendChild(o);
     }
-    if (!jaVoices.length) select.disabled = true;
+    if (!jaVoices.length || p.officialVoice) select.disabled = true;
     select.onchange = () => localStorage.setItem(`voice:${p.id}`, select.value);
     const play = document.createElement('button');
     play.textContent = '▶ 試聴';
     play.onclick = () => {
       stopSpeech();
-      enqueueSpeech(p, p.voice?.sample || `${p.name}です。`);
+      if (p.officialVoice) enqueueAudio(p, `/api/tts?agent=${encodeURIComponent(p.id)}`, p.voice?.sample);
+      else enqueueSpeech(p, p.voice?.sample || `${p.name}です。`);
     };
     row.append(label, select, play);
     box.appendChild(row);

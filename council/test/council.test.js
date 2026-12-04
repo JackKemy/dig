@@ -174,8 +174,36 @@ test('providers: 各公式APIの形式でリクエストし、応答を取り出
   assert.equal(cfgs.muse.baseUrl, 'https://api.meta.ai/v1');
 });
 
-test('providers: Manus は Responses API でタスク完了まで待つ', async () => {
-  const cfg = providerConfigs({ MANUS_BASE_URL: 'https://manus.example/v1/', MANUS_API_KEY: 'mk' }).manus;
+test('providers: Manus は互換APIでタスクを作り、v2 の task.listMessages から返事を読む（送った問いは返事にしない）', async () => {
+  const cfg = providerConfigs({ MANUS_API_KEY: 'mk' }).manus;
+  const seen = [];
+  let polls = 0;
+  const fake = async (method, url, headers, body) => {
+    seen.push({ method, url, headers, body });
+    if (method === 'POST') return { id: 'T1', status: 'running', output: [] };
+    polls++;
+    const base = [
+      { id: 'a', type: 'status_update', timestamp: '1', status_update: { agent_status: 'running' } },
+      { id: 'u', type: 'user_message', timestamp: '0', user_message: { content: 'あなたは？' } },
+    ];
+    if (polls < 2) return { messages: base };
+    return { messages: [
+      { id: 's', type: 'status_update', timestamp: '3', status_update: { agent_status: 'stopped' } },
+      { id: 'r', type: 'assistant_message', timestamp: '2', assistant_message: { content: '私の名前はマヌスです。', delivery_kind: 'result' } },
+      ...base,
+    ] };
+  };
+  const out = await callProvider(cfg, { system: 'S', prompt: 'あなたは？', fetchImpl: fake, pollMs: 1 });
+  assert.equal(out.text, '私の名前はマヌスです。');
+  assert.equal(seen[0].url, 'https://api.manus.im/v1/responses');
+  assert.equal(seen[0].headers.API_KEY, 'mk');
+  assert.equal(seen[1].url, 'https://api.manus.ai/v2/task.listMessages?task_id=T1');
+  assert.match(seen[0].body.input, /^【あなたの設定】\nS\n\nあなたは？$/);
+  assert.equal(seen[1].headers['x-manus-api-key'], 'mk');
+});
+
+test('providers: Responses API でタスク完了まで待つ（返事取得用URLが無い場合）', async () => {
+  const cfg = { ...providerConfigs({ MANUS_BASE_URL: 'https://manus.example/v1/', MANUS_API_KEY: 'mk' }).manus, messagesUrl: null };
   const seen = [];
   let polls = 0;
   const fake = async (method, url, headers, body) => {
@@ -187,6 +215,9 @@ test('providers: Manus は Responses API でタスク完了まで待つ', async 
   };
   const out = await callProvider(cfg, { system: 'S', prompt: 'P', fetchImpl: fake, pollMs: 1 });
   assert.equal(out.text, '実装しました');
+  // 出力に自分が送った問い（role: user）しか無ければ、返事が無いとして失敗にする
+  const echoOnly = async (method) => (method === 'POST' ? { id: 'e', status: 'completed', output: [{ type: 'message', role: 'user', content: [{ type: 'output_text', text: 'P' }] }] } : null);
+  await assert.rejects(callProvider(cfg, { system: 'S', prompt: 'P', fetchImpl: echoOnly }), /空の応答/);
   assert.equal(seen[0].url, 'https://manus.example/v1/responses');
   assert.equal(seen[0].headers.API_KEY, 'mk');
   assert.equal(seen[0].body.instructions, 'S');
@@ -402,4 +433,116 @@ test('iPhone接続：許可したホストと送信元だけを受け付ける',
   const strict = makeHostCheck({ PHONE_HTTPS_ORIGIN: 'https://pc.tail1.ts.net' }, () => 8787);
   assert.equal(strict.hostAllowed(req('other.tail1.ts.net')), false);
   assert.throws(() => makeHostCheck({ PHONE_HTTPS_ORIGIN: 'http://pc.example.com' }, () => 1), /ts\.net/);
+});
+
+test('Claude Code CLI：ツール無し・APIキー無しで起動し、標準出力の返信を使う。サインイン切れは分かる形で失敗', async () => {
+  const { runClaude } = await import('../src/providers.js');
+  const make = (code, out, err = '') => {
+    const fake = (bin, args, opts) => {
+      const proc = new EventEmitter();
+      proc.pid = 1; proc.exitCode = null; proc.signalCode = null; proc.kill = () => {};
+      proc.stdout = new EventEmitter(); proc.stderr = new EventEmitter();
+      proc.stdin = { on() {}, end: (b) => { fake.input = b.toString(); } };
+      fake.call = { bin, args, opts };
+      setTimeout(() => { if (out) proc.stdout.emit('data', Buffer.from(out)); if (err) proc.stderr.emit('data', Buffer.from(err)); proc.emit('close', code); }, 5);
+      return proc;
+    };
+    return fake;
+  };
+  const cfg = { kind: 'claude-cli', cliPath: '/bin/claude', model: 'sonnet' };
+  const prev = process.env.ANTHROPIC_API_KEY;
+  process.env.ANTHROPIC_API_KEY = 'should-not-pass';
+  try {
+    const ok = make(0, '  慎重に検討しましょう。 ');
+    assert.equal(await runClaude(cfg, 'SYS', '会話', { spawn: ok }), '慎重に検討しましょう。');
+    const { args, opts } = ok.call;
+    assert.ok(args.includes('-p'));
+    assert.equal(args[args.indexOf('--tools') + 1], ''); // ツールは全部無効
+    assert.equal(args[args.indexOf('--system-prompt') + 1], 'SYS');
+    assert.ok(args.includes('--strict-mcp-config'));
+    assert.equal(opts.env.ANTHROPIC_API_KEY, undefined); // サブスクのサインインだけで動かす
+    assert.equal(ok.input, '会話');
+    await assert.rejects(runClaude(cfg, 'S', 'P', { spawn: make(1, '', 'Please run /login') }), /サインイン/);
+  } finally {
+    if (prev === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = prev;
+  }
+  // 接続方式の選択
+  const viaCli = providerConfigs({ ANTHROPIC_API_KEY: 'k', ANTHROPIC_TRANSPORT: 'claude-cli', PATH: '/bin' }, { exists: (f) => f === path.join('/bin', 'claude') }).anthropic;
+  assert.equal(viaCli.kind, 'claude-cli');
+  assert.ok(isConfigured(viaCli));
+  assert.equal(providerConfigs({ ANTHROPIC_API_KEY: 'k' }).anthropic.kind, 'anthropic');
+});
+
+test('公式の声（xAI）：日本語で依頼し、JSON(base64)でも音声そのものでも受け取る', async () => {
+  const { xaiTts, speechText } = await import('../src/voice.js');
+  const seen = [];
+  const fake = (kind) => async (url, init) => {
+    seen.push({ url, init });
+    const headers = { get: () => (kind === 'json' ? 'application/json' : 'audio/mpeg') };
+    if (kind === 'json') return { ok: true, headers, json: async () => ({ audio: Buffer.from('MP3DATA').toString('base64') }) };
+    return { ok: true, headers, arrayBuffer: async () => new TextEncoder().encode('RAWMP3').buffer };
+  };
+  assert.equal((await xaiTts({ apiKey: 'k', text: 'こんにちは', fetchImpl: fake('json') })).toString(), 'MP3DATA');
+  assert.equal((await xaiTts({ apiKey: 'k', text: 'こんにちは', fetchImpl: fake('raw') })).toString(), 'RAWMP3');
+  const body = JSON.parse(seen[0].init.body);
+  assert.equal(seen[0].url, 'https://api.x.ai/v1/tts');
+  assert.equal(seen[0].init.headers.authorization, 'Bearer k');
+  assert.equal(body.language, 'ja');
+  assert.equal(body.voice_id, 'rex');
+  assert.equal(body.output_format.codec, 'mp3');
+  await assert.rejects(xaiTts({ text: 'x' }), /未接続/);
+  assert.equal(speechText('@Claude どう？\n```html\n<p>x</p>\n```'), 'Claude どう？');
+});
+
+test('公式の声の配信：Grokだけ・キャッシュ・1日の文字数上限', async () => {
+  let calls = 0;
+  const { server, council } = createApp({
+    env: { COUNCIL_TOKEN: 't', XAI_API_KEY: 'k', COUNCIL_REQUIRE_APPROVAL: 'false', DAILY_TTS_CHAR_LIMIT: '40' },
+    dataDir: tmpDir(),
+    call: async () => ({ text: '正直に言おう。その常識は本当に必要か？', model: 'm' }),
+    ttsImpl: async ({ text, voiceId, language }) => { calls++; return Buffer.from(`${voiceId}:${language}:${text}`); },
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const h = { authorization: 'Bearer t' };
+  try {
+    const grok = council.publicState().participants.find((p) => p.id === 'grok');
+    assert.match(grok.officialVoice, /xAI公式/);
+    assert.equal(council.publicState().participants.find((p) => p.id === 'claude').officialVoice, undefined);
+    const msg = council.addMessage({ speaker: 'grok', text: '正直に言おう。その常識は本当に必要か？' });
+    const r1 = await fetch(`${base}/api/tts?msg=${msg.id}`, { headers: h });
+    assert.equal(r1.status, 200);
+    assert.equal(r1.headers.get('content-type'), 'audio/mpeg');
+    assert.equal(await r1.text(), 'rex:ja:正直に言おう。その常識は本当に必要か？');
+    await fetch(`${base}/api/tts?msg=${msg.id}`, { headers: h });
+    assert.equal(calls, 1); // 2回目はキャッシュ
+    const other = council.addMessage({ speaker: 'grok', text: 'これはとても長い発言で、本日の上限を超えてしまうはずの文章です。' });
+    assert.equal((await fetch(`${base}/api/tts?msg=${other.id}`, { headers: h })).status, 429);
+    const human = council.addMessage({ speaker: 'human', text: 'やあ' });
+    assert.equal((await fetch(`${base}/api/tts?msg=${human.id}`, { headers: h })).status, 404);
+    assert.equal((await fetch(`${base}/api/tts?msg=${msg.id}`)).status, 401);
+  } finally {
+    server.close();
+  }
+});
+
+test('発言の依頼には、いま参加しているAIだけを伝え、やっていない検証を名乗らないよう指示する', async () => {
+  const { systemPrompt, getAgent } = await import('../src/agents.js');
+  const call = scripted(['了解です。']);
+  const c = new Council({ call, isConnected: (id) => id === 'gemini' || id === 'claude', maxTurns: 1, turnDelayMs: 0 });
+  c.humanSays('始めよう');
+  await new Promise((r) => setTimeout(r, 20));
+  assert.match(call.calls[0].prompt, /現在の参加者：人間、Gemini、Claude/);
+  assert.doesNotMatch(call.calls[0].prompt, /現在の参加者：[^\n]*Grok/);
+  assert.match(systemPrompt(getAgent('gemini')), /実際に行っていない検証/);
+});
+
+test('複数のAIが指名されたら、いちばん長く話していないAIが次に話す', async () => {
+  const lines = { chatgpt: '@Gemini と @Grok に聞きたい。', gemini: '賛成です。@Claude どう？', claude: '慎重に。@Gemini と @Grok はどう？', grok: '常識を疑おう。' };
+  const call = scripted((id) => lines[id] || 'はい');
+  const c = new Council({ call, isConnected: (id) => ['chatgpt', 'gemini', 'claude', 'grok'].includes(id), maxTurns: 4, turnDelayMs: 0 });
+  c.humanSays('始めよう');
+  await new Promise((r) => setTimeout(r, 30));
+  // chatgpt → (Gemini と Grok を指名、どちらも未発言なので先の Gemini) → claude → (Gemini は発言済み、Grok は未発言なので Grok)
+  assert.deepEqual(call.calls.map((x) => x.id), ['chatgpt', 'gemini', 'claude', 'grok']);
 });

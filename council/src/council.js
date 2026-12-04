@@ -261,10 +261,14 @@ export class Council extends EventEmitter {
 
     // @名前 で指名された参加者
     if (last) {
-      const mentioned = connected.find(
+      const mentioned = connected.filter(
         (a) => a.id !== lastId && new RegExp(`@${a.name}(?![A-Za-z])`, 'i').test(last.text),
       );
-      if (mentioned) return mentioned;
+      // 複数が指名されたら、いちばん長く話していないAIを優先（全員に順番が回るように）
+      if (mentioned.length) {
+        const lastSpoke = (id) => msgs.map((m) => m.speaker).lastIndexOf(id);
+        return mentioned.sort((x, y) => lastSpoke(x.id) - lastSpoke(y.id))[0];
+      }
     }
 
     // 司会が一定間隔で整理・役割分担
@@ -300,7 +304,8 @@ export class Council extends EventEmitter {
         return `【${name}】${body}${art}`;
       });
     const topic = this.state.topic ? `会議のテーマ：${this.state.topic}\n\n` : '';
-    return `${topic}これまでの会議の流れ：\n${lines.join('\n\n')}\n\n以上を踏まえて、${agent.name}として次の発言をしてください。`;
+    const present = ['人間', ...this.connectedAgents().map((a) => a.name)].join('、');
+    return `${topic}現在の参加者：${present}\n\nこれまでの会議の流れ：\n${lines.join('\n\n')}\n\n以上を踏まえて、${agent.name}として次の発言をしてください。`;
   }
 
   // ---- 自動連続会話 ----

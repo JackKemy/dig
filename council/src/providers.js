@@ -42,6 +42,38 @@ function openaiConfig(env, exists) {
   };
 }
 
+// PATH から実行ファイルを探す（Windows は .exe/.cmd も）
+export function findOnPath(name, env = process.env, exists = fs.existsSync) {
+  const dirs = String(env.PATH || env.Path || '').split(path.delimiter).filter(Boolean);
+  const exts = process.platform === 'win32' ? ['.exe', '.cmd', ''] : [''];
+  for (const d of dirs) for (const e of exts) {
+    const f = path.join(d, name + e);
+    if (exists(f)) return f;
+  }
+  return null;
+}
+
+// Claude の接続方式：ANTHROPIC_TRANSPORT=claude-cli なら公式 Claude Code CLI（claude.ai のサインイン）、
+// 指定が無ければ APIキーがあれば API、無ければ CLI
+function anthropicConfig(env, exists) {
+  const transport = env.ANTHROPIC_TRANSPORT || (env.ANTHROPIC_API_KEY ? 'api' : 'claude-cli');
+  if (transport === 'claude-cli') {
+    const cliPath = env.CLAUDE_CLI_PATH || findOnPath('claude', env, exists);
+    return {
+      kind: 'claude-cli',
+      cliPath: cliPath && exists(cliPath) ? cliPath : null,
+      model: env.CLAUDE_CLI_MODEL || 'sonnet',
+      timeoutMs: Number(env.CLAUDE_CLI_TIMEOUT_MS) || 120000,
+    };
+  }
+  return {
+    kind: 'anthropic',
+    baseUrl: 'https://api.anthropic.com/v1',
+    apiKey: env.ANTHROPIC_API_KEY,
+    model: env.ANTHROPIC_MODEL || 'claude-sonnet-5-5',
+  };
+}
+
 // 各AIの接続設定を環境変数から組み立てる
 export function providerConfigs(env = process.env, { exists = fs.existsSync } = {}) {
   return {
@@ -52,12 +84,7 @@ export function providerConfigs(env = process.env, { exists = fs.existsSync } = 
       apiKey: env.GEMINI_API_KEY,
       model: env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
     },
-    anthropic: {
-      kind: 'anthropic',
-      baseUrl: 'https://api.anthropic.com/v1',
-      apiKey: env.ANTHROPIC_API_KEY,
-      model: env.ANTHROPIC_MODEL || 'claude-sonnet-5-5',
-    },
+    anthropic: anthropicConfig(env, exists),
     xai: {
       kind: 'openai-chat',
       baseUrl: 'https://api.x.ai/v1',
@@ -67,11 +94,13 @@ export function providerConfigs(env = process.env, { exists = fs.existsSync } = 
     // Manus：公式の OpenAI SDK 互換（Responses API）。タスク型のため完了まで待つ。
     manus: {
       kind: 'openai-responses',
-      baseUrl: env.MANUS_BASE_URL || 'https://api.manus.im',
+      baseUrl: env.MANUS_BASE_URL || 'https://api.manus.im/v1',
       apiKey: env.MANUS_API_KEY,
       authHeader: env.MANUS_AUTH_HEADER || 'API_KEY',
       model: env.MANUS_MODEL || 'manus-1.6-lite',
       timeoutMs: Number(env.MANUS_TIMEOUT_MS) || 600000,
+      // 互換APIは返事を返さないため、返事は Manus 本来の v2 API（task.listMessages）から読む
+      messagesUrl: env.MANUS_MESSAGES_URL || 'https://api.manus.ai/v2',
     },
     // MUSE：Meta の Muse（Meta Model API、OpenAI互換）
     muse: {
@@ -84,7 +113,7 @@ export function providerConfigs(env = process.env, { exists = fs.existsSync } = 
 }
 
 export function isConfigured(cfg) {
-  if (cfg?.kind === 'codex-cli') return Boolean(cfg.cliPath && cfg.model);
+  if (cfg?.kind === 'codex-cli' || cfg?.kind === 'claude-cli') return Boolean(cfg.cliPath && cfg.model);
   return Boolean(cfg && cfg.apiKey && cfg.baseUrl && cfg.model);
 }
 
@@ -182,15 +211,75 @@ async function httpJson(method, url, headers, body, signal) {
 }
 
 // system: システムプロンプト, prompt: 会話履歴を含むユーザー側の指示
+// ---- 公式 Claude Code CLI（claude.ai のサインインを使う。本人のPCでの個人利用） ----
+// ツール・MCP・セッション保存をすべて無効にし、会議の発言だけを返させる。
+// APIキーは渡さない（渡すと API 課金側で動いてしまうため）。
+export async function runClaude(cfg, system, prompt, { signal, spawn = cp.spawn } = {}) {
+  if (!cfg.cliPath) throw new ProviderError('未接続（Claude Code CLIが見つかりません）');
+  if (signal?.aborted) throw signal.reason;
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'council_claude_'));
+  try {
+    const args = ['-p', '--output-format', 'text', '--model', cfg.model,
+      '--system-prompt', system, '--tools', '', '--strict-mcp-config', '--no-session-persistence'];
+    return await new Promise((resolve, reject) => {
+      const isCmd = /\.cmd$/i.test(cfg.cliPath);
+      const proc = spawn(cfg.cliPath, args, {
+        cwd: temp, detached: process.platform !== 'win32', windowsHide: true, shell: isCmd,
+        stdio: ['pipe', 'pipe', 'pipe'], env: safeCliEnv(),
+      });
+      let out = '';
+      let err = '';
+      const onAbort = () => stopTree(proc);
+      signal?.addEventListener('abort', onAbort, { once: true });
+      proc.stdout?.on('data', (b) => { out += b.toString('utf8'); if (out.length > 1500000) stopTree(proc); });
+      proc.stderr?.on('data', (b) => { err = (err + b.toString('utf8')).slice(-4000); });
+      proc.stdin?.on('error', () => {});
+      proc.once('error', () => { signal?.removeEventListener('abort', onAbort); reject(new ProviderError('Claude Code CLIを起動できませんでした')); });
+      proc.once('close', (code) => {
+        signal?.removeEventListener('abort', onAbort);
+        if (signal?.aborted) return reject(signal.reason);
+        if (code !== 0) {
+          const text = (err || out).trim();
+          const hint = /log ?in|auth|sign in/i.test(text) ? '（claude.ai へのサインインが必要）'
+            : /limit|usage|quota/i.test(text) ? '（プランの利用上限）' : '';
+          return reject(new ProviderError(`Claude Code CLIが応答しませんでした${hint}: ${text.slice(0, 200)}`));
+        }
+        resolve(out.trim());
+      });
+      proc.stdin?.end(Buffer.from(prompt, 'utf8'));
+    });
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+}
+
 function authHeaders(cfg) {
   const name = cfg.authHeader || 'authorization';
   return name.toLowerCase() === 'authorization' ? { authorization: `Bearer ${cfg.apiKey}` } : { [name]: cfg.apiKey };
 }
 
+// Manus：タスクの会話履歴から、エージェントが止まった後の返事を取り出す
+export async function waitManusReply(cfg, taskId, { http, signal, pollMs = 3000 }) {
+  const url = `${trimSlash(cfg.messagesUrl)}/task.listMessages?task_id=${encodeURIComponent(taskId)}`;
+  const h = { 'x-manus-api-key': cfg.apiKey };
+  for (;;) {
+    await abortableSleep(pollMs, signal);
+    const data = await http('GET', url, h, undefined, signal);
+    const msgs = [...(data?.messages || [])].sort((a, b) => Number(a.timestamp) - Number(b.timestamp));
+    const statuses = msgs.filter((m) => m.type === 'status_update');
+    const last = statuses.at(-1)?.status_update?.agent_status;
+    if (!last || last === 'running') continue;
+    if (/error|fail/i.test(last)) throw new ProviderError(`Manusのタスクが失敗しました（${last}）`);
+    const replies = msgs.filter((m) => m.type === 'assistant_message' && m.assistant_message?.content);
+    const results = replies.filter((m) => m.assistant_message.delivery_kind === 'result');
+    return (results.length ? results : replies).map((m) => m.assistant_message.content).join('\n').trim();
+  }
+}
+
 function responsesText(data) {
   if (typeof data?.output_text === 'string') return data.output_text;
   return (data?.output || [])
-    .filter((o) => o.type === 'message')
+    .filter((o) => o.type === 'message' && o.role !== 'user') // 自分が送った問いは返事ではない
     .flatMap((o) => o.content || [])
     .filter((c) => c.type === 'output_text' || c.type === 'text')
     .map((c) => c.text)
@@ -210,6 +299,12 @@ function abortableSleep(ms, signal) {
 
 export async function callProvider(cfg, { system, prompt, maxTokens = 800, signal, fetchImpl, pollMs = 3000 }) {
   if (!isConfigured(cfg)) throw new ProviderError('未接続（APIキー等が未設定）');
+  if (cfg.kind === 'claude-cli') {
+    const run = fetchImpl ? (c, sp, p, o) => fetchImpl('CLAUDE', c, { system: sp, prompt: p }, o) : runClaude;
+    const out = await run(cfg, system, prompt, { signal });
+    if (typeof out !== 'string' || !out.trim()) throw new ProviderError('空の応答');
+    return { text: out.trim(), model: cfg.model };
+  }
   if (cfg.kind === 'codex-cli') {
     const run = fetchImpl ? (c, p, o) => fetchImpl('CODEX', c, p, o) : runCodex;
     const out = await run(cfg, `${system}\n\n${prompt}`, { signal });
@@ -267,9 +362,18 @@ export async function callProvider(cfg, { system, prompt, maxTokens = 800, signa
     data = await doPost(
       `${base}/responses`,
       h,
-      { model: cfg.model, instructions: system, input: prompt, max_output_tokens: maxTokens },
+      // Manus は instructions を使わないため、キャラクター設定は本文の先頭に入れる
+      cfg.messagesUrl
+        ? { model: cfg.model, input: `【あなたの設定】\n${system}\n\n${prompt}` }
+        : { model: cfg.model, instructions: system, input: prompt, max_output_tokens: maxTokens },
       signal,
     );
+    if (cfg.messagesUrl) {
+      if (!data?.id) throw new ProviderError('Manusのタスクが作成されませんでした');
+      text = await waitManusReply(cfg, data.id, { http, signal, pollMs });
+      if (typeof text !== 'string' || !text.trim()) throw new ProviderError('空の応答');
+      return { text: text.trim(), model: cfg.model };
+    }
     // 非同期タスクは完了するまで状態を確認する（停止・タイムアウトで中断）
     while (data && ['queued', 'in_progress', 'running', 'pending'].includes(data.status)) {
       await abortableSleep(pollMs, signal);
