@@ -695,3 +695,18 @@ test('持ち主による本人確認：MUSEを実返信確認済みにし、確�
     server.close();
   }
 });
+
+test('合言葉の総当たり対策：15分に10回間違えると429になり、正しい合言葉も一時的に受け付けない', async () => {
+  const { server } = createApp({ env: { COUNCIL_TOKEN: 'right-word' }, dataDir: tmpDir() });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const login = (t, ip = '203.0.113.5') => fetch(`${base}/api/login`, { method: 'POST', headers: { 'x-forwarded-for': ip }, body: JSON.stringify({ token: t }) }).then((r) => r.status);
+  try {
+    for (let i = 0; i < 10; i++) assert.equal(await login('wrong'), 401);
+    assert.equal(await login('wrong'), 429);
+    assert.equal(await login('right-word'), 429);
+    assert.equal(await login('right-word', '198.51.100.7'), 200); // 別の接続元は影響を受けない
+  } finally {
+    server.close();
+  }
+});
