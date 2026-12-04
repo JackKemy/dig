@@ -124,7 +124,8 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     requireApproval: env.COUNCIL_REQUIRE_APPROVAL !== 'false',
     describe: (id) => {
       const cfg = providerOf(id);
-      return { model: cfg?.model, transport: cfg?.kind === 'codex-cli' ? 'Codex CLI' : 'API' };
+      const transport = { 'codex-cli': 'Codex CLI', 'claude-cli': 'Claude Code CLI' }[cfg?.kind] || 'API';
+      return { model: cfg?.model, transport };
     },
   });
 
@@ -278,8 +279,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     console.log(generatedToken ? `合言葉（今回限り・.env の COUNCIL_TOKEN で固定可）: ${token}` : '合言葉: .env の COUNCIL_TOKEN');
     for (const a of AGENTS) {
       const cfg = configs[a.provider];
-      const via = cfg.kind === 'codex-cli' ? 'Codex CLI' : 'API';
-      const why = cfg.kind === 'codex-cli' && !cfg.cliPath ? '未接続（Codex CLIが見つかりません）' : '未接続';
+      const via = { 'codex-cli': 'Codex CLI', 'claude-cli': 'Claude Code CLI' }[cfg.kind] || 'API';
+      const why = cfg.kind?.endsWith('-cli') && !cfg.cliPath ? `未接続（${via}が見つかりません）` : '未接続';
       console.log(`  ${a.name.padEnd(8)} ${isConfigured(cfg) ? `接続設定あり (${via} / ${cfg.model})` : why}`);
     }
     if (host !== '127.0.0.1' && host !== 'localhost') {

@@ -403,3 +403,41 @@ test('iPhone接続：許可したホストと送信元だけを受け付ける',
   assert.equal(strict.hostAllowed(req('other.tail1.ts.net')), false);
   assert.throws(() => makeHostCheck({ PHONE_HTTPS_ORIGIN: 'http://pc.example.com' }, () => 1), /ts\.net/);
 });
+
+test('Claude Code CLI：ツール無し・APIキー無しで起動し、標準出力の返信を使う。サインイン切れは分かる形で失敗', async () => {
+  const { runClaude } = await import('../src/providers.js');
+  const make = (code, out, err = '') => {
+    const fake = (bin, args, opts) => {
+      const proc = new EventEmitter();
+      proc.pid = 1; proc.exitCode = null; proc.signalCode = null; proc.kill = () => {};
+      proc.stdout = new EventEmitter(); proc.stderr = new EventEmitter();
+      proc.stdin = { on() {}, end: (b) => { fake.input = b.toString(); } };
+      fake.call = { bin, args, opts };
+      setTimeout(() => { if (out) proc.stdout.emit('data', Buffer.from(out)); if (err) proc.stderr.emit('data', Buffer.from(err)); proc.emit('close', code); }, 5);
+      return proc;
+    };
+    return fake;
+  };
+  const cfg = { kind: 'claude-cli', cliPath: '/bin/claude', model: 'sonnet' };
+  const prev = process.env.ANTHROPIC_API_KEY;
+  process.env.ANTHROPIC_API_KEY = 'should-not-pass';
+  try {
+    const ok = make(0, '  慎重に検討しましょう。 ');
+    assert.equal(await runClaude(cfg, 'SYS', '会話', { spawn: ok }), '慎重に検討しましょう。');
+    const { args, opts } = ok.call;
+    assert.ok(args.includes('-p'));
+    assert.equal(args[args.indexOf('--tools') + 1], ''); // ツールは全部無効
+    assert.equal(args[args.indexOf('--system-prompt') + 1], 'SYS');
+    assert.ok(args.includes('--strict-mcp-config'));
+    assert.equal(opts.env.ANTHROPIC_API_KEY, undefined); // サブスクのサインインだけで動かす
+    assert.equal(ok.input, '会話');
+    await assert.rejects(runClaude(cfg, 'S', 'P', { spawn: make(1, '', 'Please run /login') }), /サインイン/);
+  } finally {
+    if (prev === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = prev;
+  }
+  // 接続方式の選択
+  const viaCli = providerConfigs({ ANTHROPIC_API_KEY: 'k', ANTHROPIC_TRANSPORT: 'claude-cli', PATH: '/bin' }, { exists: (f) => f === path.join('/bin', 'claude') }).anthropic;
+  assert.equal(viaCli.kind, 'claude-cli');
+  assert.ok(isConfigured(viaCli));
+  assert.equal(providerConfigs({ ANTHROPIC_API_KEY: 'k' }).anthropic.kind, 'anthropic');
+});

@@ -82,7 +82,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     console.log('次のAIに確認の質問を1回ずつ送ります（利用料金が発生する場合があります）：');
     for (const a of targets) {
       const cfg = configs[a.provider];
-      console.log(`  ${a.name.padEnd(8)} ${cfg.kind === 'codex-cli' ? 'Codex CLI' : 'API'} / ${cfg.model}`);
+      const via = { 'codex-cli': 'Codex CLI', 'claude-cli': 'Claude Code CLI' }[cfg.kind] || 'API';
+      console.log(`  ${a.name.padEnd(8)} ${via} / ${cfg.model}`);
     }
   }
   if (targets.length && !yes && !(await confirm('よろしいですか？ (y/N): '))) {
