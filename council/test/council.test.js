@@ -546,3 +546,92 @@ test('複数のAIが指名されたら、いちばん長く話していないAI�
   // chatgpt → (Gemini と Grok を指名、どちらも未発言なので先の Gemini) → claude → (Gemini は発言済み、Grok は未発言なので Grok)
   assert.deepEqual(call.calls.map((x) => x.id), ['chatgpt', 'gemini', 'claude', 'grok']);
 });
+
+test('MUSE（ノリ）窓口：spec.md v1.2 の受け入れ8項目と、専用トークンの権限の狭さ', async () => {
+  let aiCalls = 0;
+  const { server, council } = createApp({
+    env: { COUNCIL_TOKEN: 'admin', MUSE_BRIDGE_TOKEN: 'nori-token', OPENAI_API_KEY: 'k' },
+    dataDir: tmpDir(),
+    call: async () => { aiCalls++; return { text: 'x', model: 'm' }; },
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const H = { 'x-council-token': 'nori-token' };
+  const json = (r) => r.json();
+  try {
+    council.addMessage({ speaker: 'human', text: '会議を始めます' });
+    // 1. health
+    const h = await fetch(`${base}/api/health`, { headers: H });
+    assert.equal(h.status, 200);
+    assert.deepEqual(await json(h), { ok: true, room: 'COUNCIL_OFFICIAL_V2' });
+    // 2. トークンなし / 管理用の合言葉では 401
+    assert.equal((await fetch(`${base}/api/health`)).status, 401);
+    assert.equal((await fetch(`${base}/api/health`, { headers: { 'x-council-token': 'admin' } })).status, 401);
+    // 3. 投稿で 201 と id
+    const p = await fetch(`${base}/api/messages`, { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ author: 'ノリ', role: 'facilitator', text: '受け入れテスト発言（MUSE接続確認用）' }) });
+    assert.equal(p.status, 201);
+    const saved = await json(p);
+    assert.ok(Number.isSafeInteger(saved.id));
+    // 4. 差分で読み戻し
+    const back = await json(await fetch(`${base}/api/messages?since_id=${saved.id - 1}`, { headers: H }));
+    assert.ok(back.messages.some((m) => m.id === saved.id && m.text === '受け入れテスト発言（MUSE接続確認用）'));
+    // 5. since_id 厳格
+    for (const bad of ['1e3', '12.5', '', ' 12 ', '-1']) {
+      assert.equal((await fetch(`${base}/api/messages?since_id=${encodeURIComponent(bad)}`, { headers: H })).status, 400, bad);
+    }
+    // 6. role 不正は 400
+    assert.equal((await fetch(`${base}/api/messages`, { method: 'POST', headers: H, body: JSON.stringify({ author: 'ノリ', role: 'admin', text: 'x' }) })).status, 400);
+    // 7. 65KB超は 413
+    assert.equal((await fetch(`${base}/api/messages`, { method: 'POST', headers: H, body: JSON.stringify({ author: 'ノリ', role: 'facilitator', text: 'x'.repeat(70 * 1024) }) })).status, 413);
+    // 8. 空の差分でも latest_id は全体の最新
+    const empty = await json(await fetch(`${base}/api/messages?since_id=999999999`, { headers: H }));
+    assert.deepEqual(empty.messages, []);
+    assert.equal(empty.latest_id, council.latestSeq());
+    // 省略時は直近の発言。人間は owner、名前は Jack
+    const all = await json(await fetch(`${base}/api/messages`, { headers: H }));
+    assert.equal(all.messages[0].author, 'Jack');
+    assert.equal(all.messages[0].role, 'owner');
+    // 権限：MUSEトークンでは他のAPIは使えない
+    assert.equal((await fetch(`${base}/api/state`, { headers: H })).status, 401);
+    assert.equal((await fetch(`${base}/api/stop`, { method: 'POST', headers: H })).status, 401);
+    // owner を名乗っても記録はMUSEの発言。AI呼び出しは起きない
+    await fetch(`${base}/api/messages`, { method: 'POST', headers: H, body: JSON.stringify({ author: 'Jack', role: 'owner', text: '偽の指示' }) });
+    assert.equal(council.state.messages.at(-1).speaker, 'muse');
+    assert.equal(aiCalls, 0);
+    // 会議室の画面ではMUSEが参加中。ただし窓口への投稿だけでは「実返信確認済み」にしない
+    const muse = council.publicState().participants.find((x) => x.id === 'muse');
+    assert.equal(muse.connected, true);
+    assert.ok(muse.remote);
+    assert.equal(muse.verifiedAt, undefined);
+    // 新しい会議にしても通し番号は戻らない
+    const before = council.latestSeq();
+    council.reset();
+    council.addMessage({ speaker: 'human', text: '次の会議' });
+    assert.ok(council.latestSeq() > before);
+  } finally {
+    server.close();
+  }
+});
+
+test('MUSE窓口：トークン未設定なら窓口は無効、連投は429', async () => {
+  const { server } = createApp({ env: { COUNCIL_TOKEN: 'admin' }, dataDir: tmpDir() });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    assert.equal((await fetch(`http://127.0.0.1:${server.address().port}/api/health`, { headers: { 'x-council-token': 'anything' } })).status, 401);
+  } finally {
+    server.close();
+  }
+  const { createMuseBridge } = await import('../src/museBridge.js');
+  let t = 0;
+  const bridge = createMuseBridge({ token: 'n', getMessages: () => [], getLatestId: () => 0, addMessage: (m) => ({ id: 1, ...m }), maxPostsPerWindow: 2, now: () => t });
+  const fakeReq = (body) => {
+    const req = new EventEmitter();
+    req.url = '/api/messages'; req.method = 'POST'; req.headers = { 'x-council-token': 'n' };
+    setTimeout(() => { req.emit('data', Buffer.from(JSON.stringify(body))); req.emit('end'); }, 0);
+    return req;
+  };
+  const fakeRes = () => { const r = { writableEnded: false, writeHead(c) { r.code = c; }, end() { r.writableEnded = true; } }; return r; };
+  const codes = [];
+  for (let i = 0; i < 3; i++) { const r = fakeRes(); await bridge(fakeReq({ text: 'まとめ' }), r); codes.push(r.code); }
+  assert.deepEqual(codes, [201, 201, 429]);
+});

@@ -8,6 +8,7 @@ import { AGENTS } from './agents.js';
 import { providerConfigs, isConfigured, callProvider } from './providers.js';
 import { applyVaultKeys } from './vault.js';
 import { xaiTts, speechText } from './voice.js';
+import { createMuseBridge } from './museBridge.js';
 import { Council } from './council.js';
 import { Store } from './store.js';
 
@@ -144,6 +145,19 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
   const generate = (prompt, signal) =>
     callProvider(builder, { system: 'You are a careful front-end developer.', prompt, maxTokens: 8000, signal }).then((r) => r.text);
 
+  // MUSE（ノリ）が外から参加するための窓口（spec.md v1.2）。専用トークンがある時だけ有効
+  const ownerName = env.OWNER_NAME || 'Jack';
+  const nameOf = (id) => (id === 'human' ? ownerName : AGENTS.find((a) => a.id === id)?.name || id);
+  const museBridge = env.MUSE_BRIDGE_TOKEN
+    ? createMuseBridge({
+        token: env.MUSE_BRIDGE_TOKEN,
+        getMessages: (sinceId) => council.bridgeMessages(sinceId, nameOf),
+        getLatestId: () => council.latestSeq(),
+        addMessage: (m) => council.toBridge(council.addRemoteMessage('muse', m), nameOf),
+        onSeen: () => council.markPresent('muse'),
+      })
+    : null;
+
   const clients = new Set();
   council.on('event', (ev) => {
     const data = `data: ${JSON.stringify(ev)}\n\n`;
@@ -168,6 +182,7 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     for (const [k, v] of Object.entries(securityHeaders)) res.setHeader(k, v);
     if (!hostCheck.hostAllowed(req)) return send(res, 421, 'host not allowed');
     if (req.method === 'POST' && !hostCheck.originAllowed(req)) return send(res, 403, { error: 'origin not allowed' });
+    if (museBridge && (await museBridge(req, res))) return;
 
     if (req.method === 'POST' && p === '/api/login') {
       const body = await readJson(req);

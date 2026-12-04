@@ -95,6 +95,14 @@ export class Council extends EventEmitter {
     this.state.agentStatus ??= {};
     this.state.usage ??= { date: today(), calls: 0 };
     this.mergeCheckResults(store?.loadCheck());
+    // 外部から参加するAI（MUSE＝ノリ）の最終接続時刻。会議室からは呼び出さない
+    this.presence = {};
+    this.presenceTtlMs = 15 * 60 * 1000;
+    // 発言の通し番号（MUSE接続API用。単調増加・会議をまたいでも戻さない）
+    if (!Number.isSafeInteger(this.state.seq)) {
+      this.state.seq = 0;
+      for (const m of this.state.messages) m.seq = ++this.state.seq;
+    }
     // 再起動時は必ず停止状態から始める（勝手に課金が走らないように）
     this.state.status = this.state.messages.length ? 'stopped' : 'idle';
   }
@@ -155,7 +163,8 @@ export class Council extends EventEmitter {
           color: a.color,
           voice: a.voice,
           moderator: Boolean(a.moderator),
-          connected: this.isConnected(a.id),
+          connected: this.isConnected(a.id) || this.isPresent(a.id),
+          remote: this.isPresent(a.id) && !this.isConnected(a.id) ? { lastSeenAt: new Date(this.presence[a.id]).toISOString() } : undefined,
           ...this.describe(a.id),
           ...(s.agentStatus[a.id] || {}),
         })),
@@ -163,8 +172,58 @@ export class Council extends EventEmitter {
     };
   }
 
+  // ---- 外部から参加するAI（MUSE＝ノリ。spec.md v1.2 の窓口経由） ----
+
+  markPresent(agentId) {
+    const was = this.isPresent(agentId);
+    this.presence[agentId] = Date.now();
+    if (!was) this.emitEvent('state', { state: this.publicState() });
+  }
+
+  isPresent(agentId) {
+    return Boolean(this.presence?.[agentId] && Date.now() - this.presence[agentId] < this.presenceTtlMs);
+  }
+
+  latestSeq() {
+    return this.state.seq || 0;
+  }
+
+  /** 窓口用：since_id より後の発言（システム通知を除く）。省略時は直近100件 */
+  bridgeMessages(sinceId, nameOf) {
+    const list = this.state.messages.filter((m) => m.speaker !== 'system' && Number.isSafeInteger(m.seq));
+    const picked = sinceId === null ? list.slice(-100) : list.filter((m) => m.seq > sinceId);
+    return picked.map((m) => this.toBridge(m, nameOf));
+  }
+
+  toBridge(m, nameOf) {
+    return {
+      id: m.seq,
+      ts: m.ts,
+      author: m.authorName || nameOf(m.speaker),
+      role: m.speaker === 'human' ? 'owner' : getAgent(m.speaker)?.moderator ? 'facilitator' : 'participant',
+      text: m.text,
+      reply_to: m.replyTo ?? null,
+    };
+  }
+
+  /** 外部AIの発言を受け取る。会話の自動進行は起こさない（まとめ役は割り込まない） */
+  addRemoteMessage(agentId, { text, author, reply_to: replyTo }) {
+    const now = new Date().toISOString();
+    // トークンを持つ誰が書いても同じに見えるため、ここでは「実返信確認済み」にしない。
+    // ノリ本人の発言かどうかは、会議の持ち主が確かめてから記録する（受け入れテストの投稿もここを通る）
+    this.state.agentStatus[agentId] = {
+      ...this.state.agentStatus[agentId],
+      lastReplyAt: now,
+      lastError: undefined,
+      model: '会議室API（ノリ）',
+    };
+    this.presence[agentId] = Date.now();
+    return this.addMessage({ speaker: agentId, text, authorName: author, replyTo, via: 'bridge', mood: detectMood(text) });
+  }
+
   addMessage(msg) {
-    const full = { id: shortId(), ts: new Date().toISOString(), ...msg };
+    this.state.seq = (this.state.seq || 0) + 1;
+    const full = { id: shortId(), ts: new Date().toISOString(), seq: this.state.seq, ...msg };
     this.state.messages.push(full);
     this.persist();
     this.emitEvent('message', { message: full });
@@ -236,8 +295,8 @@ export class Council extends EventEmitter {
   reset() {
     this.stop();
     this.store?.archive(this.state);
-    const { settings, agentStatus } = this.state;
-    this.state = { ...this.freshState(), settings, agentStatus };
+    const { settings, agentStatus, seq } = this.state;
+    this.state = { ...this.freshState(), settings, agentStatus, seq };
     this.persist();
     this.emitEvent('state', { state: this.publicState() });
   }
@@ -304,7 +363,8 @@ export class Council extends EventEmitter {
         return `【${name}】${body}${art}`;
       });
     const topic = this.state.topic ? `会議のテーマ：${this.state.topic}\n\n` : '';
-    const present = ['人間', ...this.connectedAgents().map((a) => a.name)].join('、');
+    const remote = AGENTS.filter((a) => !this.isConnected(a.id) && this.isPresent(a.id)).map((a) => `${a.name}（少し遅れて参加するまとめ役）`);
+    const present = ['人間', ...this.connectedAgents().map((a) => a.name), ...remote].join('、');
     return `${topic}現在の参加者：${present}\n\nこれまでの会議の流れ：\n${lines.join('\n\n')}\n\n以上を踏まえて、${agent.name}として次の発言をしてください。`;
   }
 
