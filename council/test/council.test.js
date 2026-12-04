@@ -198,6 +198,7 @@ test('providers: Manus は互換APIでタスクを作り、v2 の task.listMessa
   assert.equal(seen[0].url, 'https://api.manus.im/v1/responses');
   assert.equal(seen[0].headers.API_KEY, 'mk');
   assert.equal(seen[1].url, 'https://api.manus.ai/v2/task.listMessages?task_id=T1');
+  assert.match(seen[0].body.input, /^【あなたの設定】\nS\n\nあなたは？$/);
   assert.equal(seen[1].headers['x-manus-api-key'], 'mk');
 });
 

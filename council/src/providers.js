@@ -362,7 +362,10 @@ export async function callProvider(cfg, { system, prompt, maxTokens = 800, signa
     data = await doPost(
       `${base}/responses`,
       h,
-      { model: cfg.model, instructions: system, input: prompt, max_output_tokens: maxTokens },
+      // Manus は instructions を使わないため、キャラクター設定は本文の先頭に入れる
+      cfg.messagesUrl
+        ? { model: cfg.model, input: `【あなたの設定】\n${system}\n\n${prompt}` }
+        : { model: cfg.model, instructions: system, input: prompt, max_output_tokens: maxTokens },
       signal,
     );
     if (cfg.messagesUrl) {
