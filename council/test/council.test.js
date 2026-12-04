@@ -441,3 +441,56 @@ test('Claude Code CLI：ツール無し・APIキー無しで起動し、標準�
   assert.ok(isConfigured(viaCli));
   assert.equal(providerConfigs({ ANTHROPIC_API_KEY: 'k' }).anthropic.kind, 'anthropic');
 });
+
+test('公式の声（xAI）：日本語で依頼し、JSON(base64)でも音声そのものでも受け取る', async () => {
+  const { xaiTts, speechText } = await import('../src/voice.js');
+  const seen = [];
+  const fake = (kind) => async (url, init) => {
+    seen.push({ url, init });
+    const headers = { get: () => (kind === 'json' ? 'application/json' : 'audio/mpeg') };
+    if (kind === 'json') return { ok: true, headers, json: async () => ({ audio: Buffer.from('MP3DATA').toString('base64') }) };
+    return { ok: true, headers, arrayBuffer: async () => new TextEncoder().encode('RAWMP3').buffer };
+  };
+  assert.equal((await xaiTts({ apiKey: 'k', text: 'こんにちは', fetchImpl: fake('json') })).toString(), 'MP3DATA');
+  assert.equal((await xaiTts({ apiKey: 'k', text: 'こんにちは', fetchImpl: fake('raw') })).toString(), 'RAWMP3');
+  const body = JSON.parse(seen[0].init.body);
+  assert.equal(seen[0].url, 'https://api.x.ai/v1/tts');
+  assert.equal(seen[0].init.headers.authorization, 'Bearer k');
+  assert.equal(body.language, 'ja');
+  assert.equal(body.voice_id, 'rex');
+  assert.equal(body.output_format.codec, 'mp3');
+  await assert.rejects(xaiTts({ text: 'x' }), /未接続/);
+  assert.equal(speechText('@Claude どう？\n```html\n<p>x</p>\n```'), 'Claude どう？');
+});
+
+test('公式の声の配信：Grokだけ・キャッシュ・1日の文字数上限', async () => {
+  let calls = 0;
+  const { server, council } = createApp({
+    env: { COUNCIL_TOKEN: 't', XAI_API_KEY: 'k', COUNCIL_REQUIRE_APPROVAL: 'false', DAILY_TTS_CHAR_LIMIT: '40' },
+    dataDir: tmpDir(),
+    call: async () => ({ text: '正直に言おう。その常識は本当に必要か？', model: 'm' }),
+    ttsImpl: async ({ text, voiceId, language }) => { calls++; return Buffer.from(`${voiceId}:${language}:${text}`); },
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const h = { authorization: 'Bearer t' };
+  try {
+    const grok = council.publicState().participants.find((p) => p.id === 'grok');
+    assert.match(grok.officialVoice, /xAI公式/);
+    assert.equal(council.publicState().participants.find((p) => p.id === 'claude').officialVoice, undefined);
+    const msg = council.addMessage({ speaker: 'grok', text: '正直に言おう。その常識は本当に必要か？' });
+    const r1 = await fetch(`${base}/api/tts?msg=${msg.id}`, { headers: h });
+    assert.equal(r1.status, 200);
+    assert.equal(r1.headers.get('content-type'), 'audio/mpeg');
+    assert.equal(await r1.text(), 'rex:ja:正直に言おう。その常識は本当に必要か？');
+    await fetch(`${base}/api/tts?msg=${msg.id}`, { headers: h });
+    assert.equal(calls, 1); // 2回目はキャッシュ
+    const other = council.addMessage({ speaker: 'grok', text: 'これはとても長い発言で、本日の上限を超えてしまうはずの文章です。' });
+    assert.equal((await fetch(`${base}/api/tts?msg=${other.id}`, { headers: h })).status, 429);
+    const human = council.addMessage({ speaker: 'human', text: 'やあ' });
+    assert.equal((await fetch(`${base}/api/tts?msg=${human.id}`, { headers: h })).status, 404);
+    assert.equal((await fetch(`${base}/api/tts?msg=${msg.id}`)).status, 401);
+  } finally {
+    server.close();
+  }
+});
