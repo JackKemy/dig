@@ -6,6 +6,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { AGENTS } from './agents.js';
 import { providerConfigs, isConfigured, callProvider } from './providers.js';
+import { applyVaultKeys } from './vault.js';
 import { Council } from './council.js';
 import { Store } from './store.js';
 
@@ -71,8 +72,43 @@ function send(res, status, body, headers = {}) {
   res.end(isObj ? JSON.stringify(body) : body);
 }
 
-export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data'), call } = {}) {
+// 各接続のAPIキーの環境変数名（暗号化保存から補うとき用）
+export const KEY_ENV = {
+  openai: 'OPENAI_API_KEY', gemini: 'GEMINI_API_KEY', anthropic: 'ANTHROPIC_API_KEY',
+  xai: 'XAI_API_KEY', manus: 'MANUS_API_KEY', muse: 'MUSE_API_KEY',
+};
+
+// iPhone（Tailscale Serve）からの接続も含め、受け付けるホスト名を限定する（旧 phone_access.js）
+export function makeHostCheck(env, getPort) {
+  const configured = env.PHONE_HTTPS_ORIGIN ? new URL(env.PHONE_HTTPS_ORIGIN) : null;
+  if (configured && (configured.protocol !== 'https:' || !/\.ts\.net$/i.test(configured.hostname))) {
+    throw new Error('PHONE_HTTPS_ORIGIN は https://<PC名>.<tailnet名>.ts.net の形で指定してください');
+  }
+  const localHosts = () => new Set([`127.0.0.1:${getPort()}`, `localhost:${getPort()}`]);
+  const remoteHostOk = (host) =>
+    configured ? host === configured.host : /^[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net$/i.test(host || '');
+  return {
+    hostAllowed: (req) => localHosts().has(req.headers.host) || remoteHostOk(req.headers.host),
+    // ブラウザが付ける Origin は、そのページを開いたホストと一致しなければ拒否
+    originAllowed: (req) => {
+      const origin = req.headers.origin;
+      if (!origin) return true;
+      try {
+        const o = new URL(origin);
+        const local = localHosts();
+        if (local.has(req.headers.host)) return o.protocol === 'http:' && local.has(o.host);
+        return o.protocol === 'https:' && o.host === req.headers.host && remoteHostOk(o.host);
+      } catch {
+        return false;
+      }
+    },
+    isRemote: (req) => !localHosts().has(req.headers.host),
+  };
+}
+
+export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data'), call, port = Number(env.PORT) || 8787 } = {}) {
   const configs = providerConfigs(env);
+  const hostCheck = makeHostCheck(env, () => server.address()?.port || port);
   const providerOf = (agentId) => configs[AGENTS.find((a) => a.id === agentId)?.provider];
   const token = env.COUNCIL_TOKEN || randomBytes(12).toString('base64url');
   const generatedToken = !env.COUNCIL_TOKEN;
@@ -85,7 +121,17 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     dailyCallLimit: Number(env.DAILY_CALL_LIMIT) || 200,
     maxTurns: Number(env.MAX_TURNS_PER_RUN) || 12,
     timeoutFor: (id) => providerOf(id)?.timeoutMs || 90000,
+    requireApproval: env.COUNCIL_REQUIRE_APPROVAL !== 'false',
+    describe: (id) => {
+      const cfg = providerOf(id);
+      return { model: cfg?.model, transport: cfg?.kind === 'codex-cli' ? 'Codex CLI' : 'API' };
+    },
   });
+
+  // 試作品の制作：ChatGPT（Codex CLI または OpenAI API）に依頼する
+  const builder = configs.openai;
+  const generate = (prompt, signal) =>
+    callProvider(builder, { system: 'You are a careful front-end developer.', prompt, maxTokens: 8000, signal }).then((r) => r.text);
 
   const clients = new Set();
   council.on('event', (ev) => {
@@ -109,11 +155,13 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     const url = new URL(req.url, 'http://localhost');
     const p = url.pathname;
     for (const [k, v] of Object.entries(securityHeaders)) res.setHeader(k, v);
+    if (!hostCheck.hostAllowed(req)) return send(res, 421, 'host not allowed');
+    if (req.method === 'POST' && !hostCheck.originAllowed(req)) return send(res, 403, { error: 'origin not allowed' });
 
     if (req.method === 'POST' && p === '/api/login') {
       const body = await readJson(req);
       if (!body.token || !safeEqual(body.token, token)) return send(res, 401, { error: '合言葉が違います' });
-      const secure = req.headers['x-forwarded-proto'] === 'https' || req.socket.encrypted ? '; Secure' : '';
+      const secure = hostCheck.isRemote(req) || req.headers['x-forwarded-proto'] === 'https' || req.socket.encrypted ? '; Secure' : '';
       return send(res, 200, { ok: true }, {
         'set-cookie': `council_token=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${secure}`,
       });
@@ -191,6 +239,15 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
         case '/api/reset':
           council.reset();
           return send(res, 200, { ok: true });
+        case '/api/approve':
+          return send(res, 200, { ok: true, approved: council.approve(body.calls) });
+        case '/api/build': {
+          if (!isConfigured(builder)) return send(res, 400, { error: 'ChatGPT（Codex CLI または OpenAI API）が未接続のため制作できません' });
+          if (council.building) return send(res, 409, { error: '別の試作品を制作中です' });
+          // 制作は時間がかかるため、受け付けたらすぐ返し、結果は会議の流れに表示する
+          council.build({ idea: body.idea, approved: body.approved === true, generate }).catch((err) => council.system(`試作品の制作を開始できませんでした：${err.message}`));
+          return send(res, 202, { ok: true });
+        }
         default:
       }
     }
@@ -204,20 +261,26 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     });
   });
 
-  return { server, council, token, generatedToken, configs };
+  return { server, council, token, generatedToken, configs, builderReady: isConfigured(builder) };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   loadDotEnv();
+  if (process.platform === 'win32') {
+    console.log('暗号化保存のAPIキーを確認しています…');
+    applyVaultKeys(process.env, KEY_ENV, { log: console.log });
+  }
   const host = process.env.HOST || '127.0.0.1';
   const port = Number(process.env.PORT) || 8787;
-  const { server, token, generatedToken, configs } = createApp();
+  const { server, token, generatedToken, configs } = createApp({ port });
   server.listen(port, host, () => {
     console.log(`KEMY AI井戸端会議: http://${host}:${port}`);
     console.log(generatedToken ? `合言葉（今回限り・.env の COUNCIL_TOKEN で固定可）: ${token}` : '合言葉: .env の COUNCIL_TOKEN');
     for (const a of AGENTS) {
       const cfg = configs[a.provider];
-      console.log(`  ${a.name.padEnd(8)} ${isConfigured(cfg) ? `接続設定あり (${cfg.model})` : '未接続'}`);
+      const via = cfg.kind === 'codex-cli' ? 'Codex CLI' : 'API';
+      const why = cfg.kind === 'codex-cli' && !cfg.cliPath ? '未接続（Codex CLIが見つかりません）' : '未接続';
+      console.log(`  ${a.name.padEnd(8)} ${isConfigured(cfg) ? `接続設定あり (${via} / ${cfg.model})` : why}`);
     }
     if (host !== '127.0.0.1' && host !== 'localhost') {
       console.warn('注意: HOST が 127.0.0.1 以外です。一般公開されないようネットワーク設定を確認してください。');

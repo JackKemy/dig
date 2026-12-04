@@ -205,7 +205,7 @@ test('providers: Manus は Responses API でタスク完了まで待つ', async 
 
 test('server: 合言葉なしではAPIに触れず、ログイン後は操作できる', async () => {
   const { server } = createApp({
-    env: { COUNCIL_TOKEN: 'secret-word', OPENAI_API_KEY: 'k' },
+    env: { COUNCIL_TOKEN: 'secret-word', OPENAI_API_KEY: 'k', COUNCIL_REQUIRE_APPROVAL: 'false' },
     dataDir: tmpDir(),
     call: async () => ({ text: '了解です', model: 'test' }),
   });
@@ -266,4 +266,131 @@ test('発言内容から表情を決め、メッセージに付ける', async ()
   c.humanSays('どう？');
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(c.state.messages.at(-1).mood, 'happy');
+});
+
+// ---- 旧システムから移植した機能 ----
+import { validateBuild } from '../src/council.js';
+import { runCodex, safeCliEnv } from '../src/providers.js';
+import { storeKey, loadKey, hasKey, forgetKey, applyVaultKeys } from '../src/vault.js';
+import { makeHostCheck } from '../src/server.js';
+import { EventEmitter } from 'node:events';
+
+test('承認制：承認するまでAIを呼ばず、承認した回数だけ呼び、停止で残りが失効する', async () => {
+  const call = scripted((id, i) => `意見${i}`);
+  const c = new Council({ call, isConnected: ALL, maxTurns: 5, turnDelayMs: 0, requireApproval: true });
+  const events = [];
+  c.on('event', (e) => events.push(e.type));
+  c.humanSays('開始');
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(call.calls.length, 0);
+  assert.ok(events.includes('approval-required'));
+  c.approve(2);
+  await c.run();
+  assert.equal(call.calls.length, 2);
+  assert.equal(c.approvedCalls, 0);
+  assert.match(c.state.messages.at(-1).text, /承認した呼び出し回数を使い切った/);
+  c.approve(10);
+  c.stop();
+  assert.equal(c.approvedCalls, 0);
+});
+
+test('制作：会話から試作品を作り、検査して成果物にする。停止で中断し、外部通信入りは拒否する', async () => {
+  const dir = tmpDir();
+  const html = `<!DOCTYPE html><html><head><title>メーター</title></head><body>${'x'.repeat(250)}<button>押す</button></body></html>`;
+  const c = new Council({ call: scripted(['x']), isConnected: ALL, store: new Store(dir), requireApproval: true });
+  await assert.rejects(c.build({ idea: 'メーターを作る', generate: async () => html }), /承認/);
+  const art = await c.build({ idea: 'メーターを作る', approved: true, generate: async () => '```html\n' + html + '\n```' });
+  assert.equal(art.title, 'メーター');
+  assert.match(fs.readFileSync(new Store(dir).artifactPath(art.id), 'utf8'), /<button>押す<\/button>/);
+  await assert.rejects(c.build({ idea: 'もう一つ', approved: true, generate: async () => html }), /1分に1回/);
+
+  let t = 0;
+  const c2 = new Council({ call: scripted(['x']), isConnected: ALL, store: new Store(tmpDir()) });
+  const p = c2.build({ idea: '止める試作', now: () => (t += 100000), generate: (_, signal) => new Promise((_, rej) => signal.addEventListener('abort', () => rej(signal.reason))) });
+  await new Promise((r) => setTimeout(r, 5));
+  c2.stop();
+  assert.equal(await p, null);
+  assert.equal(c2.building, false);
+  assert.equal(c2.state.artifacts.length, 0);
+
+  assert.throws(() => validateBuild(html.replace('</head>', '<script src="https://evil.example/x.js"></script></head>')), /外部/);
+  assert.throws(() => validateBuild('<p>短い</p>'), /大きさ/);
+});
+
+test('Codex CLI：最小限の環境変数で起動し、返信ファイルを読み、停止で中断する', async () => {
+  const fakeSpawn = (bin, args, opts) => {
+    const proc = new EventEmitter();
+    proc.pid = 1234; proc.exitCode = null; proc.signalCode = null;
+    proc.stdin = { on() {}, end: (buf) => { proc.input = buf.toString(); } };
+    proc.stderr = new EventEmitter();
+    proc.kill = () => {};
+    fakeSpawn.last = { args, opts, proc };
+    const out = args[args.indexOf('--output-last-message') + 1];
+    if (!fakeSpawn.hang) setTimeout(() => { fs.writeFileSync(out, ' Codexの返信 '); proc.emit('close', 0); }, 5);
+    return proc;
+  };
+  const cfg = { kind: 'codex-cli', cliPath: '/x/codex.js', model: 'gpt-6.2-sol' };
+  const prev = process.env.ANTHROPIC_API_KEY;
+  process.env.ANTHROPIC_API_KEY = 'secret';
+  try {
+    assert.equal(await runCodex(cfg, 'こんにちは', { spawn: fakeSpawn }), 'Codexの返信');
+  } finally {
+    if (prev === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = prev;
+  }
+  const { args, opts, proc } = fakeSpawn.last;
+  assert.deepEqual(args.slice(1, 4), ['exec', '--model', 'gpt-6.2-sol']);
+  assert.ok(args.includes('read-only'));
+  assert.equal(proc.input, 'こんにちは');
+  assert.equal(opts.env.ANTHROPIC_API_KEY, undefined); // 他社のキーは渡さない
+  assert.equal(safeCliEnv({ PATH: '/bin', OPENAI_API_KEY: 'k' }).OPENAI_API_KEY, undefined);
+
+  fakeSpawn.hang = true;
+  const ctrl = new AbortController();
+  const p = runCodex(cfg, 'x', { spawn: fakeSpawn, signal: ctrl.signal });
+  ctrl.abort();
+  fakeSpawn.last.proc.emit('close', null);
+  await assert.rejects(p);
+});
+
+test('ChatGPTはAPIキーが無ければCodex CLIで接続する', () => {
+  const viaCli = providerConfigs({ USERPROFILE: '/u' }, { exists: () => true }).openai;
+  assert.equal(viaCli.kind, 'codex-cli');
+  assert.equal(viaCli.model, 'gpt-6.2-sol');
+  assert.ok(isConfigured(viaCli));
+  assert.equal(isConfigured(providerConfigs({}, { exists: () => false }).openai), false);
+  assert.equal(providerConfigs({ OPENAI_API_KEY: 'k' }).openai.kind, 'openai-chat');
+});
+
+test('暗号化保存：保存・読み出し・削除と、.env に無いキーだけを補う', () => {
+  const dir = tmpDir();
+  const protect = (s) => Buffer.from('enc:' + s).toString('base64');
+  const unprotect = (s) => Buffer.from(s, 'base64').toString().replace(/^enc:/, '');
+  storeKey('anthropic', 'sk-ant-1234567890abcdef', { dir, protect });
+  assert.ok(hasKey('anthropic', { dir }));
+  assert.ok(fs.existsSync(path.join(dir, 'claude.dpapi'))); // 旧システムと同じファイル名
+  assert.equal(loadKey('anthropic', { dir, unprotect }), 'sk-ant-1234567890abcdef');
+  assert.throws(() => storeKey('anthropic', 'short', { dir, protect }), /形式/);
+  const env = { OPENAI_API_KEY: 'from-env' };
+  storeKey('openai', 'sk-openai-123456789', { dir, protect });
+  applyVaultKeys(env, { openai: 'OPENAI_API_KEY', anthropic: 'ANTHROPIC_API_KEY', xai: 'XAI_API_KEY' }, { dir, unprotect });
+  assert.equal(env.OPENAI_API_KEY, 'from-env');
+  assert.equal(env.ANTHROPIC_API_KEY, 'sk-ant-1234567890abcdef');
+  assert.equal(env.XAI_API_KEY, undefined);
+  assert.ok(forgetKey('anthropic', { dir }));
+  assert.equal(hasKey('anthropic', { dir }), false);
+});
+
+test('iPhone接続：許可したホストと送信元だけを受け付ける', () => {
+  const req = (host, origin) => ({ headers: { host, origin } });
+  const open = makeHostCheck({}, () => 8787);
+  assert.ok(open.hostAllowed(req('127.0.0.1:8787')));
+  assert.ok(open.hostAllowed(req('desktop-j6rjd7g.tail1234.ts.net')));
+  assert.equal(open.hostAllowed(req('evil.example.com')), false); // DNSリバインディング対策
+  assert.ok(open.originAllowed(req('127.0.0.1:8787', 'http://127.0.0.1:8787')));
+  assert.equal(open.originAllowed(req('127.0.0.1:8787', 'http://evil.example')), false);
+  assert.ok(open.originAllowed(req('pc.tail1.ts.net', 'https://pc.tail1.ts.net')));
+  assert.equal(open.originAllowed(req('pc.tail1.ts.net', 'http://pc.tail1.ts.net')), false);
+  const strict = makeHostCheck({ PHONE_HTTPS_ORIGIN: 'https://pc.tail1.ts.net' }, () => 8787);
+  assert.equal(strict.hostAllowed(req('other.tail1.ts.net')), false);
+  assert.throws(() => makeHostCheck({ PHONE_HTTPS_ORIGIN: 'http://pc.example.com' }, () => 1), /ts\.net/);
 });

@@ -1,4 +1,8 @@
 // 公式APIへの接続部。キーが無いAIは「未接続」として扱い、模擬返信は一切作らない。
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import cp from 'node:child_process';
 
 export class ProviderError extends Error {
   constructor(message, { status, retryable = false } = {}) {
@@ -12,15 +16,36 @@ function trimSlash(url) {
   return url.replace(/\/+$/, '');
 }
 
-// 各AIの接続設定を環境変数から組み立てる
-export function providerConfigs(env = process.env) {
+// 旧システムで公式Codex CLIを入れた場所
+export function defaultCodexCli(env = process.env) {
+  const home = env.USERPROFILE || os.homedir();
+  return path.join(home, 'Documents', 'KEMY_AI_WORK', 'COUNCIL_OFFICIAL_TOOLS', 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
+}
+
+// ChatGPT の接続方式：APIキーがあれば OpenAI API、無ければ公式Codex CLI（既存のChatGPTサインイン）
+function openaiConfig(env, exists) {
+  const transport = env.OPENAI_TRANSPORT || (env.OPENAI_API_KEY ? 'api' : 'codex-cli');
+  if (transport === 'codex-cli') {
+    const cliPath = env.CODEX_CLI_PATH || defaultCodexCli(env);
+    return {
+      kind: 'codex-cli',
+      cliPath: exists(cliPath) ? cliPath : null,
+      model: env.CODEX_MODEL || 'gpt-6.2-sol',
+      timeoutMs: Number(env.CODEX_TIMEOUT_MS) || 120000,
+    };
+  }
   return {
-    openai: {
-      kind: 'openai-chat',
-      baseUrl: 'https://api.openai.com/v1',
-      apiKey: env.OPENAI_API_KEY,
-      model: env.OPENAI_MODEL || 'gpt-4o-mini',
-    },
+    kind: 'openai-chat',
+    baseUrl: 'https://api.openai.com/v1',
+    apiKey: env.OPENAI_API_KEY,
+    model: env.OPENAI_MODEL || 'gpt-4o-mini',
+  };
+}
+
+// 各AIの接続設定を環境変数から組み立てる
+export function providerConfigs(env = process.env, { exists = fs.existsSync } = {}) {
+  return {
+    openai: openaiConfig(env, exists),
     gemini: {
       kind: 'gemini',
       baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
@@ -59,7 +84,75 @@ export function providerConfigs(env = process.env) {
 }
 
 export function isConfigured(cfg) {
+  if (cfg?.kind === 'codex-cli') return Boolean(cfg.cliPath && cfg.model);
   return Boolean(cfg && cfg.apiKey && cfg.baseUrl && cfg.model);
+}
+
+// ---- 公式Codex CLI（旧 codex_bridge.js から移植） ----
+
+// CLIに渡す環境変数は最小限。他社のAPIキーは渡さない。
+const CLI_ENV_ALLOW = ['SystemRoot', 'WINDIR', 'COMSPEC', 'Path', 'PATH', 'PATHEXT', 'TEMP', 'TMP', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'HOMEDRIVE', 'HOMEPATH', 'HOME', 'CODEX_HOME', 'LANG'];
+export function safeCliEnv(env = process.env) {
+  const out = { NO_COLOR: '1' };
+  for (const k of CLI_ENV_ALLOW) if (env[k]) out[k] = env[k];
+  return out;
+}
+
+// CLIは子プロセスを起動するため、停止時はプロセスツリーごと止める
+function stopTree(proc) {
+  if (!proc.pid || proc.exitCode !== null || proc.signalCode !== null) return;
+  if (process.platform === 'win32') {
+    const root = process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows';
+    try {
+      const k = cp.spawn(path.join(root, 'System32', 'taskkill.exe'), ['/PID', String(proc.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+      k.once('error', () => proc.kill());
+    } catch {
+      proc.kill();
+    }
+  } else {
+    try {
+      process.kill(-proc.pid, 'SIGKILL');
+    } catch {
+      proc.kill();
+    }
+  }
+}
+
+export async function runCodex(cfg, prompt, { signal, spawn = cp.spawn } = {}) {
+  if (!cfg.cliPath) throw new ProviderError('未接続（Codex CLIが見つかりません）');
+  if (signal?.aborted) throw signal.reason;
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'council_codex_'));
+  const replyFile = path.join(temp, 'reply.txt');
+  try {
+    const args = [cfg.cliPath, 'exec', '--model', cfg.model, '--ephemeral', '--skip-git-repo-check',
+      '--sandbox', 'read-only', '--ignore-user-config', '-C', temp, '--output-last-message', replyFile, '-'];
+    await new Promise((resolve, reject) => {
+      const proc = spawn(process.execPath, args, {
+        cwd: temp, detached: process.platform !== 'win32', windowsHide: true,
+        stdio: ['pipe', 'ignore', 'pipe'], env: safeCliEnv(),
+      });
+      let stderr = '';
+      const onAbort = () => stopTree(proc);
+      signal?.addEventListener('abort', onAbort, { once: true });
+      proc.stderr?.on('data', (b) => { stderr = (stderr + b.toString('utf8')).slice(-4000); });
+      proc.stdin?.on('error', () => {});
+      proc.once('error', () => { signal?.removeEventListener('abort', onAbort); reject(new ProviderError('Codex CLIを起動できませんでした')); });
+      proc.once('close', (code) => {
+        signal?.removeEventListener('abort', onAbort);
+        if (signal?.aborted) return reject(signal.reason);
+        if (code !== 0) {
+          const hint = /login|auth|sign in/i.test(stderr) ? '（ChatGPTへのサインインが必要）' : '';
+          return reject(new ProviderError(`Codex CLIが応答しませんでした${hint}`));
+        }
+        resolve();
+      });
+      proc.stdin?.end(Buffer.from(prompt, 'utf8'));
+    });
+    if (fs.statSync(replyFile).size > 1500000) throw new ProviderError('Codexの出力が大きすぎます');
+    return fs.readFileSync(replyFile, 'utf8').trim();
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
 }
 
 async function httpJson(method, url, headers, body, signal) {
@@ -117,6 +210,12 @@ function abortableSleep(ms, signal) {
 
 export async function callProvider(cfg, { system, prompt, maxTokens = 800, signal, fetchImpl, pollMs = 3000 }) {
   if (!isConfigured(cfg)) throw new ProviderError('未接続（APIキー等が未設定）');
+  if (cfg.kind === 'codex-cli') {
+    const run = fetchImpl ? (c, p, o) => fetchImpl('CODEX', c, p, o) : runCodex;
+    const out = await run(cfg, `${system}\n\n${prompt}`, { signal });
+    if (typeof out !== 'string' || !out.trim()) throw new ProviderError('空の応答');
+    return { text: out.trim(), model: cfg.model };
+  }
   const base = trimSlash(cfg.baseUrl);
   const http = fetchImpl || httpJson;
   const doPost = (url, headers, body, sig) => http('POST', url, headers, body, sig);

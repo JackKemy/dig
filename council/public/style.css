@@ -65,6 +65,16 @@ input, textarea {
 .voice-row .style { font-size: 11px; color: var(--muted); }
 .voice-row select { grid-column: 1; min-width: 0; background: var(--bg); border: 1px solid #2c3342; border-radius: 6px; padding: 4px; font-size: 12px; }
 .voice-row button { grid-column: 2; grid-row: 1 / span 2; }
+.build-wrap summary { cursor: pointer; font-size: 13px; padding: 4px 0; }
+.build-wrap textarea { width: 100%; resize: vertical; font-size: 14px; }
+.build-wrap button { margin-top: 6px; width: 100%; }
+dialog.approve { background: var(--panel); color: var(--text); border: 1px solid #2c3342; border-radius: var(--radius); width: min(420px, 92vw); padding: 16px; }
+dialog.approve::backdrop { background: rgba(0, 0, 0, .6); }
+dialog.approve h2 { font-size: 17px; margin: 0 0 8px; }
+dialog.approve ul { padding-left: 18px; font-size: 14px; }
+dialog.approve label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.approve-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+button.primary { background: #14532d; border-color: #166534; }
 .tag { font-size: 10px; background: #3a2c10; color: var(--accent); border-radius: 4px; padding: 1px 5px; }
 
 .layout {

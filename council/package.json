@@ -8,6 +8,7 @@
   "scripts": {
     "start": "node src/server.js",
     "check": "node src/check.js",
+    "key": "node src/vault.js",
     "test": "node --test"
   }
 }

@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { AGENTS, systemPrompt } from './agents.js';
 import { providerConfigs, isConfigured, callProvider } from './providers.js';
 import { Store } from './store.js';
-import { loadDotEnv } from './server.js';
+import { loadDotEnv, KEY_ENV } from './server.js';
+import { applyVaultKeys } from './vault.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PROMPT = '接続確認です。あなたの名前と役割を、日本語で1文だけ答えてください。';
@@ -46,9 +47,38 @@ export async function runCheck({ env = process.env, only = [], store, call = cal
   return results;
 }
 
+async function confirm(question) {
+  const rl = (await import('node:readline/promises')).createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return /^y(es)?$/i.test((await rl.question(question)).trim());
+  } finally {
+    rl.close();
+  }
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   loadDotEnv();
-  const only = process.argv.slice(2).map((s) => s.toLowerCase());
-  const results = await runCheck({ only, store: new Store(path.join(ROOT, 'data')) });
-  process.exitCode = results.some((r) => !r.ok && !r.skipped) ? 1 : 0;
+  if (process.platform === 'win32') applyVaultKeys(process.env, KEY_ENV);
+  const args = process.argv.slice(2).map((s) => s.toLowerCase());
+  const yes = args.includes('--yes') || args.includes('-y');
+  const only = args.filter((a) => !a.startsWith('-'));
+
+  // 呼び出す前に、相手とモデルを表示して承認を取る（無断課金防止）
+  const configs = providerConfigs(process.env);
+  const targets = AGENTS.filter((a) => (!only.length || only.includes(a.id)) && isConfigured(configs[a.provider]));
+  if (!targets.length) {
+    console.log('接続設定のあるAIがありません。.env または npm run key でキーを設定してください。');
+  } else {
+    console.log('次のAIに確認の質問を1回ずつ送ります（利用料金が発生する場合があります）：');
+    for (const a of targets) {
+      const cfg = configs[a.provider];
+      console.log(`  ${a.name.padEnd(8)} ${cfg.kind === 'codex-cli' ? 'Codex CLI' : 'API'} / ${cfg.model}`);
+    }
+  }
+  if (targets.length && !yes && !(await confirm('よろしいですか？ (y/N): '))) {
+    console.log('中止しました。');
+  } else {
+    const results = await runCheck({ only, store: new Store(path.join(ROOT, 'data')) });
+    process.exitCode = results.some((r) => !r.ok && !r.skipped) ? 1 : 0;
+  }
 }

@@ -83,13 +83,17 @@ function handleEvent(ev) {
   } else if (ev.type === 'status') {
     state.status = ev.status;
     state.thinking = ev.thinking;
+    if (ev.approval) state.approval = ev.approval;
+    if (ev.building !== undefined) state.building = ev.building;
     if (ev.usage) {
       state.usage = ev.usage;
-      $('usage').textContent = `本日のAI呼び出し：${state.usage.calls} / ${state.usage.limit} 回`;
+      renderUsage();
     }
     if (ev.status === 'stopped') stopSpeech();
     renderStatus();
     renderSeats();
+  } else if (ev.type === 'approval-required') {
+    showApproval(ev.suggested);
   } else if (ev.type === 'artifact') {
     state.artifacts.push(ev.artifact);
     renderArtifacts();
@@ -110,12 +114,18 @@ function renderAll() {
   $('topic').value = state.topic || '';
   $('max-turns').value = state.settings.maxTurns;
   $('turn-delay').value = state.settings.turnDelayMs;
-  $('usage').textContent = `本日のAI呼び出し：${state.usage.calls} / ${state.usage.limit} 回`;
+  renderUsage();
+}
+
+function renderUsage() {
+  const a = state.approval;
+  const approval = a?.required ? `／承認残り：${a.remaining} 回` : '';
+  $('usage').textContent = `本日のAI呼び出し：${state.usage.calls} / ${state.usage.limit} 回${approval}`;
 }
 
 function renderStatus() {
   const map = { running: '会議進行中', stopped: '停止中', idle: '待機中' };
-  $('status').textContent = map[state.status] || state.status;
+  $('status').textContent = (map[state.status] || state.status) + (state.building ? '・試作品を制作中' : '');
   $('status').className = `status ${state.status}`;
 }
 
@@ -156,6 +166,7 @@ function renderSeats() {
     el.querySelector('.name').textContent = p.name;
     el.querySelector('.title').textContent = p.title;
     el.querySelector('.state').textContent = stateText;
+    if (p.model) el.title = `${p.transport || 'API'} / ${p.model}`;
     seats.appendChild(el);
   }
 }
@@ -175,7 +186,7 @@ function appendMessage(m) {
   const time = new Date(m.ts).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
   const text = escapeHtml(m.text).replace(/@([A-Za-z]+)/g, '<span class="mention">@$1</span>');
   el.innerHTML = isSystem
-    ? `<div class="bubble">${text}</div>`
+    ? `<div class="bubble">${text}${m.artifactId ? ` <button class="art-link" data-art="${escapeHtml(m.artifactId)}">開く</button>` : ''}</div>`
     : `<span class="dot"></span><div class="bubble">
          <div class="who"><b>${escapeHtml(p?.name || m.speaker)}</b> ${p?.title ? escapeHtml(p.title) : ''} · ${time}</div>
          <div class="text">${text}</div>
@@ -222,7 +233,59 @@ $('btn-stop').onclick = () => {
   stopSpeech();
   api('/api/stop', {});
 };
-$('btn-run').onclick = () => api('/api/run', {});
+$('btn-run').onclick = () => {
+  if (state?.approval?.required && state.approval.remaining <= 0) showApproval(state.settings.maxTurns);
+  else api('/api/run', {});
+};
+
+// ---------- 承認（AIを呼ぶ前に、相手・モデル・回数を確認） ----------
+function showApproval(suggested) {
+  const dlg = $('approve-dialog');
+  if (dlg.open) return;
+  const list = $('approve-list');
+  list.innerHTML = '';
+  const connected = state.participants.filter((p) => p.id !== 'human' && p.connected);
+  for (const p of connected) {
+    const li = document.createElement('li');
+    li.textContent = `${p.name}：${p.transport || 'API'} / ${p.model || '-'}`;
+    list.appendChild(li);
+  }
+  if (!connected.length) {
+    const li = document.createElement('li');
+    li.textContent = '接続済みのAIがいません';
+    list.appendChild(li);
+  }
+  $('approve-calls').value = suggested || state.settings.maxTurns;
+  dlg.showModal();
+}
+$('approve-ok').onclick = async (e) => {
+  e.preventDefault();
+  await api('/api/approve', { calls: Number($('approve-calls').value) });
+  $('approve-dialog').close();
+  await api('/api/run', {});
+};
+$('approve-cancel').onclick = (e) => {
+  e.preventDefault();
+  $('approve-dialog').close();
+};
+
+// ---------- 試作品の制作（ChatGPT / Codex に1回依頼） ----------
+$('btn-build').onclick = async () => {
+  const idea = $('build-idea').value.trim() || state.topic;
+  if (!idea) {
+    alert('作りたいものを書いてください');
+    return;
+  }
+  const chat = participant('chatgpt');
+  const ok = confirm(`ChatGPT（${chat?.transport || 'API'} / ${chat?.model || '-'}）に試作品の制作を1回依頼します。利用料金が発生する場合があります。よろしいですか？`);
+  if (!ok) return;
+  const res = await api('/api/build', { idea, approved: true });
+  if (res.error) alert(res.error);
+  else {
+    $('build-idea').value = '';
+    $('menu').hidden = true;
+  }
+};
 $('auto').onchange = (e) => api('/api/settings', { auto: e.target.checked });
 $('btn-menu').onclick = () => {
   const m = $('menu');
