@@ -250,10 +250,19 @@ test('check: 接続設定のあるAIだけに1回ずつ問い合わせ、結果�
   assert.deepEqual(seen, ['gpt-x', 'grok-x']);
   assert.equal(results.filter((r) => r.skipped).length, 4);
   assert.match(logs.at(-1), /1 \/ 6 AI（16.7%）/);
+  // 一部のAIだけ再確認しても、以前の実返信の記録は残り、累計で数える
+  await runCheck({
+    env: { XAI_API_KEY: 'k', XAI_MODEL: 'grok-ok' }, only: ['grok'], store,
+    call: async (cfg) => ({ text: 'Grokです。', model: cfg.model }), log: (l) => logs.push(l),
+  });
+  assert.match(logs.at(-1), /累計）：2 \/ 6 AI（33.3%）/);
+  const saved = store.loadCheck().results;
+  assert.ok(saved.find((r) => r.id === 'chatgpt').ok);
+  assert.ok(saved.find((r) => r.id === 'grok').ok);
   const c = new Council({ call: async () => ({ text: '' }), isConnected: ALL, store: new Store(dir) });
   const ps = c.publicState().participants;
   assert.ok(ps.find((p) => p.id === 'chatgpt').verifiedAt);
-  assert.match(ps.find((p) => p.id === 'grok').lastError, /401/);
+  assert.ok(ps.find((p) => p.id === 'grok').verifiedAt); // 失敗のあと再確認で成功
 });
 
 test('発言内容から表情を決め、メッセージに付ける', async () => {

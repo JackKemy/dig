@@ -104,8 +104,8 @@ export class Council extends EventEmitter {
     for (const r of check?.results || []) {
       if (r.skipped) continue;
       const prev = this.state.agentStatus[r.id] || {};
-      if (r.ok) {
-        this.state.agentStatus[r.id] = { ...prev, verifiedAt: prev.verifiedAt || r.at, model: r.model };
+      if (r.ok || r.verifiedAt) {
+        this.state.agentStatus[r.id] = { ...prev, verifiedAt: prev.verifiedAt || r.verifiedAt || r.at, model: r.model };
       } else if (!prev.lastErrorAt || prev.lastErrorAt < r.at) {
         this.state.agentStatus[r.id] = { ...prev, lastError: r.error, lastErrorAt: r.at };
       }

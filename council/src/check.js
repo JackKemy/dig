@@ -40,10 +40,20 @@ export async function runCheck({ env = process.env, only = [], store, call = cal
   }
 
   // 結果を保存（会議サーバーは起動時に読み込み、画面の「実返信確認済み」に反映する）
-  store?.saveCheck({ checkedAt: new Date().toISOString(), results });
+  // 以前の結果に今回の結果を重ねて保存（一部のAIだけ確認しても、他のAIの記録は消さない）
+  const prev = store?.loadCheck()?.results || [];
+  const merged = new Map(prev.map((r) => [r.id, r]));
+  for (const r of results) {
+    const before = merged.get(r.id);
+    if (r.skipped && before) continue;
+    // 一度確認できた実返信の記録は、その後の失敗では消さない
+    merged.set(r.id, r.ok || !before?.verifiedAt ? { ...r, verifiedAt: r.ok ? r.at : before?.verifiedAt } : { ...r, verifiedAt: before.verifiedAt });
+  }
+  const all = [...merged.values()];
+  store?.saveCheck({ checkedAt: new Date().toISOString(), results: all });
 
-  const verified = results.filter((r) => r.ok).length;
-  log(`\n公式実返信の確認：${verified} / ${AGENTS.length} AI（${((verified / AGENTS.length) * 100).toFixed(1)}%）`);
+  const verified = AGENTS.filter((a) => all.some((r) => r.id === a.id && (r.ok || r.verifiedAt))).length;
+  log(`\n公式実返信の確認（これまでの累計）：${verified} / ${AGENTS.length} AI（${((verified / AGENTS.length) * 100).toFixed(1)}%）`);
   return results;
 }
 
