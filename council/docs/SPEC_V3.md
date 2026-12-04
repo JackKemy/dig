@@ -54,7 +54,7 @@
 | Gemini | Gemini API（gemini-3.5-flash-lite）で実返信を取得（12/4） | 確認済み |
 | Claude | 公式Claude Code CLI（claude.ai Pro のサインイン）で実返信を取得（12/4）。APIは残高不足 | 確認済み |
 | Manus | Manus API（manus-1.6-lite）で実返信を取得（12/4）。返事は v2 の task.listMessages から取得 | 確認済み |
-| MUSE | APIキーなし。ノリ（MUSE）が会議室API（spec.md v1.2）で自分から参加する方式に決定。PCを公開しないため Floot に中継所を置き、PC↔中継所の行き来と受け入れテスト8項目を確認済み（12/4）。ノリ本人からの発言は未確認 | 未達成 |
+| MUSE | ノリ（MUSE）が Floot の中継所（https://kemy-council-relay.floot.app）経由で接続。ノリの環境から受け入れテスト8項目 PASS、最初の発言が会議室に到着（12/4 15:06）。Jack の本人確認待ち | 確認待ち |
 | Grok | xAI API（grok-3-mini）で実返信を取得（12/4） | 確認済み |
 
 ※83.3％は公式6AIの実返信確認率であり、プロジェクト全体の完成率ではない。
@@ -70,7 +70,7 @@
 | 7人分の参加者表示 | 🟢 実装済み |
 | Grok正式メンバー化 | 🟢 仕様決定 |
 | 6AI公式実返信 | 🟡 5/6確認済み（MUSE以外） |
-| 自動連続会話 | 🟡 実AI 5人接続で6発言の自動会議が成立（12/4：ChatGPT・Gemini・Claude・Manus が発言、役割分担・反論・提案あり）。MUSE未接続のため6人では未実施 |
+| 自動連続会話 | 🟡 6人接続の会議で、5人（ChatGPT・Claude・Gemini・Manus・Grok）が6発言（12/4 15:09）。ManusとGrokがまとめ役MUSEに意見を求めた。ノリのまとめ待ち |
 | 共通会話履歴 | 🟡 一部検証済み |
 | 会議の停止・再開 | 🟡 一部検証済み |
 | 全員参加の音声会議 | 🟡 一部動作確認 |
