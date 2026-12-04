@@ -39,7 +39,7 @@ tailscale serve status   # https://<PC名>.<tailnet名>.ts.net が表示され�
 ```
 
 - iPhone 側も Tailscale にログインし、表示された `https://…ts.net` を Safari で開きます。
-- **`tailscale funnel` は使わないでください**（インターネットに公開されます）。
+- `tailscale funnel --bg --https=443 http://127.0.0.1:8787` にすると、Tailscale なしでどこからでも開けるようになります（インターネットに公開。2026-12-04 に持ち主の判断で有効化）。合言葉は必要で、同じ接続元が15分に10回間違えると一時的に拒否します。やめるときは `tailscale funnel --https=443 off`。
 - Tailscale 管理画面で MagicDNS と HTTPS 証明書を有効にしておく必要があります。
 - マイク（音声入力）は HTTPS でないと Safari が許可しないため、この経路が必要です。
 
