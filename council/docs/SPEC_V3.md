@@ -80,7 +80,7 @@
 | 共同Webアプリ制作 | 🟡 実会議でClaudeがHTML試作品を提出（12/4）。全員参加の制作は未実施 |
 | 会話・成果物保存 | 🟡 一部実装 |
 | プレビューと完成版の一致 | ⚪ 未検証 |
-| 非公開HTTPS | 🟡 PC側で開通（12/4：Tailscale Serve、tailnet内のみ、`https://desktop-j6rjd7g.tailac1f42.ts.net/`、合言葉なしは401）。iPhoneからの接続は未確認 |
+| HTTPS（公開） | 🟢 12/4：Jack の判断で Tailscale Funnel により公開（`https://desktop-j6rjd7g.tailac1f42.ts.net/`）。合言葉が必要、15分に10回間違えると一時拒否。外部から合言葉なしは401を確認 |
 | PC最終実機試験 | 🟡 12/4：Windows で自動テスト・暗号化保存・実返信・6人会議を確認。Edge での画面試験11項目（HTTPS・合言葉・7人の席・声の試聴・停止・承認）すべて合格。音声の聞こえ方・マイク入力は未確認 |
 | iPhone最終実機試験 | 🔴 未達成 |
 

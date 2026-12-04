@@ -177,6 +177,8 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     'x-robots-tag': 'noindex, nofollow',
   };
 
+  const loginFailures = new Map();
+
   async function handle(req, res) {
     const url = new URL(req.url, 'http://localhost');
     const p = url.pathname;
@@ -186,8 +188,19 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     if (museBridge && (await museBridge(req, res))) return;
 
     if (req.method === 'POST' && p === '/api/login') {
+      // 合言葉の総当たり対策：同じ接続元が15分に10回間違えたら、しばらく受け付けない
+      // 接続元はプロキシ（Tailscale）が最後に付け足す値を使う（先頭は相手が偽れる）
+      const who = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',').pop().trim();
+      const now = Date.now();
+      const fails = (loginFailures.get(who) || []).filter((t) => now - t < 15 * 60 * 1000);
+      if (fails.length >= 10) return send(res, 429, { error: '間違いが多いため、しばらく待ってからやり直してください' });
       const body = await readJson(req);
-      if (!body.token || !safeEqual(body.token, token)) return send(res, 401, { error: '合言葉が違います' });
+      if (!body.token || !safeEqual(body.token, token)) {
+        fails.push(now);
+        loginFailures.set(who, fails);
+        return send(res, 401, { error: '合言葉が違います' });
+      }
+      loginFailures.delete(who);
       const secure = hostCheck.isRemote(req) || req.headers['x-forwarded-proto'] === 'https' || req.socket.encrypted ? '; Secure' : '';
       return send(res, 200, { ok: true }, {
         'set-cookie': `council_token=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${secure}`,
