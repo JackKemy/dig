@@ -300,7 +300,8 @@ export class Council extends EventEmitter {
         return `【${name}】${body}${art}`;
       });
     const topic = this.state.topic ? `会議のテーマ：${this.state.topic}\n\n` : '';
-    return `${topic}これまでの会議の流れ：\n${lines.join('\n\n')}\n\n以上を踏まえて、${agent.name}として次の発言をしてください。`;
+    const present = ['人間', ...this.connectedAgents().map((a) => a.name)].join('、');
+    return `${topic}現在の参加者：${present}\n\nこれまでの会議の流れ：\n${lines.join('\n\n')}\n\n以上を踏まえて、${agent.name}として次の発言をしてください。`;
   }
 
   // ---- 自動連続会話 ----

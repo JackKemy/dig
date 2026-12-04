@@ -494,3 +494,14 @@ test('公式の声の配信：Grokだけ・キャッシュ・1日の文字数上
     server.close();
   }
 });
+
+test('発言の依頼には、いま参加しているAIだけを伝え、やっていない検証を名乗らないよう指示する', async () => {
+  const { systemPrompt, getAgent } = await import('../src/agents.js');
+  const call = scripted(['了解です。']);
+  const c = new Council({ call, isConnected: (id) => id === 'gemini' || id === 'claude', maxTurns: 1, turnDelayMs: 0 });
+  c.humanSays('始めよう');
+  await new Promise((r) => setTimeout(r, 20));
+  assert.match(call.calls[0].prompt, /現在の参加者：人間、Gemini、Claude/);
+  assert.doesNotMatch(call.calls[0].prompt, /現在の参加者：[^\n]*Grok/);
+  assert.match(systemPrompt(getAgent('gemini')), /実際に行っていない検証/);
+});
