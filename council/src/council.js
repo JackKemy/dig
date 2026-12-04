@@ -207,7 +207,7 @@ export class Council extends EventEmitter {
   }
 
   /** 外部AIの発言を受け取る。会話の自動進行は起こさない（まとめ役は割り込まない） */
-  addRemoteMessage(agentId, { text, author, reply_to: replyTo }) {
+  addRemoteMessage(agentId, { text, author, reply_to: replyTo }, via = 'bridge') {
     const now = new Date().toISOString();
     // トークンを持つ誰が書いても同じに見えるため、ここでは「実返信確認済み」にしない。
     // ノリ本人の発言かどうかは、会議の持ち主が確かめてから記録する（受け入れテストの投稿もここを通る）
@@ -218,7 +218,7 @@ export class Council extends EventEmitter {
       model: '会議室API（ノリ）',
     };
     this.presence[agentId] = Date.now();
-    return this.addMessage({ speaker: agentId, text, authorName: author, replyTo, via: 'bridge', mood: detectMood(text) });
+    return this.addMessage({ speaker: agentId, text, authorName: author, replyTo, via, mood: detectMood(text) });
   }
 
   addMessage(msg) {
