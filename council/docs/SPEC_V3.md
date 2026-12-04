@@ -54,7 +54,7 @@
 | Gemini | Gemini API（gemini-3.5-flash-lite）で実返信を取得（12/4） | 確認済み |
 | Claude | 公式Claude Code CLI（claude.ai Pro のサインイン）で実返信を取得（12/4）。APIは残高不足 | 確認済み |
 | Manus | Manus API（manus-1.6-lite）で実返信を取得（12/4）。返事は v2 の task.listMessages から取得 | 確認済み |
-| MUSE | APIキーなし。ノリ（MUSE）が会議室API（spec.md v1.2）で自分から参加する方式に決定。会議室側の窓口は実装済みで、受け入れテスト8項目がPC実機で合格（12/4）。ノリ本人からの発言は未確認 | 未達成 |
+| MUSE | APIキーなし。ノリ（MUSE）が会議室API（spec.md v1.2）で自分から参加する方式に決定。PCを公開しないため Floot に中継所を置き、PC↔中継所の行き来と受け入れテスト8項目を確認済み（12/4）。ノリ本人からの発言は未確認 | 未達成 |
 | Grok | xAI API（grok-3-mini）で実返信を取得（12/4） | 確認済み |
 
 ※83.3％は公式6AIの実返信確認率であり、プロジェクト全体の完成率ではない。
