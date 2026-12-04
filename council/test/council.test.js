@@ -674,3 +674,24 @@ test('中継所：会議の発言を送り、ノリの返事を取り込み、�
   assert.equal(sent.length, 2);
   relay.stop();
 });
+
+test('持ち主による本人確認：MUSEを実返信確認済みにし、確認の累計にも入れる', async () => {
+  const dir = tmpDir();
+  const { server, council } = createApp({ env: { COUNCIL_TOKEN: 'admin', MUSE_BRIDGE_TOKEN: 'n', COUNCIL_REQUIRE_APPROVAL: 'false' }, dataDir: dir });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const post = (h) => fetch(`${base}/api/confirm-remote`, { method: 'POST', headers: { ...h, 'content-type': 'application/json' }, body: JSON.stringify({ agent: 'muse' }) });
+  try {
+    assert.equal((await post({ authorization: 'Bearer admin' })).status, 400); // まだ発言がない
+    council.addRemoteMessage('muse', { text: 'ノリです。よろしくお願いします。', author: 'ノリ' }, 'relay');
+    assert.equal(council.publicState().participants.find((p) => p.id === 'muse').verifiedAt, undefined);
+    assert.equal((await post({ 'x-council-token': 'n' })).status, 401); // ノリ用の合言葉では確認できない
+    assert.equal((await post({ authorization: 'Bearer admin' })).status, 200);
+    const muse = council.publicState().participants.find((p) => p.id === 'muse');
+    assert.ok(muse.verifiedAt);
+    assert.equal(muse.verifiedBy, 'owner');
+    assert.ok(new Store(dir).loadCheck().results.find((r) => r.id === 'muse' && r.ok));
+  } finally {
+    server.close();
+  }
+});
