@@ -63,6 +63,24 @@ function normalize(text) {
   return text.replace(/\s+/g, '').toLowerCase();
 }
 
+/** 文の中で呼ばれたAIを、最初に出てきた順に並べる（英字の名前は単語の一部でない時だけ） */
+export function namedInOrder(text, agents) {
+  const t = String(text || '');
+  const found = [];
+  for (const a of agents) {
+    let first = -1;
+    for (const alias of a.aliases || [a.name]) {
+      const re = /^[A-Za-z]+$/.test(alias)
+        ? new RegExp(`(?<![A-Za-z])${alias}(?![A-Za-z])`, 'i')
+        : new RegExp(alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      const m = re.exec(t);
+      if (m && (first < 0 || m.index < first)) first = m.index;
+    }
+    if (first >= 0) found.push({ a, first });
+  }
+  return found.sort((x, y) => x.first - y.first).map((x) => x.a);
+}
+
 export class Council extends EventEmitter {
   /**
    * @param {object} opts
@@ -334,6 +352,14 @@ export class Council extends EventEmitter {
     const last = msgs[msgs.length - 1];
     const lastId = last?.speaker;
     const moderator = connected.find((a) => a.moderator);
+
+    // 人間が名前を呼んだAI（「@」なしやマイク入力のカタカナでもよい）は、呼ばれた順に1回ずつ先に話す
+    const humanIdx = msgs.map((m) => m.speaker).lastIndexOf('human');
+    if (humanIdx >= 0) {
+      const spoke = new Set(msgs.slice(humanIdx + 1).map((m) => m.speaker));
+      const next = namedInOrder(msgs[humanIdx].text, connected).find((a) => !spoke.has(a.id));
+      if (next) return next;
+    }
 
     // 人間の発言直後は司会が受ける
     if (lastId === 'human' && moderator) return moderator;
