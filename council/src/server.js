@@ -171,7 +171,10 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
         return { file, mime };
       })
       .catch((err) => {
-        throw err.httpStatus ? err : httpError(502, err.message);
+        if (err.httpStatus) throw err;
+        // 音声合成の会社側の1日の上限（無料枠など）
+        if (err.status === 429) throw httpError(429, `本日の声の回数の上限に達しました：${err.message}`);
+        throw httpError(502, err.message);
       })
       .finally(() => making.delete(file));
     making.set(file, job);

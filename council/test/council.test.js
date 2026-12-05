@@ -951,3 +951,26 @@ test('送る量に上限のあるAI（Manus）には、会議の流れを新し�
   assert.match(grok, /発言0：/); // 上限の大きいAIには全部入る
   assert.equal(providerConfigs({}).manus.historyChars, 2500);
 });
+
+test('Gemini の声：1日の上限（429）に達したら、もう一方のモデルで同じ声を作る', async () => {
+  const { synthesize } = await import('../src/voice.js');
+  const models = [];
+  const wav = pcmToWav(Buffer.from([0, 0]));
+  const fetchImpl = async (url, init) => {
+    const body = JSON.parse(init.body);
+    models.push(`${body.model}:${body.generation_config.speech_config[0].voice}`);
+    if (body.model === 'gemini-3.8-flash-tts') return { ok: false, status: 429, text: async () => 'limit' };
+    return { ok: true, json: async () => ({ output_audio: { data: wav.toString('base64') } }) };
+  };
+  const out = await synthesize({ provider: 'gemini', env: { GEMINI_API_KEY: 'g' }, text: 'やあ', voiceId: 'voice_x', fetchImpl });
+  assert.deepEqual(out, wav);
+  assert.deepEqual(models, ['gemini-3.8-flash-tts:voice_x', 'gemini-3.8-flash-lite-tts:voice_x']);
+  // 両方とも上限なら、その旨のエラー
+  const both = async () => ({ ok: false, status: 429, text: async () => 'limit' });
+  await assert.rejects(synthesize({ provider: 'gemini', env: { GEMINI_API_KEY: 'g' }, text: 'やあ', voiceId: 'v', fetchImpl: both }), /429/);
+  // 上限以外のエラーでは切り替えない
+  models.length = 0;
+  const bad = async (url, init) => { models.push(JSON.parse(init.body).model); return { ok: false, status: 400, text: async () => 'bad' }; };
+  await assert.rejects(synthesize({ provider: 'gemini', env: { GEMINI_API_KEY: 'g' }, text: 'やあ', voiceId: 'v', fetchImpl: bad }), /400/);
+  assert.equal(models.length, 1);
+});
