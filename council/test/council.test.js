@@ -823,19 +823,20 @@ test('声のデザイン：説明から専用の声を作り、記録とサン�
     return { ok: true, json: async () => ({ output_audio: { data: wav.toString('base64') } }) };
   };
   const logs = [];
-  const voices = await designAll({ apiKey: 'g', dataDir: dir, fetchImpl, log: (m) => logs.push(m) });
+  const voices = await designAll({ apiKey: 'g', dataDir: dir, fetchImpl, log: (m) => logs.push(m), wait: async () => {} });
   assert.equal(Object.keys(voices).length, 5); // Manus だけ失敗
   assert.equal(voices.manus, undefined);
   assert.deepEqual(loadDesignedVoices(dir), voices);
   assert.ok(logs.some((m) => /Manus は作れませんでした/.test(m)));
+  assert.ok(logs.some((m) => /もう一度試します/.test(m)));
   const req = seen.find((x) => x.url.endsWith('/voices')).body.voice;
   assert.deepEqual([req.type, req.language_code, req.model], ['prompted', 'ja-JP', 'gemini-3.8-flash-tts']);
   assert.ok(req.prompted.input.length > 30);
   assert.ok(fs.existsSync(path.join(dir, 'audio', 'voice-check-grok.wav')));
   // 2回目はまだない Manus だけを作る
   seen.length = 0;
-  await designAll({ apiKey: 'g', dataDir: dir, fetchImpl, log: () => {} });
-  assert.deepEqual(seen.filter((x) => x.url.endsWith('/voices')).map((x) => x.body.voice.display_name), ['KEMY Manus']);
+  await designAll({ apiKey: 'g', dataDir: dir, fetchImpl, log: () => {}, wait: async () => {} });
+  assert.deepEqual(seen.filter((x) => x.url.endsWith('/voices')).map((x) => x.body.voice.display_name), ['KEMY Manus', 'KEMY Manus', 'KEMY Manus']); // 混雑時は3回まで試す
   // 壊れた記録や変なIDは無視する
   fs.writeFileSync(path.join(dir, 'voices.json'), JSON.stringify({ grok: '../evil', claude: 'voice_ok' }));
   assert.deepEqual(loadDesignedVoices(dir), { claude: 'voice_ok' });

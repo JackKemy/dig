@@ -69,7 +69,20 @@ export async function designVoice({ apiKey, agent, model = TTS_PROVIDERS.gemini.
 }
 
 /** まだ専用の声がないAI（または指定したAI）の声を作り、記録とサンプル音声を保存する */
-export async function designAll({ apiKey, dataDir, only = [], fetchImpl = fetch, log = console.log }) {
+// Google 側が混んでいる時（503・429）は、少し待って作り直す
+async function withRetry(fn, { log, wait, tries = 3 }) {
+  for (let i = 1; ; i++) {
+    try {
+      return await fn();
+    } catch (err) {
+      if (i >= tries || ![429, 500, 503].includes(err.status)) throw err;
+      log(`  混んでいるようです（${err.status}）。${i * 20}秒後にもう一度試します…`);
+      await wait(i * 20000);
+    }
+  }
+}
+
+export async function designAll({ apiKey, dataDir, only = [], fetchImpl = fetch, log = console.log, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const voices = loadDesignedVoices(dataDir);
   const targets = AGENTS.filter((a) => a.voice?.design && (only.length ? only.includes(a.id) : !voices[a.id]));
   const audioDir = path.join(dataDir, 'audio');
@@ -77,7 +90,7 @@ export async function designAll({ apiKey, dataDir, only = [], fetchImpl = fetch,
   for (const agent of targets) {
     try {
       log(`${agent.name} の声を作っています…`);
-      const { id } = await designVoice({ apiKey, agent, fetchImpl, signal: AbortSignal.timeout(120000) });
+      const { id } = await withRetry(() => designVoice({ apiKey, agent, fetchImpl, signal: AbortSignal.timeout(120000) }), { log, wait });
       voices[agent.id] = id;
       saveDesignedVoices(dataDir, voices);
       const wav = await geminiTts({ apiKey, text: agent.voice.sample, voiceId: id, direction: agent.voice.direction, fetchImpl, signal: AbortSignal.timeout(60000) });
