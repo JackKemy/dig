@@ -130,6 +130,13 @@ export function synthesize({ provider, env, text, voiceId, direction, language =
   const apiKey = env[def.keyEnv];
   const model = (def.modelEnv && env[def.modelEnv]) || def.model;
   if (provider === 'openai') return openaiTts({ apiKey, text, voiceId, direction, model, fetchImpl, signal });
-  if (provider === 'gemini') return geminiTts({ apiKey, text, voiceId, direction, model, fetchImpl, signal });
+  if (provider === 'gemini') {
+    // 無料枠はモデルごとに1日の回数が決まっている。上限（429）なら、もう一方のモデルで同じ声を作る
+    const fallback = env.GEMINI_TTS_FALLBACK_MODEL ?? 'gemini-3.8-flash-lite-tts';
+    return geminiTts({ apiKey, text, voiceId, direction, model, fetchImpl, signal }).catch((err) => {
+      if (err.status !== 429 || !fallback || fallback === model) throw err;
+      return geminiTts({ apiKey, text, voiceId, direction, model: fallback, fetchImpl, signal });
+    });
+  }
   return xaiTts({ apiKey, text, voiceId, language, fetchImpl, signal });
 }

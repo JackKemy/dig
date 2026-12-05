@@ -409,7 +409,7 @@ function loadAudio(url) {
   if (!audioCache.has(url)) {
     const job = fetch(url, { credentials: 'same-origin' })
       .then((r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { status: r.status });
         return r.arrayBuffer();
       })
       .then((buf) => new Promise((resolve, reject) => ctx().decodeAudioData(buf, resolve, reject)));
@@ -517,9 +517,11 @@ function playNext() {
         setSpeaking(p.id);
         src.start(0);
       })
-      .catch(() => {
+      .catch((err) => {
         // 声を作れなかった時（上限など）は機械の声に切り替えず、文字だけにする
-        showTapHint('🔇 この発言の声を作れませんでした（文字で表示しています）');
+        showTapHint(err.status === 429
+          ? '🔇 今日の声の回数を使い切りました（文字で表示しています）'
+          : '🔇 この発言の声を作れませんでした（文字で表示しています）');
         setTimeout(hideTapHint, 4000);
         next();
       });
