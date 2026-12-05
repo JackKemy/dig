@@ -3,9 +3,30 @@ const $ = (id) => document.getElementById(id);
 
 let state = null;
 let es = null;
-let voiceOn = localStorage.getItem('voiceOn') === '1';
+// 声は最初からオン（オフにした時だけ、その端末で覚えておく）
+let voiceOn = localStorage.getItem('voiceOn') !== '0';
 let selectedArtifact = null;
 const spoken = new Set();
+
+// 声の動きの記録（iPhone で鳴らない時に、どこで止まったかを PC で読めるようにする）
+const diagBuffer = [];
+let diagTimer = null;
+function dlog(event, detail = {}) {
+  diagBuffer.push({ t: new Date().toISOString(), event, ...detail });
+  if (diagBuffer.length > 50) diagBuffer.shift();
+  clearTimeout(diagTimer);
+  diagTimer = setTimeout(flushDiag, 3000);
+}
+function flushDiag() {
+  if (!diagBuffer.length) return;
+  const lines = diagBuffer.splice(0);
+  fetch('/api/client-log', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ua: navigator.userAgent.slice(0, 200), lines }),
+  }).catch(() => {});
+}
 
 // ---------- API ----------
 async function api(path, body) {
@@ -346,22 +367,17 @@ if (synth) {
 }
 
 function updateVoiceButton() {
-  $('btn-voice').textContent = voiceOn ? '🔊 音声ON' : '🔈 音声OFF';
+  // 今の状態と、押すとどうなるかを両方書く（「音声ON」だけだと、押すとオンになると読めてしまう）
+  $('btn-voice').textContent = voiceOn ? '🔊 声：オン（押すと消す）' : '🔇 声：オフ（押すと出す）';
   $('btn-voice').setAttribute('aria-pressed', String(voiceOn));
 }
 updateVoiceButton();
 
 $('btn-voice').onclick = () => {
-  if (!synth) {
-    alert('このブラウザは音声読み上げに対応していません');
-    return;
-  }
   voiceOn = !voiceOn;
   localStorage.setItem('voiceOn', voiceOn ? '1' : '0');
-  if (voiceOn) {
-    synth.speak(new SpeechSynthesisUtterance('')); // iPhone: タップ操作で音声を有効化
-    unlockAudio();
-  }
+  dlog('voice-button', { voiceOn });
+  if (voiceOn) unlockAudio();
   else stopSpeech();
   updateVoiceButton();
 };
@@ -369,9 +385,14 @@ $('btn-voice').onclick = () => {
 function speakMessage(m) {
   if (spoken.has(m.id)) return;
   spoken.add(m.id);
-  if (!voiceOn || !synth || m.speaker === 'human' || m.speaker === 'system') return;
+  if (m.speaker === 'human' || m.speaker === 'system') return;
+  if (!voiceOn) {
+    dlog('skip-voice-off', { who: m.speaker });
+    return;
+  }
   const p = participant(m.speaker);
   if (!p) return;
+  if (!p.officialVoice && !synth) return;
   if (p.officialVoice) enqueueAudio(p, `/api/tts?msg=${encodeURIComponent(m.id)}`);
   else enqueueSpeech(p, m.text);
 }
@@ -390,17 +411,27 @@ function ctx() {
   return audioCtx;
 }
 
+// 確認ページで鳴ったのと同じやり方：タップの中で resume() し、許可が出てから続きを鳴らす
 function unlockAudio() {
   const c = ctx();
   if (!c) return;
-  if (c.state !== 'running') c.resume().catch(() => {});
+  const before = c.state;
   // iPhone：無音を一瞬鳴らすと、その後の再生が許可される
-  const src = c.createBufferSource();
-  src.buffer = c.createBuffer(1, 1, 22050);
-  src.connect(c.destination);
-  src.start(0);
-  hideTapHint();
-  if (voiceOn && speechQueue.length && !speechBusy) playNext();
+  try {
+    const src = c.createBufferSource();
+    src.buffer = c.createBuffer(1, 1, 22050);
+    src.connect(c.destination);
+    src.start(0);
+  } catch {}
+  c.resume()
+    .then(() => {
+      if (before !== c.state) dlog('audio-unlocked', { from: before, to: c.state });
+      if (c.state === 'running') {
+        hideTapHint();
+        if (voiceOn && speechQueue.length && !speechBusy) playNext();
+      }
+    })
+    .catch((err) => dlog('audio-unlock-failed', { state: c.state, err: String(err) }));
 }
 for (const type of ['pointerdown', 'touchend', 'keydown']) document.addEventListener(type, unlockAudio, { passive: true });
 
@@ -421,7 +452,11 @@ function loadAudio(url) {
 }
 
 function enqueueAudio(p, url) {
-  if (!ctx()) return;
+  if (!ctx()) {
+    dlog('no-web-audio');
+    return;
+  }
+  dlog('enqueue', { who: p.id, state: audioCtx.state, queue: speechQueue.length, busy: speechBusy });
   loadAudio(url).catch(() => {});
   speechQueue.push({ p, url });
   if (!speechBusy) playNext();
@@ -494,6 +529,7 @@ function playNext() {
         }
       }).catch(() => {});
       if (c.state !== 'running') {
+        dlog('waiting-for-tap', { state: c.state });
         speechQueue.unshift(item);
         speechBusy = false;
         showTapHint();
@@ -516,8 +552,10 @@ function playNext() {
         currentSource = src;
         setSpeaking(p.id);
         src.start(0);
+        dlog('play', { who: p.id, sec: Math.round(buf.duration), state: c.state });
       })
       .catch((err) => {
+        dlog('play-failed', { who: p.id, status: err.status, err: String(err).slice(0, 120) });
         // 声を作れなかった時（上限など）は機械の声に切り替えず、文字だけにする
         showTapHint(err.status === 429
           ? '🔇 今日の声の回数を使い切りました（文字で表示しています）'

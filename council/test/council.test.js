@@ -1020,3 +1020,24 @@ test('動作確認ページ：合言葉があれば結果を保存・読み出�
     server.close();
   }
 });
+
+test('画面側の声の動きの記録：合言葉があれば保存し、長すぎる中身は切る', async () => {
+  const dir = tmpDir();
+  const { server } = createApp({ env: { COUNCIL_TOKEN: 't' }, dataDir: dir, call: async () => ({ text: 'x' }) });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const body = JSON.stringify({ ua: 'Mozilla (iPhone)', lines: [{ t: 'x', event: 'play', who: 'grok', sec: 3, 'bad key': 1, long: 'あ'.repeat(500) }] });
+  try {
+    assert.equal((await fetch(`${base}/api/client-log`, { method: 'POST', headers: { 'content-type': 'application/json' }, body })).status, 401);
+    assert.equal((await fetch(`${base}/api/client-log`, { method: 'POST', headers: { authorization: 'Bearer t', 'content-type': 'application/json' }, body })).status, 200);
+    const saved = JSON.parse(fs.readFileSync(path.join(dir, 'client_log.json'), 'utf8'));
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0].device, 'iPhone');
+    assert.equal(saved[0].event, 'play');
+    assert.equal(saved[0].sec, 3);
+    assert.equal(saved[0]['bad key'], undefined);
+    assert.equal(saved[0].long.length, 160);
+  } finally {
+    server.close();
+  }
+});
