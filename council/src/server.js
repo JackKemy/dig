@@ -352,7 +352,11 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
   // Floot の中継所（ノリとの中継）。PC から外へ出ていく通信だけで、PC の会議室は公開しない
   const startRelay = () =>
     env.RELAY_URL && env.RELAY_ROOM_TOKEN
-      ? startRelaySync({ council, url: env.RELAY_URL, token: env.RELAY_ROOM_TOKEN, nameOf, pullMs: Number(env.RELAY_PULL_MS) || 60000 })
+      ? startRelaySync({
+          council, url: env.RELAY_URL, token: env.RELAY_ROOM_TOKEN, nameOf,
+          pullMs: Number(env.RELAY_PULL_MS) || 120000,
+          idlePullMs: Number(env.RELAY_IDLE_PULL_MS) || 1800000,
+        })
       : null;
 
   return { server, council, token, generatedToken, configs, builderReady: isConfigured(builder), startRelay };

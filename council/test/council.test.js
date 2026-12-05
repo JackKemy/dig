@@ -710,3 +710,18 @@ test('合言葉の総当たり対策：15分に10回間違えると429になり�
     server.close();
   }
 });
+
+test('中継所：会議中は短い間隔、会議がない間は長い間隔で見に行く（データベースを眠らせる）', async () => {
+  const { startRelaySync } = await import('../src/relaySync.js');
+  const fake = async () => ({ ok: true, json: async () => ({ messages: [], muse_last_seen_at: null }) });
+  const c = new Council({ call: scripted(['x']), isConnected: () => false });
+  const relay = startRelaySync({ council: c, url: 'https://r/_api', token: 't', nameOf: (x) => x, fetchImpl: fake, setTimer: () => 1, clearTimer: () => {}, log: () => {} });
+  assert.equal(relay.nextDelay(), 1800000); // 発言がない＝会議なし
+  c.addMessage({ speaker: 'human', text: '始めます' });
+  assert.equal(relay.nextDelay(), 120000); // 直近に発言＝会議中
+  c.state.messages.at(-1).ts = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+  assert.equal(relay.nextDelay(), 1800000); // 30分前の発言だけ＝会議なし
+  c.state.status = 'running';
+  assert.equal(relay.nextDelay(), 120000); // AIが進行中
+  relay.stop();
+});
