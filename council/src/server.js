@@ -184,6 +184,8 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     dailyCallLimit: Number(env.DAILY_CALL_LIMIT) || 200,
     maxTurns: Number(env.MAX_TURNS_PER_RUN) || 12,
     timeoutFor: (id) => providerOf(id)?.timeoutMs || 90000,
+    // 会議の流れとして送る文字数の上限。Manus は入力が約5000トークンまでなので短めにする
+    historyCharsFor: (id) => providerOf(id)?.historyChars || 24000,
     requireApproval: env.COUNCIL_REQUIRE_APPROVAL !== 'false',
     describe: (id) => {
       const cfg = providerOf(id);

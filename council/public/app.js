@@ -360,7 +360,7 @@ $('btn-voice').onclick = () => {
   localStorage.setItem('voiceOn', voiceOn ? '1' : '0');
   if (voiceOn) {
     synth.speak(new SpeechSynthesisUtterance('')); // iPhone: タップ操作で音声を有効化
-    officialAudio.play().catch(() => {});
+    unlockAudio();
   }
   else stopSpeech();
   updateVoiceButton();
@@ -372,17 +372,77 @@ function speakMessage(m) {
   if (!voiceOn || !synth || m.speaker === 'human' || m.speaker === 'system') return;
   const p = participant(m.speaker);
   if (!p) return;
-  if (p.officialVoice) enqueueAudio(p, `/api/tts?msg=${encodeURIComponent(m.id)}`, m.text);
+  if (p.officialVoice) enqueueAudio(p, `/api/tts?msg=${encodeURIComponent(m.id)}`);
   else enqueueSpeech(p, m.text);
 }
 
-// 公式の声（会社自身の音声合成）の再生。iPhone でも鳴るよう、1つの audio 要素を使い回す
-const officialAudio = new Audio();
-officialAudio.preload = 'auto';
+// 各AIの声（サーバーで作った音声）の再生。Web Audio を使う。
+// iPhone は画面をタップした時にだけ音を出す許可が出るので、タップのたびに許可を取り直しておく。
+// 一度許可が出れば、そのあと届いた発言の声も自動で鳴る。
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+let audioCtx = null;
+let currentSource = null;
+let playToken = 0;
+const audioCache = new Map();
 
-function enqueueAudio(p, url, fallbackText) {
-  speechQueue.push({ p, url, fallbackText });
+function ctx() {
+  if (!audioCtx && AudioCtx) audioCtx = new AudioCtx();
+  return audioCtx;
+}
+
+function unlockAudio() {
+  const c = ctx();
+  if (!c) return;
+  if (c.state !== 'running') c.resume().catch(() => {});
+  // iPhone：無音を一瞬鳴らすと、その後の再生が許可される
+  const src = c.createBufferSource();
+  src.buffer = c.createBuffer(1, 1, 22050);
+  src.connect(c.destination);
+  src.start(0);
+  hideTapHint();
+  if (voiceOn && speechQueue.length && !speechBusy) playNext();
+}
+for (const type of ['pointerdown', 'touchend', 'keydown']) document.addEventListener(type, unlockAudio, { passive: true });
+
+// 声のデータは届いたらすぐ取りに行く（前の人が話している間に用意しておく）
+function loadAudio(url) {
+  if (!audioCache.has(url)) {
+    const job = fetch(url, { credentials: 'same-origin' })
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.arrayBuffer();
+      })
+      .then((buf) => new Promise((resolve, reject) => ctx().decodeAudioData(buf, resolve, reject)));
+    job.catch(() => audioCache.delete(url));
+    audioCache.set(url, job);
+    if (audioCache.size > 40) audioCache.delete(audioCache.keys().next().value);
+  }
+  return audioCache.get(url);
+}
+
+function enqueueAudio(p, url) {
+  if (!ctx()) return;
+  loadAudio(url).catch(() => {});
+  speechQueue.push({ p, url });
   if (!speechBusy) playNext();
+}
+
+// 「タップすると声が出ます」の案内（iPhone で音の許可がまだない時）
+function showTapHint(text = '🔊 画面をタップすると声が出ます') {
+  let el = document.getElementById('tap-hint');
+  if (!el) {
+    el = document.createElement('button');
+    el.id = 'tap-hint';
+    el.type = 'button';
+    el.onclick = unlockAudio;
+    document.body.appendChild(el);
+  }
+  el.textContent = text;
+  el.hidden = false;
+}
+function hideTapHint() {
+  const el = document.getElementById('tap-hint');
+  if (el) el.hidden = true;
 }
 
 // 声の選択：端末の日本語音声から各AIに割り当て（試聴メニューで変更でき、端末に保存）
@@ -422,21 +482,47 @@ function playNext() {
   speechBusy = true;
   if (item.url) {
     const { p } = item;
-    let finished = false;
-    const done = (failed) => {
-      if (finished) return; // エラーと再生失敗の両方が来ても1回だけ
-      finished = true;
-      officialAudio.onplaying = officialAudio.onended = officialAudio.onerror = null;
-      // 公式の声が使えない時は、端末の声で読み上げる
-      if (failed && item.fallbackText) speechQueue.unshift(...splitSentences(item.fallbackText).map((sentence) => ({ p, sentence })));
+    const token = ++playToken;
+    const c = ctx();
+    // まだ音の許可がない（iPhone でタップしていない）時は、順番を保ったまま待つ
+    if (c.state !== 'running') {
+      // パソコンなど、タップなしで許可が出る端末は、許可が出しだい続きを鳴らす
+      c.resume().then(() => {
+        if (c.state === 'running' && voiceOn && !speechBusy && speechQueue.length) {
+          hideTapHint();
+          playNext();
+        }
+      }).catch(() => {});
+      if (c.state !== 'running') {
+        speechQueue.unshift(item);
+        speechBusy = false;
+        showTapHint();
+        return;
+      }
+    }
+    const next = () => {
+      if (token !== playToken) return;
+      currentSource = null;
       setSpeaking(null);
-      speechTimer = setTimeout(playNext, 400);
+      speechTimer = setTimeout(playNext, 350);
     };
-    officialAudio.onplaying = () => setSpeaking(p.id);
-    officialAudio.onended = () => done(false);
-    officialAudio.onerror = () => done(true);
-    officialAudio.src = item.url;
-    officialAudio.play().catch(() => done(true));
+    loadAudio(item.url)
+      .then((buf) => {
+        if (token !== playToken) return;
+        const src = c.createBufferSource();
+        src.buffer = buf;
+        src.connect(c.destination);
+        src.onended = next;
+        currentSource = src;
+        setSpeaking(p.id);
+        src.start(0);
+      })
+      .catch(() => {
+        // 声を作れなかった時（上限など）は機械の声に切り替えず、文字だけにする
+        showTapHint('🔇 この発言の声を作れませんでした（文字で表示しています）');
+        setTimeout(hideTapHint, 4000);
+        next();
+      });
     return;
   }
   const { p, sentence } = item;
@@ -468,8 +554,10 @@ function stopSpeech() {
   clearTimeout(speechTimer);
   speechBusy = false;
   synth?.cancel();
-  officialAudio.onplaying = officialAudio.onended = officialAudio.onerror = null;
-  officialAudio.pause();
+  playToken++;
+  try { currentSource?.stop(); } catch {}
+  currentSource = null;
+  hideTapHint();
   setSpeaking(null);
 }
 
@@ -506,7 +594,7 @@ function renderVoiceLab() {
     play.textContent = '▶ 試聴';
     play.onclick = () => {
       stopSpeech();
-      if (p.officialVoice) enqueueAudio(p, `/api/tts?agent=${encodeURIComponent(p.id)}`, p.voice?.sample);
+      if (p.officialVoice) enqueueAudio(p, `/api/tts?agent=${encodeURIComponent(p.id)}`);
       else enqueueSpeech(p, p.voice?.sample || `${p.name}です。`);
     };
     row.append(label, select, play);

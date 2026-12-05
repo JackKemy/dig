@@ -63,6 +63,24 @@ function normalize(text) {
   return text.replace(/\s+/g, '').toLowerCase();
 }
 
+/** 文の中で呼ばれたAIを、最初に出てきた順に並べる（英字の名前は単語の一部でない時だけ） */
+export function namedInOrder(text, agents) {
+  const t = String(text || '');
+  const found = [];
+  for (const a of agents) {
+    let first = -1;
+    for (const alias of a.aliases || [a.name]) {
+      const re = /^[A-Za-z]+$/.test(alias)
+        ? new RegExp(`(?<![A-Za-z])${alias}(?![A-Za-z])`, 'i')
+        : new RegExp(alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      const m = re.exec(t);
+      if (m && (first < 0 || m.index < first)) first = m.index;
+    }
+    if (first >= 0) found.push({ a, first });
+  }
+  return found.sort((x, y) => x.first - y.first).map((x) => x.a);
+}
+
 export class Council extends EventEmitter {
   /**
    * @param {object} opts
@@ -70,8 +88,9 @@ export class Council extends EventEmitter {
    * @param {(agentId:string) => boolean} opts.isConnected
    * @param {import('./store.js').Store} [opts.store]
    */
-  constructor({ call, isConnected, store, dailyCallLimit = 200, maxTurns = 12, turnDelayMs = 1500, timeoutMs = 90000, timeoutFor, requireApproval = false, describe = () => ({}) }) {
+  constructor({ call, isConnected, store, dailyCallLimit = 200, maxTurns = 12, turnDelayMs = 1500, timeoutMs = 90000, timeoutFor, requireApproval = false, describe = () => ({}), historyCharsFor = () => 24000 }) {
     super();
+    this.historyCharsFor = historyCharsFor;
     // 承認制（旧 usage_policy.js の考え方）：承認した回数だけAIを呼ぶ。停止・再起動で承認は失効する。
     this.requireApproval = requireApproval;
     this.approvedCalls = 0;
@@ -335,6 +354,14 @@ export class Council extends EventEmitter {
     const lastId = last?.speaker;
     const moderator = connected.find((a) => a.moderator);
 
+    // 人間が名前を呼んだAI（「@」なしやマイク入力のカタカナでもよい）は、呼ばれた順に1回ずつ先に話す
+    const humanIdx = msgs.map((m) => m.speaker).lastIndexOf('human');
+    if (humanIdx >= 0) {
+      const spoke = new Set(msgs.slice(humanIdx + 1).map((m) => m.speaker));
+      const next = namedInOrder(msgs[humanIdx].text, connected).find((a) => !spoke.has(a.id));
+      if (next) return next;
+    }
+
     // 人間の発言直後は司会が受ける
     if (lastId === 'human' && moderator) return moderator;
 
@@ -373,15 +400,25 @@ export class Council extends EventEmitter {
   }
 
   buildPrompt(agent) {
-    const lines = this.state.messages
+    // 送る量に上限のあるAI（Manus は約5000トークンまで）は、新しい発言から入るだけ入れる
+    const budget = this.historyCharsFor(agent.id);
+    const perMessage = Math.min(MAX_CHARS_PER_MESSAGE, Math.max(300, Math.floor(budget / 4)));
+    const all = this.state.messages
       .filter((m) => m.speaker !== 'system')
       .slice(-HISTORY_FOR_PROMPT)
       .map((m) => {
         const name = m.speaker === 'human' ? '人間' : getAgent(m.speaker)?.name || m.speaker;
-        const body = m.text.length > MAX_CHARS_PER_MESSAGE ? `${m.text.slice(0, MAX_CHARS_PER_MESSAGE)}…` : m.text;
+        const body = m.text.length > perMessage ? `${m.text.slice(0, perMessage)}…` : m.text;
         const art = m.artifactId ? `\n（成果物 ${m.artifactId} を提出）` : '';
         return `【${name}】${body}${art}`;
       });
+    const lines = [];
+    let used = 0;
+    for (let i = all.length - 1; i >= 0; i--) {
+      if (lines.length && used + all[i].length > budget) break;
+      lines.unshift(all[i]);
+      used += all[i].length;
+    }
     const topic = this.state.topic ? `会議のテーマ：${this.state.topic}\n\n` : '';
     const remote = AGENTS.filter((a) => !this.isConnected(a.id) && this.isPresent(a.id)).map((a) => `${a.name}（少し遅れて参加するまとめ役）`);
     const present = ['人間', ...this.connectedAgents().map((a) => a.name), ...remote].join('、');

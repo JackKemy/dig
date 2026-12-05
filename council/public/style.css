@@ -213,3 +213,11 @@ button.primary { background: #14532d; border-color: #166534; }
   .preview-wrap { min-height: 0; }
   .topbar .brand strong { font-size: 15px; }
 }
+
+/* iPhone で音の許可がまだない時の案内 */
+#tap-hint {
+  position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  z-index: 50; padding: 12px 18px; border: 0; border-radius: 999px;
+  background: #111827; color: #fff; font-size: 15px; box-shadow: 0 6px 20px rgba(0,0,0,.25);
+}
+#tap-hint[hidden] { display: none; }

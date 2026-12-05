@@ -920,3 +920,34 @@ test('読み上げの先回り：会議室を開いている人がいれば、AI
     server.close();
   }
 });
+
+test('人間が名前を呼んだら（@なし・カタカナでも）、呼んだ順に1回ずつ話し、その後はふだんの順番に戻る', async () => {
+  const { namedInOrder } = await import('../src/council.js');
+  const { AGENTS } = await import('../src/agents.js');
+  const ids = (t) => namedInOrder(t, AGENTS).map((a) => a.id);
+  assert.deepEqual(ids('ChatGPT、Gemini、Claude、Manus、Grok の順に自己紹介して'), ['chatgpt', 'gemini', 'claude', 'manus', 'grok']);
+  assert.deepEqual(ids('グロックとクロードはどう思う？'), ['grok', 'claude']);
+  assert.deepEqual(ids('チャットGPTの意見は？'), ['chatgpt']);
+  assert.deepEqual(ids('grokking や manuscript は名前ではない'), []);
+  assert.deepEqual(ids('みんなどう？'), []);
+
+  // MUSE（司会）がいても、人間が呼んだ順を優先。AI どうしの @指名より先
+  const call = scripted((id) => `${id}です。@Manus どう？`);
+  const c = new Council({ call, isConnected: ALL, maxTurns: 4, turnDelayMs: 0 });
+  c.humanSays('グロック、ジェミニ、クロードの順に一言ずつ');
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual(call.calls.map((x) => x.id), ['grok', 'gemini', 'claude', 'manus']);
+});
+
+test('送る量に上限のあるAI（Manus）には、会議の流れを新しい方から上限の文字数まで送る', async () => {
+  const { getAgent } = await import('../src/agents.js');
+  const c = new Council({ call: async () => ({ text: 'x' }), isConnected: ALL, historyCharsFor: (id) => (id === 'manus' ? 2500 : 24000) });
+  for (let i = 0; i < 30; i++) c.addMessage({ speaker: i % 2 ? 'grok' : 'human', text: `発言${i}：${'あ'.repeat(400)}` });
+  const manus = c.buildPrompt(getAgent('manus'));
+  const grok = c.buildPrompt(getAgent('grok'));
+  assert.ok(manus.length < 3200, `${manus.length}`);
+  assert.match(manus, /発言29/); // いちばん新しい発言は必ず入る
+  assert.doesNotMatch(manus, /発言0：/);
+  assert.match(grok, /発言0：/); // 上限の大きいAIには全部入る
+  assert.equal(providerConfigs({}).manus.historyChars, 2500);
+});

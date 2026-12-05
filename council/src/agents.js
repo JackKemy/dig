@@ -20,6 +20,8 @@ const COMMON_RULES = [
 export const AGENTS = [
   {
     id: 'chatgpt',
+    // 人間が名前を呼んだと分かるための呼び名（マイク入力のカタカナも含む）
+    aliases: ['ChatGPT', 'チャットGPT', 'チャットジーピーティー', 'GPT'],
     name: 'ChatGPT',
     title: '総合戦略家',
     color: '#10a37f',
@@ -37,6 +39,7 @@ export const AGENTS = [
   },
   {
     id: 'gemini',
+    aliases: ['Gemini', 'ジェミニ', 'ジェミナイ'],
     name: 'Gemini',
     title: '天才研究者',
     color: '#4285f4',
@@ -54,6 +57,7 @@ export const AGENTS = [
   },
   {
     id: 'claude',
+    aliases: ['Claude', 'クロード'],
     name: 'Claude',
     title: '慎重な論理学者',
     color: '#d97757',
@@ -71,6 +75,7 @@ export const AGENTS = [
   },
   {
     id: 'manus',
+    aliases: ['Manus', 'マナス', 'マヌス'],
     name: 'Manus',
     title: '実行型エンジニア',
     color: '#8b5cf6',
@@ -89,6 +94,7 @@ export const AGENTS = [
   },
   {
     id: 'muse',
+    aliases: ['MUSE', 'ミューズ', 'ノリ'],
     name: 'MUSE',
     title: '会議のまとめ役',
     color: '#e11d48',
@@ -108,6 +114,7 @@ export const AGENTS = [
   },
   {
     id: 'grok',
+    aliases: ['Grok', 'グロック'],
     name: 'Grok',
     title: '常識破壊型の革命家',
     color: '#94a3b8',
