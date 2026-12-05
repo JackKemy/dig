@@ -41,6 +41,21 @@ export class Store {
     fs.writeFileSync(path.join(this.dir, 'check.json'), JSON.stringify(result, null, 2));
   }
 
+  /** iPhone・PC の動作確認ページの結果（新しい順に20件まで） */
+  loadDeviceChecks() {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(this.dir, 'device_checks.json'), 'utf8'));
+    } catch {
+      return [];
+    }
+  }
+
+  addDeviceCheck(entry) {
+    const list = [entry, ...this.loadDeviceChecks()].slice(0, 20);
+    fs.writeFileSync(path.join(this.dir, 'device_checks.json'), `${JSON.stringify(list, null, 2)}\n`);
+    return list.length;
+  }
+
   loadCheck() {
     try {
       return JSON.parse(fs.readFileSync(path.join(this.dir, 'check.json'), 'utf8'));

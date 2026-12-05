@@ -974,3 +974,49 @@ test('Gemini の声：1日の上限（429）に達したら、もう一方のモ
   await assert.rejects(synthesize({ provider: 'gemini', env: { GEMINI_API_KEY: 'g' }, text: 'やあ', voiceId: 'v', fetchImpl: bad }), /400/);
   assert.equal(models.length, 1);
 });
+
+test('合言葉の総当たり対策：接続元を変えながら試しても、インターネット側からは全体で止める（PCからの直接の入室は止めない）', async () => {
+  const { server } = createApp({ env: { COUNCIL_TOKEN: 'right-token' }, dataDir: tmpDir(), call: async () => ({ text: 'x' }) });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const login = (token, xff) => fetch(`${base}/api/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(xff ? { 'x-forwarded-for': xff } : {}) },
+    body: JSON.stringify({ token }),
+  }).then((r) => r.status);
+  try {
+    for (let i = 0; i < 30; i++) assert.equal(await login('wrong', `203.0.113.${i}`), 401);
+    // 新しい接続元でも、正しい合言葉でも、インターネット側からはしばらく受け付けない
+    assert.equal(await login('wrong', '198.51.100.7'), 429);
+    assert.equal(await login('right-token', '198.51.100.8'), 429);
+    // PC から直接（プロキシを通らない）なら入れる
+    assert.equal(await login('right-token'), 200);
+  } finally {
+    server.close();
+  }
+});
+
+test('動作確認ページ：合言葉があれば結果を保存・読み出しでき、ページ自体は誰でも開ける', async () => {
+  const { server } = createApp({ env: { COUNCIL_TOKEN: 't' }, dataDir: tmpDir(), call: async () => ({ text: 'x' }) });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const h = { authorization: 'Bearer t', 'content-type': 'application/json' };
+  try {
+    const page = await fetch(`${base}/check.html`);
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /動作確認/);
+    assert.equal((await fetch(`${base}/check.js`)).status, 200);
+    const body = { device: 'iPhone', results: { voices: { ok: true, memo: '' }, mic: { ok: false, memo: '反応なし' }, 'bad key!': { ok: true } }, voicesHeard: ['grok'], note: 'よし' };
+    assert.equal((await fetch(`${base}/api/device-check`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).status, 401);
+    const r = await fetch(`${base}/api/device-check`, { method: 'POST', headers: h, body: JSON.stringify(body) });
+    assert.equal(r.status, 200);
+    const list = await (await fetch(`${base}/api/device-check`, { headers: h })).json();
+    assert.equal(list.length, 1);
+    assert.equal(list[0].device, 'iPhone');
+    assert.deepEqual(list[0].results, { voices: { ok: true, memo: '' }, mic: { ok: false, memo: '反応なし' } });
+    assert.equal(list[0].note, 'よし');
+    assert.equal((await fetch(`${base}/api/device-check`)).status, 401);
+  } finally {
+    server.close();
+  }
+});
