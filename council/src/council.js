@@ -88,8 +88,9 @@ export class Council extends EventEmitter {
    * @param {(agentId:string) => boolean} opts.isConnected
    * @param {import('./store.js').Store} [opts.store]
    */
-  constructor({ call, isConnected, store, dailyCallLimit = 200, maxTurns = 12, turnDelayMs = 1500, timeoutMs = 90000, timeoutFor, requireApproval = false, describe = () => ({}) }) {
+  constructor({ call, isConnected, store, dailyCallLimit = 200, maxTurns = 12, turnDelayMs = 1500, timeoutMs = 90000, timeoutFor, requireApproval = false, describe = () => ({}), historyCharsFor = () => 24000 }) {
     super();
+    this.historyCharsFor = historyCharsFor;
     // 承認制（旧 usage_policy.js の考え方）：承認した回数だけAIを呼ぶ。停止・再起動で承認は失効する。
     this.requireApproval = requireApproval;
     this.approvedCalls = 0;
@@ -399,15 +400,25 @@ export class Council extends EventEmitter {
   }
 
   buildPrompt(agent) {
-    const lines = this.state.messages
+    // 送る量に上限のあるAI（Manus は約5000トークンまで）は、新しい発言から入るだけ入れる
+    const budget = this.historyCharsFor(agent.id);
+    const perMessage = Math.min(MAX_CHARS_PER_MESSAGE, Math.max(300, Math.floor(budget / 4)));
+    const all = this.state.messages
       .filter((m) => m.speaker !== 'system')
       .slice(-HISTORY_FOR_PROMPT)
       .map((m) => {
         const name = m.speaker === 'human' ? '人間' : getAgent(m.speaker)?.name || m.speaker;
-        const body = m.text.length > MAX_CHARS_PER_MESSAGE ? `${m.text.slice(0, MAX_CHARS_PER_MESSAGE)}…` : m.text;
+        const body = m.text.length > perMessage ? `${m.text.slice(0, perMessage)}…` : m.text;
         const art = m.artifactId ? `\n（成果物 ${m.artifactId} を提出）` : '';
         return `【${name}】${body}${art}`;
       });
+    const lines = [];
+    let used = 0;
+    for (let i = all.length - 1; i >= 0; i--) {
+      if (lines.length && used + all[i].length > budget) break;
+      lines.unshift(all[i]);
+      used += all[i].length;
+    }
     const topic = this.state.topic ? `会議のテーマ：${this.state.topic}\n\n` : '';
     const remote = AGENTS.filter((a) => !this.isConnected(a.id) && this.isPresent(a.id)).map((a) => `${a.name}（少し遅れて参加するまとめ役）`);
     const present = ['人間', ...this.connectedAgents().map((a) => a.name), ...remote].join('、');

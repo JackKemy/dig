@@ -101,6 +101,8 @@ export function providerConfigs(env = process.env, { exists = fs.existsSync } = 
       timeoutMs: Number(env.MANUS_TIMEOUT_MS) || 600000,
       // 互換APIは返事を返さないため、返事は Manus 本来の v2 API（task.listMessages）から読む
       messagesUrl: env.MANUS_MESSAGES_URL || 'https://api.manus.ai/v2',
+      // Manus は入力が約5000トークンまで。キャラクター設定の分を残して、会議の流れはこの文字数まで
+      historyChars: Number(env.MANUS_HISTORY_CHARS) || 2500,
     },
     // MUSE：Meta の Muse（Meta Model API、OpenAI互換）
     muse: {

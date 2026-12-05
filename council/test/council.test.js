@@ -938,3 +938,16 @@ test('人間が名前を呼んだら（@なし・カタカナでも）、呼ん�
   await new Promise((r) => setTimeout(r, 30));
   assert.deepEqual(call.calls.map((x) => x.id), ['grok', 'gemini', 'claude', 'manus']);
 });
+
+test('送る量に上限のあるAI（Manus）には、会議の流れを新しい方から上限の文字数まで送る', async () => {
+  const { getAgent } = await import('../src/agents.js');
+  const c = new Council({ call: async () => ({ text: 'x' }), isConnected: ALL, historyCharsFor: (id) => (id === 'manus' ? 2500 : 24000) });
+  for (let i = 0; i < 30; i++) c.addMessage({ speaker: i % 2 ? 'grok' : 'human', text: `発言${i}：${'あ'.repeat(400)}` });
+  const manus = c.buildPrompt(getAgent('manus'));
+  const grok = c.buildPrompt(getAgent('grok'));
+  assert.ok(manus.length < 3200, `${manus.length}`);
+  assert.match(manus, /発言29/); // いちばん新しい発言は必ず入る
+  assert.doesNotMatch(manus, /発言0：/);
+  assert.match(grok, /発言0：/); // 上限の大きいAIには全部入る
+  assert.equal(providerConfigs({}).manus.historyChars, 2500);
+});
