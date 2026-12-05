@@ -9,22 +9,15 @@ import { providerConfigs, isConfigured, callProvider } from './providers.js';
 import { applyVaultKeys } from './vault.js';
 import { synthesize, speechText, parseVoiceSpec, TTS_PROVIDERS } from './voice.js';
 import { loadDesignedVoices } from './voiceDesign.js';
+import { loadDotEnv, KEY_ENV } from './env.js';
+
+export { loadDotEnv, KEY_ENV };
 import { createMuseBridge } from './museBridge.js';
 import { startRelaySync } from './relaySync.js';
 import { Council } from './council.js';
 import { Store } from './store.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-
-export function loadDotEnv(file = path.join(ROOT, '.env')) {
-  if (!fs.existsSync(file)) return;
-  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
-    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
-    if (!m || line.trim().startsWith('#')) continue;
-    const value = m[2].replace(/^(['"])(.*)\1$/, '$2');
-    if (process.env[m[1]] === undefined) process.env[m[1]] = value;
-  }
-}
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -75,12 +68,6 @@ function send(res, status, body, headers = {}) {
   });
   res.end(isObj ? JSON.stringify(body) : body);
 }
-
-// 各接続のAPIキーの環境変数名（暗号化保存から補うとき用）
-export const KEY_ENV = {
-  openai: 'OPENAI_API_KEY', gemini: 'GEMINI_API_KEY', anthropic: 'ANTHROPIC_API_KEY',
-  xai: 'XAI_API_KEY', manus: 'MANUS_API_KEY', muse: 'MUSE_API_KEY',
-};
 
 // iPhone（Tailscale Serve）からの接続も含め、受け付けるホスト名を限定する（旧 phone_access.js）
 export function makeHostCheck(env, getPort) {

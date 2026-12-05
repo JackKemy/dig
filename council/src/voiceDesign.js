@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { AGENTS } from './agents.js';
 import { ProviderError } from './providers.js';
 import { geminiTts, TTS_PROVIDERS } from './voice.js';
+import { loadDotEnv, KEY_ENV } from './env.js';
+import { applyVaultKeys } from './vault.js';
 
 export const GEMINI_VOICES_URL = 'https://generativelanguage.googleapis.com/v1beta/voices';
 
@@ -91,8 +93,6 @@ export async function designAll({ apiKey, dataDir, only = [], fetchImpl = fetch,
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
-  const { loadDotEnv, KEY_ENV } = await import('./server.js');
-  const { applyVaultKeys } = await import('./vault.js');
   loadDotEnv();
   if (process.platform === 'win32') applyVaultKeys(process.env, KEY_ENV, { log: () => {} });
   const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -100,6 +100,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   const unknown = only.filter((id) => !AGENTS.some((a) => a.id === id));
   if (unknown.length) {
     console.log(`知らない名前です：${unknown.join(', ')}（使える名前：${AGENTS.map((a) => a.id).join(' / ')}）`);
+    process.exit(1);
+  }
+  if (!process.env.GEMINI_API_KEY) {
+    console.log('Gemini の APIキーがありません。set-key.bat で gemini を保存してから実行してください。');
     process.exit(1);
   }
   await designAll({ apiKey: process.env.GEMINI_API_KEY, dataDir: path.join(ROOT, 'data'), only });
