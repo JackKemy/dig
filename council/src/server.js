@@ -141,6 +141,42 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
   const officialVoice = resolveOfficialVoices(env, loadDesignedVoices(dataDir));
   const ttsLimit = Number(env.DAILY_TTS_CHAR_LIMIT) || 50000; // 1日5万字まで（全AIの合計）
   const tts = ttsImpl || ((opts) => synthesize({ env, ...opts }));
+
+  // 読み上げ音声を作って保存する（同じ発言を同時に頼まれても1回だけ作る）
+  const making = new Map();
+  const httpError = (status, message) => Object.assign(new Error(message), { httpStatus: status });
+  function ensureAudio(agentId, text, baseKey) {
+    const ov = officialVoice[agentId];
+    if (!ov || !text) return Promise.reject(httpError(404, '公式の声はありません'));
+    // 声の設定を変えたら作り直すよう、会社と声の名前もファイル名に入れる
+    const key = `${baseKey}-${ov.provider}-${ov.voiceId}`.toLowerCase().replace(/[^a-z0-9-]/g, '-');
+    const { ext, mime } = TTS_PROVIDERS[ov.provider];
+    let file;
+    try {
+      file = store.audioPath(key, ext);
+    } catch {
+      return Promise.reject(httpError(400, 'bad request'));
+    }
+    if (fs.existsSync(file)) return Promise.resolve({ file, mime });
+    if (making.has(file)) return making.get(file);
+    const u = council.state.usage;
+    u.ttsChars = (u.ttsDate === u.date ? u.ttsChars || 0 : 0);
+    u.ttsDate = u.date;
+    if (u.ttsChars + text.length > ttsLimit) return Promise.reject(httpError(429, '本日の公式音声の上限に達しました'));
+    u.ttsChars += text.length;
+    council.persist();
+    const job = tts({ provider: ov.provider, text, voiceId: ov.voiceId, direction: ov.direction, language: 'ja', signal: AbortSignal.timeout(45000) })
+      .then((audio) => {
+        fs.writeFileSync(file, audio);
+        return { file, mime };
+      })
+      .catch((err) => {
+        throw err.httpStatus ? err : httpError(502, err.message);
+      })
+      .finally(() => making.delete(file));
+    making.set(file, job);
+    return job;
+  }
   const council = new Council({
     store,
     isConnected: (id) => isConfigured(providerOf(id)),
@@ -178,6 +214,11 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
   council.on('event', (ev) => {
     const data = `data: ${JSON.stringify(ev)}\n\n`;
     for (const res of clients) res.write(data);
+    // 誰かが会議室を開いている時は、AIの発言の声を先に作っておく（話し手が替わる時の待ち時間をなくす）
+    const m = ev.type === 'message' ? ev.message : null;
+    if (m && clients.size && env.TTS_PREFETCH !== 'off' && officialVoice[m.speaker]) {
+      ensureAudio(m.speaker, speechText(m.text), `msg-${m.id}`).catch(() => {});
+    }
   });
 
   const authed = (req) => {
@@ -291,31 +332,13 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
         text = speechText(AGENTS.find((a) => a.id === agentId)?.voice?.sample);
         key = `sample-${agentId}`;
       }
-      const ov = officialVoice[agentId];
-      if (!ov || !text) return send(res, 404, { error: '公式の声はありません' });
-      // 声の設定を変えたら作り直すよう、会社と声の名前もファイル名に入れる
-      key = `${key}-${ov.provider}-${ov.voiceId}`;
-      const { ext, mime } = TTS_PROVIDERS[ov.provider];
-      let file;
+      let made;
       try {
-        file = store.audioPath(key.toLowerCase().replace(/[^a-z0-9-]/g, '-'), ext);
-      } catch {
-        return send(res, 400, { error: 'bad request' });
+        made = await ensureAudio(agentId, text, key);
+      } catch (err) {
+        return send(res, err.httpStatus || 502, { error: err.message });
       }
-      if (!fs.existsSync(file)) {
-        const u = council.state.usage;
-        u.ttsChars = (u.ttsDate === u.date ? u.ttsChars || 0 : 0);
-        u.ttsDate = u.date;
-        if (u.ttsChars + text.length > ttsLimit) return send(res, 429, { error: '本日の公式音声の上限に達しました' });
-        u.ttsChars += text.length;
-        council.persist();
-        try {
-          const audio = await tts({ provider: ov.provider, text, voiceId: ov.voiceId, direction: ov.direction, language: 'ja', signal: AbortSignal.timeout(45000) });
-          fs.writeFileSync(file, audio);
-        } catch (err) {
-          return send(res, 502, { error: err.message });
-        }
-      }
+      const { file, mime } = made;
       res.writeHead(200, { 'content-type': mime, 'cache-control': 'private, max-age=86400' });
       return fs.createReadStream(file).pipe(res);
     }
