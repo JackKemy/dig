@@ -878,3 +878,45 @@ test('話し方の指示が各AIの人格に入っている', async () => {
     assert.ok(a.voice.direction, a.id);
   }
 });
+
+test('読み上げの先回り：会議室を開いている人がいれば、AIの発言の声を先に1回だけ作る', async () => {
+  const calls = [];
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const { server, council } = createApp({
+    env: { COUNCIL_TOKEN: 't', GEMINI_API_KEY: 'g', COUNCIL_REQUIRE_APPROVAL: 'false' },
+    dataDir: tmpDir(),
+    call: async () => ({ text: 'x', model: 'm' }),
+    ttsImpl: async (opts) => { calls.push(opts.text); await gate; return Buffer.from('WAV'); },
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const h = { authorization: 'Bearer t' };
+  const ac = new AbortController();
+  try {
+    // 誰も開いていない時は作らない
+    council.addMessage({ speaker: 'grok', text: '誰も聞いていない発言' });
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(calls.length, 0);
+    // 会議室を開く（イベントの受信）と、発言の時点で作り始める
+    const sse = await fetch(`${base}/api/events`, { headers: h, signal: ac.signal });
+    assert.equal(sse.status, 200);
+    await new Promise((r) => setTimeout(r, 50));
+    const msg = council.addMessage({ speaker: 'grok', text: '正直に言おう。' });
+    council.addMessage({ speaker: 'human', text: '人間の発言は読まない' });
+    await new Promise((r) => setTimeout(r, 50));
+    assert.deepEqual(calls, ['正直に言おう。']);
+    // 作っている最中に頼まれても、二重には作らない
+    const pending = fetch(`${base}/api/tts?msg=${msg.id}`, { headers: h });
+    await new Promise((r) => setTimeout(r, 50));
+    release();
+    const r = await pending;
+    assert.equal(r.status, 200);
+    assert.equal(await r.text(), 'WAV');
+    assert.equal(calls.length, 1);
+  } finally {
+    ac.abort();
+    server.closeAllConnections?.();
+    server.close();
+  }
+});
