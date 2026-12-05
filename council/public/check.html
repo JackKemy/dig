@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>動作確認 — KEMY AI井戸端会議</title>
+  <link rel="stylesheet" href="/check.css">
+</head>
+<body>
+  <main class="wrap">
+    <h1>動作確認</h1>
+    <p class="lead">iPhone と PC の両方で、このページを開いて確かめてください。<br>
+      各項目で「できた」か「だめ」を押して、最後に「結果を送る」を押してください。結果は PC に保存され、Claude が読んで直します。</p>
+    <p id="device" class="device"></p>
+
+    <section id="login-box" class="card" hidden>
+      <h2>まず合言葉を入れてください</h2>
+      <form id="login-form">
+        <input id="login-token" type="password" autocomplete="current-password" placeholder="合言葉" required>
+        <button type="submit">入る</button>
+      </form>
+      <p id="login-error" class="error" role="alert"></p>
+    </section>
+
+    <div id="checks" hidden>
+      <section class="card" data-id="voices">
+        <h2>1. 6人の声が聞こえる</h2>
+        <p>ボタンを押すと、それぞれのAIの声が流れます（保存済みの声なので、今日の回数は減りません）。</p>
+        <div id="voice-buttons" class="buttons"></div>
+        <p class="hint" id="voice-status"></p>
+      </section>
+
+      <section class="card" data-id="mic">
+        <h2>2. マイクで話すと文字になる</h2>
+        <p>「🎤 話す」を押して、何か一言話してください。</p>
+        <div class="buttons"><button type="button" id="mic-btn">🎤 話す</button></div>
+        <p class="heard" id="mic-text">（ここに聞き取った文字が出ます）</p>
+      </section>
+
+      <section class="card" data-id="room">
+        <h2>3. 会議室の画面</h2>
+        <p><a href="/" target="_blank" rel="noopener">会議室を開く</a>（別のタブで開きます）。次のことを確かめてください。</p>
+        <ul>
+          <li>あなた＋6人のAI、7人の席が出る</li>
+          <li>文字がはみ出さず、読みやすい</li>
+          <li>メニューの「声の試聴」で6人に「専用の声」と出る</li>
+        </ul>
+      </section>
+
+      <section class="card" data-id="meeting">
+        <h2>4. 会議をする</h2>
+        <p>会議室で「🔊 音声ON」にしてから、一度画面をタップして、話しかけてください（文字でもマイクでも）。承認の画面が出たら承認します。</p>
+        <ul>
+          <li>AIが順番に返事をする</li>
+          <li>それぞれの声で読み上げる（機械の声ではない）</li>
+          <li>話しているAIの顔の口が動く</li>
+        </ul>
+        <p class="hint">声は無料で1日20回ほどまでです。使い切った日は文字だけになります。</p>
+      </section>
+
+      <section class="card" data-id="stop">
+        <h2>5. 停止ボタン</h2>
+        <p>会議の途中で「■ 停止」を押すと、すぐ止まる（声も止まる）。</p>
+      </section>
+
+      <section class="card" data-id="overall">
+        <h2>6. 全体として</h2>
+        <p>このまま使えそうか、気になるところがあれば下に書いてください。</p>
+      </section>
+
+      <section class="card">
+        <h2>ほかに気づいたこと</h2>
+        <textarea id="note" rows="4" placeholder="自由に書いてください"></textarea>
+        <div class="buttons"><button type="button" id="send" class="primary">結果を送る</button></div>
+        <p id="send-status" class="hint" role="status"></p>
+      </section>
+    </div>
+  </main>
+  <script src="/check.js"></script>
+</body>
+</html>

@@ -239,6 +239,7 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
   };
 
   const loginFailures = new Map();
+  let remoteFailures = [];
 
   async function handle(req, res) {
     const url = new URL(req.url, 'http://localhost');
@@ -253,12 +254,20 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
       // 接続元はプロキシ（Tailscale）が最後に付け足す値を使う（先頭は相手が偽れる）
       const who = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',').pop().trim();
       const now = Date.now();
-      const fails = (loginFailures.get(who) || []).filter((t) => now - t < 15 * 60 * 1000);
-      if (fails.length >= 10) return send(res, 429, { error: '間違いが多いため、しばらく待ってからやり直してください' });
+      const recent = (list) => (list || []).filter((t) => now - t < 15 * 60 * 1000);
+      const fails = recent(loginFailures.get(who));
+      // 接続元を毎回変えて試す相手もいるので、インターネット側からの間違いは全体でも数える。
+      // 上限を超えても、PC から直接（127.0.0.1）の入室は止めない（オーナーが締め出されないように）
+      const viaInternet = Boolean(req.headers['x-forwarded-for']) || hostCheck.isRemote(req);
+      remoteFailures = recent(remoteFailures);
+      if (fails.length >= 10 || (viaInternet && remoteFailures.length >= 30)) {
+        return send(res, 429, { error: '間違いが多いため、しばらく待ってからやり直してください' });
+      }
       const body = await readJson(req);
       if (!body.token || !safeEqual(body.token, token)) {
         fails.push(now);
         loginFailures.set(who, fails);
+        if (viaInternet) remoteFailures.push(now);
         return send(res, 401, { error: '合言葉が違います' });
       }
       loginFailures.delete(who);
@@ -320,6 +329,7 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     }
 
     if (req.method === 'GET' && p === '/api/state') return send(res, 200, council.publicState());
+    if (req.method === 'GET' && p === '/api/device-check') return send(res, 200, store.loadDeviceChecks());
 
     // 公式の声：?msg=<発言ID> または ?agent=<AI>（試聴用サンプル）
     if (req.method === 'GET' && p === '/api/tts') {
@@ -364,6 +374,24 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
         case '/api/settings':
           council.updateSettings(body);
           return send(res, 200, { ok: true });
+        case '/api/device-check': {
+          // 動作確認ページの結果を保存する（Claude が読んで直す）
+          const clip = (v, n) => String(v ?? '').slice(0, n);
+          const results = {};
+          for (const [k, v] of Object.entries(body.results || {}).slice(0, 20)) {
+            if (/^[a-z]{1,20}$/.test(k)) results[k] = { ok: v?.ok === true, memo: clip(v?.memo, 500) };
+          }
+          const n = store.addDeviceCheck({
+            ts: new Date().toISOString(),
+            device: clip(body.device, 20),
+            userAgent: clip(body.userAgent, 300),
+            results,
+            voicesHeard: (Array.isArray(body.voicesHeard) ? body.voicesHeard : []).map((x) => clip(x, 20)).slice(0, 10),
+            micText: clip(body.micText, 200),
+            note: clip(body.note, 2000),
+          });
+          return send(res, 200, { ok: true, saved: n });
+        }
         case '/api/reset':
           council.reset();
           return send(res, 200, { ok: true });
