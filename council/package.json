@@ -9,6 +9,7 @@
     "start": "node src/server.js",
     "check": "node src/check.js",
     "key": "node src/vault.js",
+    "voices": "node src/voiceDesign.js",
     "test": "node --test"
   }
 }

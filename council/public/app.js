@@ -487,7 +487,7 @@ function renderVoiceLab() {
     row.className = 'voice-row';
     row.style.setProperty('--c', p.color);
     const label = document.createElement('div');
-    label.innerHTML = `<b></b>${p.officialVoice ? (p.voiceSubstitute ? ' <span class="tag">代用の声</span>' : ' <span class="tag official">公式の声</span>') : p.voice?.provisional ? ' <span class="tag">仮</span>' : ''}<div class="style"></div>`;
+    label.innerHTML = `<b></b>${p.officialVoice ? ` <span class="tag official">${p.voiceTag || '公式の声'}</span>` : p.voice?.provisional ? ' <span class="tag">仮</span>' : ''}<div class="style"></div>`;
     label.querySelector('b').textContent = p.name;
     label.querySelector('.style').textContent = p.officialVoice || p.voice?.style || '';
     const select = document.createElement('select');

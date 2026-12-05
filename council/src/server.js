@@ -8,6 +8,7 @@ import { AGENTS } from './agents.js';
 import { providerConfigs, isConfigured, callProvider } from './providers.js';
 import { applyVaultKeys } from './vault.js';
 import { synthesize, speechText, parseVoiceSpec, TTS_PROVIDERS } from './voice.js';
+import { loadDesignedVoices } from './voiceDesign.js';
 import { createMuseBridge } from './museBridge.js';
 import { startRelaySync } from './relaySync.js';
 import { Council } from './council.js';
@@ -110,29 +111,31 @@ export function makeHostCheck(env, getPort) {
 }
 
 /**
- * 各AIの「公式の声」を決める。
- * 既定：ChatGPT＝OpenAI（cedar）、Gemini＝Google（Charon）、Grok＝xAI（rex）。その会社のキーがある時だけ有効。
- * VOICE_<AI>=会社:声 で変更、off で端末の声。公式の声がないAI（Claude・Manus・MUSE）にも代用の声を選べる。
- * XAI_VOICE は以前の設定との互換用（Grok の声）。
+ * 各AIの読み上げの声を決める。
+ * 既定：全員 Google Gemini の音声合成（無料枠）。「声のデザイン」で作った専用の声（data/voices.json）があればそれを使う。
+ * VOICE_<AI>=会社:声 で変更（例：VOICE_CHATGPT=openai:cedar は OpenAI 公式の声・有料、VOICE_GROK=xai:rex は xAI 公式の声）。
+ * off で端末の声。その会社のキーがない時は端末の声。XAI_VOICE は以前の設定との互換用（指定した時だけ xAI の声）。
  */
-export function resolveOfficialVoices(env) {
+export function resolveOfficialVoices(env, designed = {}) {
   const out = {};
   for (const agent of AGENTS) {
-    const key = `VOICE_${agent.id.toUpperCase()}`;
-    let spec = parseVoiceSpec(env[key]);
-    if (!spec && agent.id === 'grok' && env.XAI_VOICE) spec = parseVoiceSpec(env.XAI_VOICE === 'off' ? 'off' : `xai:${env.XAI_VOICE}`);
+    let spec = parseVoiceSpec(env[`VOICE_${agent.id.toUpperCase()}`]);
+    if (!spec && agent.id === 'grok' && env.XAI_VOICE) spec = env.XAI_VOICE === 'off' ? { off: true } : parseVoiceSpec(`xai:${env.XAI_VOICE}`);
+    if (!spec && designed[agent.id]) spec = { provider: 'gemini', voiceId: designed[agent.id] };
     if (!spec) spec = agent.voice?.official || null;
     if (!spec || spec.off) continue;
     const def = TTS_PROVIDERS[spec.provider];
     if (!def || !env[def.keyEnv]) continue;
-    // その AI を作った会社の声か、別の会社の声を借りた「代用」か
-    const own = spec.provider === agent.provider;
+    const isDesigned = spec.voiceId.startsWith('voice_');
+    const own = spec.provider === agent.provider; // そのAIを作った会社自身の声か
     out[agent.id] = {
       provider: spec.provider,
       voiceId: spec.voiceId,
       direction: agent.voice?.direction,
-      substitute: !own,
-      label: own ? `${def.company}公式（${spec.voiceId}）` : `代用：${def.company}の声（${spec.voiceId}）`,
+      tag: isDesigned ? '専用の声' : own ? '公式の声' : '合成音声',
+      label: isDesigned
+        ? `${agent.name}専用の声（${def.company}の音声合成で作成）`
+        : own ? `${def.company}公式（${spec.voiceId}）` : `${def.company}の音声合成（${spec.voiceId}）`,
     };
   }
   return out;
@@ -148,7 +151,7 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
   const store = new Store(dataDir);
   const transportOf = (cfg) => ({ 'codex-cli': 'Codex CLI', 'claude-cli': 'Claude Code CLI' }[cfg?.kind] || 'API');
 
-  const officialVoice = resolveOfficialVoices(env);
+  const officialVoice = resolveOfficialVoices(env, loadDesignedVoices(dataDir));
   const ttsLimit = Number(env.DAILY_TTS_CHAR_LIMIT) || 50000; // 1日5万字まで（全AIの合計）
   const tts = ttsImpl || ((opts) => synthesize({ env, ...opts }));
   const council = new Council({
@@ -161,7 +164,7 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     requireApproval: env.COUNCIL_REQUIRE_APPROVAL !== 'false',
     describe: (id) => {
       const cfg = providerOf(id);
-      if (officialVoice[id]) return { model: cfg?.model, transport: transportOf(cfg), officialVoice: officialVoice[id].label, voiceSubstitute: officialVoice[id].substitute };
+      if (officialVoice[id]) return { model: cfg?.model, transport: transportOf(cfg), officialVoice: officialVoice[id].label, voiceTag: officialVoice[id].tag };
       return { model: cfg?.model, transport: transportOf(cfg) };
     },
   });

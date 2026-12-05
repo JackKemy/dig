@@ -1,6 +1,6 @@
-// 公式の声：AIを作った会社自身の音声合成で読み上げる。
-//   ChatGPT = OpenAI Text to Speech / Gemini = Google Gemini TTS / Grok = xAI Text to Speech
-// 本人の声の複製（ボイスクローン）は使わない。各社が用意している既定の声だけを使い、
+// 読み上げの声：各社の音声合成を呼ぶ。
+//   Google Gemini TTS（既定・無料枠） / OpenAI Text to Speech（有料） / xAI Text to Speech
+// 実在の人の声の複製（ボイスクローン）は使わない。既製の声か、声のデザインで作った専用の声を使い、
 // 話し方（テンポ・間・雰囲気）は「読み方の指示」で付ける。
 import { ProviderError } from './providers.js';
 
@@ -119,7 +119,7 @@ export function parseVoiceSpec(spec) {
   const s = String(spec ?? '').trim();
   if (!s) return null;
   if (s === 'off') return { off: true };
-  const m = s.match(/^(openai|gemini|xai):([A-Za-z0-9_-]{1,40})$/);
+  const m = s.match(/^(openai|gemini|xai):([A-Za-z0-9_-]{1,90})$/);
   return m ? { provider: m[1], voiceId: m[2] } : null;
 }
 
