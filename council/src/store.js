@@ -50,6 +50,18 @@ export class Store {
     }
   }
 
+  /** 画面側の声の動きの記録（新しいものを300行まで） */
+  addClientLog(lines) {
+    const file = path.join(this.dir, 'client_log.json');
+    let old = [];
+    try {
+      old = JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch {}
+    const all = [...old, ...lines].slice(-300);
+    fs.writeFileSync(file, `${JSON.stringify(all, null, 1)}\n`);
+    return all.length;
+  }
+
   addDeviceCheck(entry) {
     const list = [entry, ...this.loadDeviceChecks()].slice(0, 20);
     fs.writeFileSync(path.join(this.dir, 'device_checks.json'), `${JSON.stringify(list, null, 2)}\n`);

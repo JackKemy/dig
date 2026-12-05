@@ -374,6 +374,20 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
         case '/api/settings':
           council.updateSettings(body);
           return send(res, 200, { ok: true });
+        case '/api/client-log': {
+          // 画面側の声の動き（どこで止まったか）を記録する。中身は短く切って保存
+          const ua = String(body.ua || '').slice(0, 200);
+          const device = /iPhone|iPad/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android' : 'PC';
+          const lines = (Array.isArray(body.lines) ? body.lines : []).slice(0, 50).map((l) => {
+            const out = { device };
+            for (const [k, v] of Object.entries(l || {}).slice(0, 10)) {
+              if (/^[a-zA-Z]{1,20}$/.test(k)) out[k] = typeof v === 'number' || typeof v === 'boolean' ? v : String(v ?? '').slice(0, 160);
+            }
+            return out;
+          });
+          store.addClientLog(lines);
+          return send(res, 200, { ok: true });
+        }
         case '/api/device-check': {
           // 動作確認ページの結果を保存する（Claude が読んで直す）
           const clip = (v, n) => String(v ?? '').slice(0, n);
