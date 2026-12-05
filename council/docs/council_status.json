@@ -47,7 +47,7 @@
     {"id": 14, "name": "プレビューと完成版の一致", "passed": true, "evidence": "2026-12-05 PC実機：会議室が配信する試作品と保存ファイルが完全一致（SHA-256）。画面のプレビューと「開く」は同じURL"},
     {"id": 15, "name": "PC実機検証（Windows）", "passed": true, "evidence": "2026-12-05 Edge で公開アドレスの画面試験 11/11（入室・7人の席・6人実返信確認済み・専用の声・停止・承認）"},
     {"id": 16, "name": "iPhone実機検証（Safari）", "passed": false},
-    {"id": 17, "name": "安全性・アクセス制御", "passed": false},
+    {"id": 17, "name": "安全性・アクセス制御", "passed": true, "evidence": "2026-12-05 外部（Funnel経由）から確認：合言葉なし・間違いは状態・発言・声・試作品・停止すべて401、別のHostは421。接続元を変えながらの総当たりも30回で429（PCからの直接入室は可）。試作品は隔離（sandbox）で表示"},
     {"id": 18, "name": "最終統合試験（実環境）", "passed": false}
   ],
   "environment": {
