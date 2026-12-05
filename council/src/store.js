@@ -50,11 +50,11 @@ export class Store {
   }
 
   // 公式の声で作った音声のキャッシュ（同じ発言は二度作らない）
-  audioPath(key) {
-    if (!/^[a-z0-9-]+$/.test(key)) throw new Error('invalid audio key');
+  audioPath(key, ext = 'mp3') {
+    if (!/^[a-z0-9-]+$/.test(key) || !/^(mp3|wav)$/.test(ext)) throw new Error('invalid audio key');
     const dir = path.join(this.dir, 'audio');
     fs.mkdirSync(dir, { recursive: true });
-    return path.join(dir, `${key}.mp3`);
+    return path.join(dir, `${key}.${ext}`);
   }
 
   saveArtifact(id, html) {

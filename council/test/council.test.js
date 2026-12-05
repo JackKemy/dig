@@ -725,3 +725,112 @@ test('中継所：会議中は短い間隔、会議がない間は長い間隔�
   assert.equal(relay.nextDelay(), 120000); // AIが進行中
   relay.stop();
 });
+
+import { openaiTts, geminiTts, pcmToWav, parseVoiceSpec } from '../src/voice.js';
+import { resolveOfficialVoices } from '../src/server.js';
+
+test('公式の声：OpenAI と Gemini の音声合成は、各社既定の声と読み方の指示で依頼する', async () => {
+  const seen = [];
+  const openaiFetch = async (url, init) => {
+    seen.push({ url, init });
+    return { ok: true, arrayBuffer: async () => new TextEncoder().encode('OPENAIMP3').buffer };
+  };
+  const out = await openaiTts({ apiKey: 'ok', text: 'こんにちは', direction: '落ち着いて', fetchImpl: openaiFetch });
+  assert.equal(out.toString(), 'OPENAIMP3');
+  assert.equal(seen[0].url, 'https://api.openai.com/v1/audio/speech');
+  const ob = JSON.parse(seen[0].init.body);
+  assert.deepEqual([ob.model, ob.voice, ob.input, ob.instructions, ob.response_format], ['gpt-4o-mini-tts', 'cedar', 'こんにちは', '落ち着いて', 'mp3']);
+  await assert.rejects(openaiTts({ text: 'x' }), /未接続/);
+
+  const pcm = Buffer.from([1, 2, 3, 4]);
+  const wav = pcmToWav(pcm);
+  assert.equal(wav.subarray(0, 4).toString(), 'RIFF');
+  assert.equal(wav.readUInt32LE(24), 24000);
+  assert.equal(wav.length, 48);
+
+  // 応答の形が2通り（output_audio / steps）でも受け取れる。ヘッダーのない PCM は WAV に包む
+  const gseen = [];
+  const gFetch = (payload) => async (url, init) => {
+    gseen.push({ url, init });
+    return { ok: true, json: async () => payload };
+  };
+  const a1 = await geminiTts({ apiKey: 'gk', text: 'やあ', direction: '穏やかに', fetchImpl: gFetch({ output_audio: { data: wav.toString('base64') } }) });
+  assert.deepEqual(a1, wav);
+  const a2 = await geminiTts({ apiKey: 'gk', text: 'やあ', fetchImpl: gFetch({ steps: [{ type: 'model_output', content: [{ type: 'audio', data: pcm.toString('base64') }] }] }) });
+  assert.deepEqual(a2, wav);
+  assert.equal(gseen[0].url, 'https://generativelanguage.googleapis.com/v1beta/interactions');
+  assert.equal(gseen[0].init.headers['x-goog-api-key'], 'gk');
+  const gb = JSON.parse(gseen[0].init.body);
+  assert.equal(gb.model, 'gemini-3.8-flash-tts');
+  assert.deepEqual(gb.generation_config.speech_config, [{ voice: 'Charon' }]);
+  assert.equal(gb.input[0].content[0].annotations[0].style, '穏やかに');
+  assert.equal(JSON.parse(gseen[1].init.body).input[0].content[0].annotations, undefined);
+  await assert.rejects(geminiTts({ apiKey: 'gk', text: 'x', fetchImpl: gFetch({}) }), /音声がありません/);
+});
+
+test('公式の声の割り当て：会社のキーがあるAIだけ・off で端末の声・公式の声がないAIは代用を選べる', () => {
+  assert.deepEqual(parseVoiceSpec('openai:sage'), { provider: 'openai', voiceId: 'sage' });
+  assert.deepEqual(parseVoiceSpec('off'), { off: true });
+  assert.equal(parseVoiceSpec('elevenlabs:x'), null);
+  assert.equal(parseVoiceSpec('openai:bad voice'), null);
+
+  const none = resolveOfficialVoices({});
+  assert.deepEqual(none, {});
+
+  const all = resolveOfficialVoices({ OPENAI_API_KEY: 'o', GEMINI_API_KEY: 'g', XAI_API_KEY: 'x' });
+  assert.deepEqual(Object.keys(all).sort(), ['chatgpt', 'gemini', 'grok']);
+  assert.equal(all.chatgpt.label, 'OpenAI公式（cedar）');
+  assert.equal(all.gemini.label, 'Google公式（Charon）');
+  assert.equal(all.grok.label, 'xAI公式（rex）');
+  assert.ok(all.chatgpt.direction.length > 10);
+  assert.equal(all.claude, undefined); // Anthropic には公式の音声合成がない
+
+  const custom = resolveOfficialVoices({
+    OPENAI_API_KEY: 'o', GEMINI_API_KEY: 'g', XAI_API_KEY: 'x',
+    VOICE_CHATGPT: 'off', VOICE_CLAUDE: 'gemini:Iapetus', XAI_VOICE: 'ara', VOICE_MUSE: 'openai:marin',
+  });
+  assert.equal(custom.chatgpt, undefined);
+  assert.equal(custom.claude.label, '代用：Googleの声（Iapetus）');
+  assert.equal(custom.claude.substitute, true);
+  assert.equal(custom.grok.voiceId, 'ara');
+  assert.equal(custom.muse.provider, 'openai');
+  // キーのない会社の声は選べない
+  assert.equal(resolveOfficialVoices({ VOICE_CLAUDE: 'openai:sage' }).claude, undefined);
+  assert.equal(resolveOfficialVoices({ XAI_API_KEY: 'x', XAI_VOICE: 'off' }).grok, undefined);
+});
+
+test('公式の声の配信：Gemini は WAV で返し、声を変えると作り直す', async () => {
+  const calls = [];
+  const { server, council } = createApp({
+    env: { COUNCIL_TOKEN: 't', GEMINI_API_KEY: 'g', COUNCIL_REQUIRE_APPROVAL: 'false' },
+    dataDir: tmpDir(),
+    call: async () => ({ text: 'x', model: 'm' }),
+    ttsImpl: async (opts) => { calls.push(opts); return Buffer.from(`${opts.provider}:${opts.voiceId}`); },
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const h = { authorization: 'Bearer t' };
+  try {
+    const gem = council.publicState().participants.find((p) => p.id === 'gemini');
+    assert.equal(gem.officialVoice, 'Google公式（Charon）');
+    const msg = council.addMessage({ speaker: 'gemini', text: '興味深いですね。' });
+    const r = await fetch(`${base}/api/tts?msg=${msg.id}`, { headers: h });
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get('content-type'), 'audio/wav');
+    assert.equal(await r.text(), 'gemini:Charon');
+    assert.match(calls[0].direction, /穏やか/);
+    const sample = await fetch(`${base}/api/tts?agent=gemini`, { headers: h });
+    assert.equal(sample.status, 200);
+    assert.equal((await fetch(`${base}/api/tts?agent=chatgpt`, { headers: h })).status, 404); // OpenAI のキーなし
+  } finally {
+    server.close();
+  }
+});
+
+test('話し方の指示が各AIの人格に入っている', async () => {
+  const { AGENTS, systemPrompt } = await import('../src/agents.js');
+  for (const a of AGENTS) {
+    assert.match(systemPrompt(a), /話し方：/, a.id);
+    assert.ok(a.voice.direction, a.id);
+  }
+});

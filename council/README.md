@@ -71,7 +71,7 @@ tailscale serve status   # https://<PC名>.<tailnet名>.ts.net が表示され�
 | 呼び出しの承認制 | 会議を進める前に、呼び出すAI・モデル・最大回数を画面で承認する。承認した回数を使い切ると一旦止まる。停止ボタンや再起動で残りの承認は失効する |
 | 会話から試作品を作る | 「⋯」→「会話から試作品を作る」で、ChatGPT（Codex）に動くWeb試作品を1回依頼。完全なHTMLか、外部への読み込み・通信が無いかを検査してから成果物にする。1分に1回まで、停止で中断 |
 | Claude の Claude Code CLI 接続 | `ANTHROPIC_TRANSPORT=claude-cli` で、公式 Claude Code CLI（claude.ai のサインイン）で発言。ツール・MCP・APIキーなしで動かす |
-| Grok の公式の声 | xAI のキーがあれば、Grok の発言を xAI 公式の Text to Speech（日本語）で読み上げる。声は `XAI_VOICE`（既定 `rex`）。1日の文字数上限 `DAILY_TTS_CHAR_LIMIT`。使えない時は端末の声に切り替わる。本人の声の複製は使わない |
+| 公式の声 | 各社自身の音声合成で読み上げる：ChatGPT＝OpenAI Text to Speech（cedar）、Gemini＝Gemini TTS（Charon・無料枠あり）、Grok＝xAI Text to Speech（rex）。その会社のキーがある時だけ有効。話し方は各AIの `direction`（創業者らの公開された話し方を参考にした口調・テンポ・間の指示）で付け、本人の声の複製は使わない。Claude・Manus・MUSE は会社の公式音声合成がないため端末の声（`VOICE_CLAUDE=gemini:Iapetus` のように代用の声も選べる）。`VOICE_<AI>=off` で端末の声。1日の文字数上限 `DAILY_TTS_CHAR_LIMIT`。使えない時は端末の声に切り替わる |
 | iPhone接続の制限 | 受け付けるホストを `127.0.0.1`／`localhost` と `*.ts.net`（または `PHONE_HTTPS_ORIGIN` の1つ）に限定。他サイトからの操作（Origin不一致）は拒否 |
 
 旧システムのフォルダ（`COUNCIL_OFFICIAL_V2`）は変更していません。会議データ・PIN・ブラウザのプロフィール・バックアップは移していません。
