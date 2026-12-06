@@ -1352,3 +1352,58 @@ test('お金の上限：1日の金額を超えそうならPCの無料の声に�
     server.close();
   }
 });
+
+test('2人だけの言い合いが続いたら、指名より他のAIの番にする', async () => {
+  const c = new Council({ call: scripted(['x']), isConnected: (id) => id !== 'muse', maxTurns: 1, turnDelayMs: 0 });
+  for (let i = 0; i < 2; i++) {
+    c.addMessage({ speaker: 'grok', text: '腰が引けてる。@Manus すぐ出して' });
+    c.addMessage({ speaker: 'manus', text: '賛成です。@Grok' });
+  }
+  c.addMessage({ speaker: 'grok', text: 'まだ弱い。@Manus もう一度' });
+  const next = c.nextSpeaker();
+  assert.notEqual(next.id, 'manus');
+  assert.notEqual(next.id, 'grok');
+});
+
+test('MUSE の代役：ノリが来ていない間は代役が話し、本人の返事としては数えない', async () => {
+  const dir = tmpDir();
+  const { server, council } = createApp({
+    env: { COUNCIL_TOKEN: 't', COUNCIL_REQUIRE_APPROVAL: 'false' },
+    dataDir: dir,
+    call: async (id) => (id === 'muse' ? { text: '論点を整理します。', model: 'haiku', standin: true } : { text: `${id}です`, model: 'm' }),
+  });
+  try {
+    council.acceptReply({ id: 'muse', name: 'MUSE' }, '論点を整理します。', 'haiku', { standin: true });
+    const m = council.state.messages.at(-1);
+    assert.equal(m.standin, true);
+    assert.equal(m.authorName, 'MUSE（代役）');
+    assert.equal(council.state.agentStatus.muse?.verifiedAt, undefined);
+  } finally {
+    server.close();
+  }
+});
+
+test('PC操作の許可カードの試験：AIを呼ばずに安全な依頼を1つ出す', async () => {
+  const dir = tmpDir();
+  const ran = [];
+  const { server } = createApp({
+    env: { COUNCIL_TOKEN: 't', PC_ACTIONS: 'on' },
+    dataDir: dir,
+    call: async () => { throw new Error('AIは呼ばない'); },
+    pcExec: async (command) => { ran.push(command); return { code: 0, ms: 1, output: 'a.txt' }; },
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const h = { authorization: 'Bearer t', 'content-type': 'application/json' };
+  try {
+    const r = await (await fetch(`${base}/api/pc-actions/test`, { method: 'POST', headers: h, body: '{}' })).json();
+    const list = await (await fetch(`${base}/api/pc-actions`, { headers: h })).json();
+    const a = list.actions.find((x) => x.id === r.id);
+    assert.equal(a.by, 'manus');
+    assert.equal(a.status, 'pending');
+    assert.equal(a.sensitive, false);
+    assert.equal(ran.length, 0);
+  } finally {
+    server.close();
+  }
+});
