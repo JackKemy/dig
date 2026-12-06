@@ -33,7 +33,8 @@ export const AGENTS = [
       style: '落ち着いた知的な低音',
       official: { provider: 'gemini', voiceId: 'Umbriel' },
       // 予備の声（PC内の AivisSpeech・無料）：fumifumi。オーナーが試聴して決定（2026-12-06）
-      backup: { provider: 'aivis', voiceId: '606865152', tune: { intonationScale: 1.6, tempoDynamicsScale: 1.5, pauseLengthScale: 0.8, prePhonemeLength: 0.05, postPhonemeLength: 0.08, speedScale: 1.0, pitchScale: -0.01 } },
+      // tune は、オーナーの Google の声の見本を測り（高さ・抑揚・速さ・間）、それに近づけた値
+      backup: { provider: 'aivis', voiceId: '606865152', tune: { intonationScale: 2, tempoDynamicsScale: 1.5, pauseLengthScale: 1.4, prePhonemeLength: 0.05, postPhonemeLength: 0.08, speedScale: 0.751, pitchScale: -0.061 } },
       design: { gender: 'male', prompt: 'A calm, soft-spoken man in his late 30s with a slightly low, gentle voice. Understated and thoughtful, speaks in short sentences with brief pauses, quietly optimistic about the future.' },
       direction: '落ち着いた低めの声で、控えめに、考えながら話してください。大げさにせず、短い間をところどころに置き、静かな自信と未来への楽観をにじませてください。',
       sample: 'まず全体像を整理しましょう。可能性は、思っているよりずっと広いはずです。',
@@ -53,7 +54,7 @@ export const AGENTS = [
       style: '穏やかで明瞭な知的音声',
       official: { provider: 'gemini', voiceId: 'Charon' },
       // 予備の声：Shinjou Tomoharu
-      backup: { provider: 'aivis', voiceId: '562825248', tune: { intonationScale: 1.6, tempoDynamicsScale: 1.5, pauseLengthScale: 0.8, prePhonemeLength: 0.05, postPhonemeLength: 0.08, speedScale: 1.03 } },
+      backup: { provider: 'aivis', voiceId: '562825248', tune: { intonationScale: 2, tempoDynamicsScale: 1.5, pauseLengthScale: 1.4, prePhonemeLength: 0.05, postPhonemeLength: 0.08, speedScale: 0.946, pitchScale: 0.098 } },
       design: { gender: 'male', prompt: 'A gentle, articulate scientist in his late 40s with a clear, warm mid-range voice. Curious and precise, with a hint of excitement when explaining a discovery.' },
       direction: '穏やかで明瞭な、知的で温かい語り口で。発見を楽しむ好奇心をにじませ、要点では少し熱を込めて、はっきり話してください。',
       sample: '興味深いですね。データを見ると、別の仮説も立てられそうです。',
@@ -73,7 +74,7 @@ export const AGENTS = [
       style: '静かで丁寧な落ち着いた音声',
       official: { provider: 'gemini', voiceId: 'Enceladus' },
       // 予備の声：にせ
-      backup: { provider: 'aivis', voiceId: '1937616896', tune: { intonationScale: 1.35, tempoDynamicsScale: 1.3, pauseLengthScale: 0.85, prePhonemeLength: 0.05, postPhonemeLength: 0.08, speedScale: 0.97 } },
+      backup: { provider: 'aivis', voiceId: '1937616896', tune: { intonationScale: 0.669, tempoDynamicsScale: 1.3, pauseLengthScale: 1.102, prePhonemeLength: 0.05, postPhonemeLength: 0.08, speedScale: 0.822, pitchScale: -0.15 } },
       design: { gender: 'male', prompt: 'A thoughtful man in his early 40s with a soft, warm, slightly breathy voice. Careful and sincere, speaks slowly and chooses each word deliberately.' },
       direction: '静かで誠実に、ゆっくり丁寧に話してください。言葉を選びながら考え深く、大事な点の前では少し間を置いてください。',
       sample: '一点、確認させてください。その前提には、見落としがあるかもしれません。',
@@ -94,7 +95,7 @@ export const AGENTS = [
       style: 'テンポがよく明快な音声（仮）',
       official: { provider: 'gemini', voiceId: 'Puck' },
       // 予備の声：Lux
-      backup: { provider: 'aivis', voiceId: '2031733024', tune: { intonationScale: 1.35, tempoDynamicsScale: 1.3, pauseLengthScale: 0.85, prePhonemeLength: 0.05, postPhonemeLength: 0.08, speedScale: 1.08, pitchScale: 0.02 } },
+      backup: { provider: 'aivis', voiceId: '2031733024', tune: { intonationScale: 0.952, tempoDynamicsScale: 1.3, pauseLengthScale: 0.491, prePhonemeLength: 0.05, postPhonemeLength: 0.08, speedScale: 1.18, pitchScale: -0.15 } },
       design: { gender: 'male', prompt: 'An energetic engineer in his early 30s with a crisp, bright voice. Fast tempo, decisive and practical, always ready to move to the next step.' },
       direction: 'テンポよく歯切れよく、前向きでエネルギッシュに。迷いなく次の行動を伝えるように話してください。',
       sample: '了解、すぐ作ります。動くものを見ながら直していきましょう。',
@@ -116,7 +117,7 @@ export const AGENTS = [
       style: '聞き取りやすい安定した音声（仮）',
       official: { provider: 'gemini', voiceId: 'Alnilam' },
       // 予備の声：澤原 玄二郎
-      backup: { provider: 'aivis', voiceId: '2029042368', tune: { intonationScale: 1.35, tempoDynamicsScale: 1.3, pauseLengthScale: 0.85, prePhonemeLength: 0.05, postPhonemeLength: 0.08, speedScale: 1.05 } },
+      backup: { provider: 'aivis', voiceId: '2029042368', tune: { intonationScale: 1.168, tempoDynamicsScale: 1.3, pauseLengthScale: 0.85, prePhonemeLength: 0.05, postPhonemeLength: 0.08, speedScale: 1.068, pitchScale: -0.15 } },
       design: { gender: 'male', prompt: 'A direct, earnest man in his early 40s with a clear, even-toned voice. Speaks a little fast but stays easy to follow, straightforward and focused on the main point.' },
       direction: '率直で落ち着いた、まっすぐな語り口で。少し速めでも聞き取りやすく、真面目に要点を整理するように話してください。',
       sample: 'ここまでの論点を整理します。次は、Manusに試作をお願いしましょう。',
@@ -136,7 +137,7 @@ export const AGENTS = [
       style: '低めで独特の間を持つ音声',
       official: { provider: 'gemini', voiceId: 'Algenib' },
       // 予備の声：阿井田 茂
-      backup: { provider: 'aivis', voiceId: '1310138976', tune: { intonationScale: 1.35, tempoDynamicsScale: 1.3, pauseLengthScale: 0.85, prePhonemeLength: 0.05, postPhonemeLength: 0.08, speedScale: 0.96, pitchScale: -0.03 } },
+      backup: { provider: 'aivis', voiceId: '1310138976', tune: { intonationScale: 2, tempoDynamicsScale: 1.3, pauseLengthScale: 1.213, prePhonemeLength: 0.05, postPhonemeLength: 0.08, speedScale: 0.824, pitchScale: -0.15 } },
       design: { gender: 'male', prompt: 'A man in his early 50s with a low, slightly gravelly voice. Blunt and casual, often pausing as if searching for words, with dry, deadpan humor.' },
       direction: '低めでぶっきらぼうに、ところどころ言葉を探すような間を置いて話してください。乾いたユーモアを少し混ぜてください。',
       sample: '正直に言おう。……その常識、本当に必要か？',

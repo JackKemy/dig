@@ -1101,8 +1101,8 @@ test('予備の声の既定：オーナーが選んだ6人分の AivisSpeech の
   assert.deepEqual(Object.fromEntries(Object.entries(v).map(([id, x]) => [id, x.backup?.voiceId])), {
     chatgpt: '606865152', gemini: '562825248', claude: '1937616896', manus: '2031733024', muse: '2029042368', grok: '1310138976',
   });
-  assert.equal(v.chatgpt.backup.tune.intonationScale, 1.6);
-  assert.equal(v.grok.backup.tune.pitchScale, -0.03);
+  assert.equal(v.chatgpt.backup.tune.intonationScale, 2);
+  assert.equal(v.grok.backup.tune.pitchScale, -0.15);
   // AivisSpeech の場所がなければ予備の声は使わない
   assert.equal(resolveOfficialVoices({ GEMINI_API_KEY: 'g' }).grok.backup, undefined);
   // 話し方の調整は決まった項目・範囲だけを送る
