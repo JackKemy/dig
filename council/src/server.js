@@ -161,11 +161,41 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
   const LIMITED_MS = 60 * 60 * 1000;
   const useBackup = (ov) => Boolean(ov?.backup) && Date.now() - (limitedAt[ov.provider] || 0) < LIMITED_MS;
   // PC内の音声合成は1つずつ順番に作る（非力なPCで同時に作ると、かえって全部遅くなる）
-  let localChain = Promise.resolve();
-  const serial = (fn) => {
-    const job = localChain.then(fn, fn);
-    localChain = job.catch(() => {});
-    return job;
+  // 順番待ちの列：画面が「今から流す」と頼んだ声（優先1）を、先回りで作る声（優先0）より先に作る
+  const localQueue = [];
+  let localBusy = false;
+  let jobSeq = 0;
+  const pumpLocal = async () => {
+    if (localBusy || !localQueue.length) return;
+    localQueue.sort((x, y) => y.priority - x.priority || x.seq - y.seq);
+    const job = localQueue.shift();
+    localBusy = true;
+    try {
+      job.resolve(await job.run());
+    } catch (err) {
+      job.reject(err);
+    } finally {
+      localBusy = false;
+      pumpLocal();
+    }
+  };
+  const serial = (run, { priority = 0, tag } = {}) => new Promise((resolve, reject) => {
+    localQueue.push({ run, resolve, reject, priority, tag, seq: jobSeq++ });
+    pumpLocal();
+  });
+  /** 先回りで並んでいる声を「今から流す」優先に上げる */
+  const bumpLocal = (tag) => {
+    for (const j of localQueue) if (j.tag === tag) j.priority = 1;
+  };
+  /** 新しい発言が来たら、古い発言の先回り（まだ作り始めていないもの）は取りやめる */
+  const dropStalePrefetch = (keepMsgId) => {
+    for (let i = localQueue.length - 1; i >= 0; i--) {
+      const j = localQueue[i];
+      if (j.priority === 0 && j.tag && !j.tag.includes(`msg-${keepMsgId}`)) {
+        localQueue.splice(i, 1);
+        j.reject(Object.assign(new Error('新しい発言を優先するため取りやめました'), { skipped: true }));
+      }
+    }
   };
   /** いま使う声。上限中は予備の声 */
   const currentVoice = (ov) => (useBackup(ov) ? ov.backup : ov);
@@ -177,7 +207,7 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     return parts.length > 1 ? parts : null; // 1文だけなら、まとめて1つと同じ
   };
 
-  function ensureAudio(agentId, text, baseKey) {
+  function ensureAudio(agentId, text, baseKey, { priority = 0 } = {}) {
     const ov = officialVoice[agentId];
     if (!ov || !text) return Promise.reject(httpError(404, '公式の声はありません'));
     const voice = currentVoice(ov);
@@ -192,7 +222,10 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
       return Promise.reject(httpError(400, 'bad request'));
     }
     if (fs.existsSync(file)) return Promise.resolve({ file, mime });
-    if (making.has(file)) return making.get(file);
+    if (making.has(file)) {
+      if (priority > 0) bumpLocal(file);
+      return making.get(file);
+    }
     const u = council.state.usage;
     u.ttsChars = (u.ttsDate === u.date ? u.ttsChars || 0 : 0);
     u.ttsDate = u.date;
@@ -201,7 +234,9 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     council.persist();
     const make = (v) => {
       const run = () => tts({ provider: v.provider, text, voiceId: v.voiceId, direction: ov.direction, tune: v.tune, language: 'ja', signal: AbortSignal.timeout(v.provider === 'aivis' ? 180000 : 60000) });
-      return v.provider === 'aivis' ? serial(run) : run();
+      if (v.provider !== 'aivis') return run();
+      const tag = v === voice ? file : store.audioPath(keyOf(v), TTS_PROVIDERS[v.provider].ext);
+      return serial(run, { priority, tag });
     };
     const fromBackup = () => make(ov.backup).catch((e) => {
       // AivisSpeech が閉じている（つながらない）時は、理由が分かるように知らせる
@@ -235,6 +270,7 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
       })
       .catch((err) => {
         if (err.httpStatus) throw err;
+        if (err.skipped) throw httpError(409, err.message);
         // 音声合成の会社側の1日の上限（無料枠など）
         if (err.status === 429) throw httpError(429, `本日の声の回数の上限に達しました：${err.message}`);
         throw httpError(502, err.message);
@@ -245,11 +281,18 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
   }
 
   /** 発言の声を先に作っておく。1文ずつの時は、最初の文から順番に */
+  let latestPrefetch = null;
   function prepareMessage(m) {
     const text = speechText(m.text);
     const parts = speechParts(m.speaker, text);
+    latestPrefetch = m.id;
+    dropStalePrefetch(m.id);
     if (!parts) return ensureAudio(m.speaker, text, `msg-${m.id}`).catch(() => {});
-    return parts.reduce((p, part, i) => p.then(() => ensureAudio(m.speaker, part, `msg-${m.id}-p${i}`)), Promise.resolve()).catch(() => {});
+    // 次の文に進む前に、もっと新しい発言が来ていないか確かめる（来ていたら先回りはやめる）
+    return parts.reduce((p, part, i) => p.then(() => {
+      if (latestPrefetch !== m.id) throw Object.assign(new Error('新しい発言を優先'), { skipped: true });
+      return ensureAudio(m.speaker, part, `msg-${m.id}-p${i}`);
+    }), Promise.resolve()).catch(() => {});
   }
   const council = new Council({
     store,
@@ -451,7 +494,8 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
       }
       let made;
       try {
-        made = await ensureAudio(agentId, text, key);
+        // 画面から頼まれた声は「今から流す」ので優先する
+        made = await ensureAudio(agentId, text, key, { priority: msgId ? 1 : 0 });
       } catch (err) {
         return send(res, err.httpStatus || 502, { error: err.message });
       }

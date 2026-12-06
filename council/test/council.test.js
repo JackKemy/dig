@@ -1275,3 +1275,55 @@ test('PC操作：無効の時は命令を拾わない', async () => {
     server.close();
   }
 });
+
+test('PCの声の順番：画面が今から流す声を先に作り、新しい発言が来たら古い先回りは取りやめる', async () => {
+  const order = [];
+  let release;
+  const gate = () => new Promise((r) => { release = r; });
+  let first = true;
+  const { server, council } = createApp({
+    env: { COUNCIL_TOKEN: 't', GEMINI_API_KEY: 'g', AIVIS_URL: 'http://x', COUNCIL_REQUIRE_APPROVAL: 'false' },
+    dataDir: tmpDir(),
+    call: async () => ({ text: 'x' }),
+    ttsImpl: async (o) => {
+      if (o.provider === 'gemini') throw Object.assign(new Error('limit'), { status: 429 });
+      order.push(o.text);
+      if (first) { first = false; await gate(); }
+      return Buffer.from('WAV');
+    },
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const h = { authorization: 'Bearer t' };
+  const ac = new AbortController();
+  try {
+    // 上限に達した状態にする（Google を1回断らせる）
+    const m0 = council.addMessage({ speaker: 'grok', text: 'はい。' });
+    first = false;
+    await fetch(`${base}/api/tts?msg=${m0.id}`, { headers: h });
+    first = true;
+    order.length = 0;
+    // 会議室を開いている状態で、3文の発言Aが来る → 1文目を作り始めて止まる（2・3文目は順番待ち）
+    await fetch(`${base}/api/events`, { headers: h, signal: ac.signal });
+    await new Promise((r) => setTimeout(r, 30));
+    const a = council.addMessage({ speaker: 'claude', text: 'Aの一つ目の文はこれくらいの長さです。Aの二つ目の文はこれくらいの長さです。Aの三つ目の文はこれくらいの長さです。' });
+    await new Promise((r) => setTimeout(r, 30));
+    // 新しい発言Bが来る → Aの順番待ちは取りやめ、Bの1文目を先回りで並べる
+    const b = council.addMessage({ speaker: 'manus', text: 'Bの一つ目の文はこれくらいの長さです。Bの二つ目の文はこれくらいの長さです。' });
+    await new Promise((r) => setTimeout(r, 30));
+    // 画面が「Bの2文目を今から流す」と頼む → 先回りより先に作る
+    const p = fetch(`${base}/api/tts?msg=${b.id}&part=1`, { headers: h });
+    await new Promise((r) => setTimeout(r, 30));
+    release();
+    assert.equal((await p).status, 200);
+    await new Promise((r) => setTimeout(r, 50));
+    assert.deepEqual(order.slice(0, 3), ['Aの一つ目の文はこれくらいの長さです。', 'Bの二つ目の文はこれくらいの長さです。', 'Bの一つ目の文はこれくらいの長さです。']);
+    assert.ok(!order.includes('Aの二つ目の文はこれくらいの長さです。'));
+    assert.ok(!order.includes('Aの三つ目の文はこれくらいの長さです。'));
+    void a;
+  } finally {
+    ac.abort();
+    server.closeAllConnections?.();
+    server.close();
+  }
+});

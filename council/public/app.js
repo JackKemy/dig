@@ -466,6 +466,7 @@ const AudioCtx = window.AudioContext || window.webkitAudioContext;
 let audioCtx = null;
 let currentSource = null;
 let playToken = 0;
+let playingQueuedAt = null;
 const audioCache = new Map();
 
 function ctx() {
@@ -535,7 +536,16 @@ function enqueueMessageAudio(p, msgId) {
       dlog('plan', { who: p.id, mode: pl.mode, parts: urls.length });
       return urls;
     });
-  speechQueue.push({ p, plan });
+  // 声が遅れて、45秒以上待っている古い発言の声が並んでいたら、飛ばして新しい発言に進む
+  const now = Date.now();
+  for (let i = speechQueue.length - 1; i >= 0; i--) {
+    const q = speechQueue[i].queuedAt || now;
+    if (now - q > 45000 && q !== playingQueuedAt) {
+      dlog('skip-old', { who: speechQueue[i].p?.id });
+      speechQueue.splice(i, 1);
+    }
+  }
+  speechQueue.push({ p, plan, queuedAt: now });
   if (!speechBusy) playNext();
 }
 
@@ -608,7 +618,7 @@ function playNext() {
     const token = playToken;
     item.plan.then((urls) => {
       if (token !== playToken) return;
-      speechQueue.unshift(...urls.map((url) => ({ p: item.p, url })));
+      speechQueue.unshift(...urls.map((url) => ({ p: item.p, url, queuedAt: item.queuedAt })));
       speechBusy = false;
       playNext();
     });
@@ -617,6 +627,7 @@ function playNext() {
   if (item.url) {
     const { p } = item;
     const token = ++playToken;
+    playingQueuedAt = item.queuedAt; // 流している発言の続きの文は飛ばさない
     // 次の文の声を先に取りに行く
     if (speechQueue[0]?.url) loadAudio(speechQueue[0].url).catch(() => {});
     const c = ctx();
