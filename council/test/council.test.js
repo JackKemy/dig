@@ -1041,3 +1041,57 @@ test('画面側の声の動きの記録：合言葉があれば保存し、長�
     server.close();
   }
 });
+
+test('AivisSpeech（PC内の無料の音声合成）：読み方の設計図をもらって声にする', async () => {
+  const { aivisTts, synthesize } = await import('../src/voice.js');
+  const seen = [];
+  const fetchImpl = async (url, init) => {
+    seen.push({ url, init });
+    if (url.includes('/audio_query')) return { ok: true, json: async () => ({ speedScale: 1, accent_phrases: [] }) };
+    return { ok: true, arrayBuffer: async () => new TextEncoder().encode('RIFFWAV').buffer };
+  };
+  const out = await aivisTts({ baseUrl: 'http://127.0.0.1:10101/', text: 'こんにちは', voiceId: '888753760', speed: 1.1, fetchImpl });
+  assert.equal(out.toString(), 'RIFFWAV');
+  assert.equal(seen[0].url, 'http://127.0.0.1:10101/audio_query?text=%E3%81%93%E3%82%93%E3%81%AB%E3%81%A1%E3%81%AF&speaker=888753760');
+  assert.equal(seen[1].url, 'http://127.0.0.1:10101/synthesis?speaker=888753760');
+  assert.equal(JSON.parse(seen[1].init.body).speedScale, 1.1);
+  await assert.rejects(aivisTts({ text: 'x', voiceId: '1' }), /未接続/);
+  // synthesize からは AIVIS_URL を場所として使う
+  seen.length = 0;
+  await synthesize({ provider: 'aivis', env: { AIVIS_URL: 'http://127.0.0.1:10101' }, text: 'やあ', voiceId: '5', fetchImpl });
+  assert.match(seen[0].url, /^http:\/\/127\.0\.0\.1:10101\/audio_query/);
+});
+
+test('予備の声：いつもの声が1日の上限なら、予備の声（AivisSpeech）で作る', async () => {
+  const calls = [];
+  const { server, council } = createApp({
+    env: { COUNCIL_TOKEN: 't', GEMINI_API_KEY: 'g', AIVIS_URL: 'http://127.0.0.1:10101', VOICE_BACKUP_GROK: 'aivis:777', VOICE_BACKUP_CLAUDE: 'xai:rex', COUNCIL_REQUIRE_APPROVAL: 'false' },
+    dataDir: tmpDir(),
+    call: async () => ({ text: 'x' }),
+    ttsImpl: async (o) => {
+      calls.push(`${o.provider}:${o.voiceId}`);
+      if (o.provider === 'gemini') throw Object.assign(new Error('limit'), { status: 429 });
+      return Buffer.from('AIVIS');
+    },
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const h = { authorization: 'Bearer t' };
+  try {
+    const grok = council.addMessage({ speaker: 'grok', text: '正直に言おう。' });
+    const r = await fetch(`${base}/api/tts?msg=${grok.id}`, { headers: h });
+    assert.equal(r.status, 200);
+    assert.equal(await r.text(), 'AIVIS');
+    assert.deepEqual(calls, ['gemini:Algenib', 'aivis:777']);
+    // 予備の声がないAIは、上限なら429（機械の声にはしない）
+    const gem = council.addMessage({ speaker: 'gemini', text: '興味深い。' });
+    assert.equal((await fetch(`${base}/api/tts?msg=${gem.id}`, { headers: h })).status, 429);
+    // 保存の形式が違う声（xAI は mp3）は予備にしない
+    assert.equal(resolveOfficialVoices({ GEMINI_API_KEY: 'g', XAI_API_KEY: 'x', VOICE_BACKUP_CLAUDE: 'xai:rex' }).claude.backup, undefined);
+    const own = resolveOfficialVoices({ AIVIS_URL: 'http://x', VOICE_CLAUDE: 'aivis:12' }).claude;
+    assert.equal(own.label, 'Claude専用の声（PC内の AivisSpeech・無料）');
+    assert.equal(own.tag, '専用の声');
+  } finally {
+    server.close();
+  }
+});

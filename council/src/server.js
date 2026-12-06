@@ -115,15 +115,23 @@ export function resolveOfficialVoices(env, designed = {}) {
     if (!def || !env[def.keyEnv]) continue;
     const isDesigned = spec.voiceId.startsWith('voice_');
     const own = spec.provider === agent.provider; // そのAIを作った会社自身の声か
+    const local = spec.provider === 'aivis';
     out[agent.id] = {
       provider: spec.provider,
       voiceId: spec.voiceId,
       direction: agent.voice?.direction,
-      tag: isDesigned ? '専用の声' : own ? '公式の声' : '合成音声',
+      tag: isDesigned || local ? '専用の声' : own ? '公式の声' : '合成音声',
       label: isDesigned
         ? `${agent.name}専用の声（${def.company}の音声合成で作成）`
-        : own ? `${def.company}公式（${spec.voiceId}）` : `${def.company}の音声合成（${spec.voiceId}）`,
+        : local ? `${agent.name}専用の声（PC内の AivisSpeech・無料）`
+          : own ? `${def.company}公式（${spec.voiceId}）` : `${def.company}の音声合成（${spec.voiceId}）`,
     };
+    // 予備の声：いつもの声が1日の上限に達した時に使う（例 VOICE_BACKUP_GROK=aivis:888753760）
+    const backup = parseVoiceSpec(env[`VOICE_BACKUP_${agent.id.toUpperCase()}`]);
+    // 保存の形式（wav・mp3）が同じ声だけを予備にできる
+    if (backup?.provider && env[TTS_PROVIDERS[backup.provider].keyEnv] && TTS_PROVIDERS[backup.provider].ext === def.ext) {
+      out[agent.id].backup = { provider: backup.provider, voiceId: backup.voiceId };
+    }
   }
   return out;
 }
@@ -165,7 +173,10 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     if (u.ttsChars + text.length > ttsLimit) return Promise.reject(httpError(429, '本日の公式音声の上限に達しました'));
     u.ttsChars += text.length;
     council.persist();
-    const job = tts({ provider: ov.provider, text, voiceId: ov.voiceId, direction: ov.direction, language: 'ja', signal: AbortSignal.timeout(45000) })
+    const make = (v) => tts({ provider: v.provider, text, voiceId: v.voiceId, direction: ov.direction, language: 'ja', signal: AbortSignal.timeout(60000) });
+    const job = make(ov)
+      // いつもの声が1日の上限なら、予備の声（PC内の無料の音声合成など）で作る
+      .catch((err) => (err.status === 429 && ov.backup ? make(ov.backup) : Promise.reject(err)))
       .then((audio) => {
         fs.writeFileSync(file, audio);
         return { file, mime };
