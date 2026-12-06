@@ -1327,3 +1327,28 @@ test('PCの声の順番：画面が今から流す声を先に作り、新しい
     server.close();
   }
 });
+
+test('お金の上限：1日の金額を超えそうならPCの無料の声に切り替え、作れた分だけ数える', async () => {
+  const calls = [];
+  const { server, council } = createApp({
+    env: { COUNCIL_TOKEN: 't', GEMINI_API_KEY: 'g', AIVIS_URL: 'http://x', DAILY_TTS_YEN: '0.1', COUNCIL_REQUIRE_APPROVAL: 'false' },
+    dataDir: tmpDir(),
+    call: async () => ({ text: 'x' }),
+    ttsImpl: async (o) => { calls.push(o.provider); return Buffer.from('WAV'); },
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const h = { authorization: 'Bearer t' };
+  try {
+    // 0.1円 ÷ 0.005円 = 20文字まで Google の声。10文字ずつの発言なら2回まで
+    for (let i = 0; i < 3; i++) {
+      const m = council.addMessage({ speaker: 'grok', text: `${i}ああああああああ。` });
+      assert.equal((await fetch(`${base}/api/tts?msg=${m.id}`, { headers: h })).status, 200);
+    }
+    assert.deepEqual(calls, ['gemini', 'gemini', 'aivis']);
+    assert.ok(council.state.usage.ttsYen <= 0.1 + 1e-9, String(council.state.usage.ttsYen));
+    assert.equal(council.state.usage.ttsChars, 20);
+  } finally {
+    server.close();
+  }
+});
