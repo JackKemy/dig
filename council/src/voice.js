@@ -18,6 +18,38 @@ export const TTS_PROVIDERS = {
   aivis: { company: 'AivisSpeech', keyEnv: 'AIVIS_URL', modelEnv: null, model: null, mime: 'audio/wav', ext: 'wav' },
 };
 
+/**
+ * 1文ずつ声にするための区切り。短すぎる文は次とまとめ、長すぎる文は読点で分ける。
+ * 最初の1文ができたらすぐ流し始め、流している間に次を作るために使う
+ */
+export function splitSpeech(text, { min = 12, max = 80 } = {}) {
+  const sentences = String(text || '')
+    .split(/(?<=[。！？!?])|\n+/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+  const pieces = [];
+  for (const sentence of sentences) {
+    if (sentence.length <= max) {
+      pieces.push(sentence);
+      continue;
+    }
+    let rest = sentence;
+    while (rest.length > max) {
+      const cut = rest.lastIndexOf('、', max);
+      const at = cut > min ? cut + 1 : max;
+      pieces.push(rest.slice(0, at));
+      rest = rest.slice(at);
+    }
+    if (rest) pieces.push(rest);
+  }
+  const out = [];
+  for (const piece of pieces) {
+    if (out.length && out.at(-1).length < min) out[out.length - 1] += piece;
+    else out.push(piece);
+  }
+  return out;
+}
+
 /** 読み上げ用に整える：コードブロック・@・余分な空白を除き、長すぎる文は切る */
 export function speechText(text, max = 1200) {
   return String(text || '')

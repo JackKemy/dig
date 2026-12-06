@@ -393,7 +393,7 @@ function speakMessage(m) {
   const p = participant(m.speaker);
   if (!p) return;
   if (!p.officialVoice && !synth) return;
-  if (p.officialVoice) enqueueAudio(p, `/api/tts?msg=${encodeURIComponent(m.id)}`);
+  if (p.officialVoice) enqueueMessageAudio(p, m.id);
   else enqueueSpeech(p, m.text);
 }
 
@@ -452,6 +452,29 @@ function loadAudio(url) {
     if (audioCache.size > 40) audioCache.delete(audioCache.keys().next().value);
   }
   return audioCache.get(url);
+}
+
+// 発言の声：まず「まとめて1つか、1文ずつか」を聞き、1文ずつなら順番に並べる
+// （1文目ができたらすぐ流し始め、流している間に次の文を取りに行く）
+function enqueueMessageAudio(p, msgId) {
+  if (!ctx()) {
+    dlog('no-web-audio');
+    return;
+  }
+  const id = encodeURIComponent(msgId);
+  const plan = fetch(`/api/tts-plan?msg=${id}`, { credentials: 'same-origin' })
+    .then((r) => (r.ok ? r.json() : { mode: 'whole' }))
+    .catch(() => ({ mode: 'whole' }))
+    .then((pl) => {
+      const urls = pl.mode === 'parts'
+        ? Array.from({ length: pl.parts }, (_, k) => `/api/tts?msg=${id}&part=${k}`)
+        : [`/api/tts?msg=${id}`];
+      loadAudio(urls[0]).catch(() => {});
+      dlog('plan', { who: p.id, mode: pl.mode, parts: urls.length });
+      return urls;
+    });
+  speechQueue.push({ p, plan });
+  if (!speechBusy) playNext();
 }
 
 function enqueueAudio(p, url) {
@@ -518,9 +541,22 @@ function playNext() {
     return;
   }
   speechBusy = true;
+  if (item.plan) {
+    // 流し方が決まったら、その順番で並べ直して続ける
+    const token = playToken;
+    item.plan.then((urls) => {
+      if (token !== playToken) return;
+      speechQueue.unshift(...urls.map((url) => ({ p: item.p, url })));
+      speechBusy = false;
+      playNext();
+    });
+    return;
+  }
   if (item.url) {
     const { p } = item;
     const token = ++playToken;
+    // 次の文の声を先に取りに行く
+    if (speechQueue[0]?.url) loadAudio(speechQueue[0].url).catch(() => {});
     const c = ctx();
     // まだ音の許可がない（iPhone でタップしていない）時は、順番を保ったまま待つ
     if (c.state !== 'running') {
@@ -542,8 +578,10 @@ function playNext() {
     const next = () => {
       if (token !== playToken) return;
       currentSource = null;
-      setSpeaking(null);
-      speechTimer = setTimeout(playNext, 350);
+      // 同じ人の続きの文なら、間を空けずにつなぐ（顔も話しているまま）
+      const same = speechQueue[0]?.p?.id === p.id;
+      if (!same) setSpeaking(null);
+      speechTimer = setTimeout(playNext, same ? 60 : 350);
     };
     loadAudio(item.url)
       .then((buf) => {

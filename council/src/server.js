@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { AGENTS } from './agents.js';
 import { providerConfigs, isConfigured, callProvider } from './providers.js';
 import { applyVaultKeys } from './vault.js';
-import { synthesize, speechText, parseVoiceSpec, TTS_PROVIDERS } from './voice.js';
+import { synthesize, speechText, splitSpeech, parseVoiceSpec, TTS_PROVIDERS } from './voice.js';
 import { loadDesignedVoices } from './voiceDesign.js';
 import { loadDotEnv, KEY_ENV } from './env.js';
 
@@ -155,12 +155,35 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
   // 読み上げ音声を作って保存する（同じ発言を同時に頼まれても1回だけ作る）
   const making = new Map();
   const httpError = (status, message) => Object.assign(new Error(message), { httpStatus: status });
+  // いつもの声が1日の上限に達した時刻（会社ごと）。1時間はいつもの声を試さず、すぐ予備の声で作る
+  const limitedAt = {};
+  const LIMITED_MS = 60 * 60 * 1000;
+  const useBackup = (ov) => Boolean(ov?.backup) && Date.now() - (limitedAt[ov.provider] || 0) < LIMITED_MS;
+  // PC内の音声合成は1つずつ順番に作る（非力なPCで同時に作ると、かえって全部遅くなる）
+  let localChain = Promise.resolve();
+  const serial = (fn) => {
+    const job = localChain.then(fn, fn);
+    localChain = job.catch(() => {});
+    return job;
+  };
+  /** いま使う声。上限中は予備の声 */
+  const currentVoice = (ov) => (useBackup(ov) ? ov.backup : ov);
+  /** 1文ずつ作るかどうか：PC内の音声合成（遅い）を使う時だけ。Google は回数で数えるので1回にまとめる */
+  const speechParts = (agentId, text) => {
+    const ov = officialVoice[agentId];
+    if (!ov || currentVoice(ov).provider !== 'aivis') return null;
+    const parts = splitSpeech(text);
+    return parts.length > 1 ? parts : null; // 1文だけなら、まとめて1つと同じ
+  };
+
   function ensureAudio(agentId, text, baseKey) {
     const ov = officialVoice[agentId];
     if (!ov || !text) return Promise.reject(httpError(404, '公式の声はありません'));
+    const voice = currentVoice(ov);
     // 声の設定を変えたら作り直すよう、会社と声の名前もファイル名に入れる
-    const key = `${baseKey}-${ov.provider}-${ov.voiceId}`.toLowerCase().replace(/[^a-z0-9-]/g, '-');
-    const { ext, mime } = TTS_PROVIDERS[ov.provider];
+    const keyOf = (v) => `${baseKey}-${v.provider}-${v.voiceId}`.toLowerCase().replace(/[^a-z0-9-]/g, '-');
+    const key = keyOf(voice);
+    const { ext, mime } = TTS_PROVIDERS[voice.provider];
     let file;
     try {
       file = store.audioPath(key, ext);
@@ -175,17 +198,35 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     if (u.ttsChars + text.length > ttsLimit) return Promise.reject(httpError(429, '本日の公式音声の上限に達しました'));
     u.ttsChars += text.length;
     council.persist();
-    // PC内の音声合成は遅いことがあるので、長めに待つ
-    const make = (v) => tts({ provider: v.provider, text, voiceId: v.voiceId, direction: ov.direction, tune: v.tune, language: 'ja', signal: AbortSignal.timeout(v.provider === 'aivis' ? 180000 : 60000) });
-    const job = make(ov)
+    const make = (v) => {
+      const run = () => tts({ provider: v.provider, text, voiceId: v.voiceId, direction: ov.direction, tune: v.tune, language: 'ja', signal: AbortSignal.timeout(v.provider === 'aivis' ? 180000 : 60000) });
+      return v.provider === 'aivis' ? serial(run) : run();
+    };
+    const fromBackup = () => make(ov.backup).catch((e) => {
+      // AivisSpeech が閉じている（つながらない）時は、理由が分かるように知らせる
+      if (ov.backup.provider === 'aivis' && !e.status) throw httpError(503, 'PCの声のソフト（AivisSpeech）が起動していません');
+      throw e;
+    });
+    const job = (voice === ov ? make(ov) : fromBackup())
       // いつもの声が1日の上限なら、予備の声（PC内の無料の音声合成など）で作る
       .catch((err) => {
-        if (!(err.status === 429 && ov.backup)) throw err;
-        return make(ov.backup).catch((e) => {
-          // AivisSpeech が閉じている（つながらない）時は、理由が分かるように知らせる
-          if (ov.backup.provider === 'aivis' && !e.status) throw httpError(503, 'PCの声のソフト（AivisSpeech）が起動していません');
-          throw e;
+        if (!(voice === ov && err.status === 429 && ov.backup)) throw err;
+        limitedAt[ov.provider] = Date.now();
+        // 予備の声の名前でも保存し、作っている最中に予備の声の名前で頼まれても、同じものを待たせる
+        let backupFile = null;
+        try {
+          backupFile = store.audioPath(keyOf(ov.backup), TTS_PROVIDERS[ov.backup.provider].ext);
+        } catch {}
+        const viaBackup = fromBackup().then((audio) => {
+          if (backupFile) fs.writeFileSync(backupFile, audio);
+          return audio;
         });
+        if (backupFile && !making.has(backupFile)) {
+          const shared = viaBackup.then(() => ({ file: backupFile, mime: TTS_PROVIDERS[ov.backup.provider].mime }));
+          shared.catch(() => {}).finally(() => making.delete(backupFile));
+          making.set(backupFile, shared);
+        }
+        return viaBackup;
       })
       .then((audio) => {
         fs.writeFileSync(file, audio);
@@ -200,6 +241,14 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
       .finally(() => making.delete(file));
     making.set(file, job);
     return job;
+  }
+
+  /** 発言の声を先に作っておく。1文ずつの時は、最初の文から順番に */
+  function prepareMessage(m) {
+    const text = speechText(m.text);
+    const parts = speechParts(m.speaker, text);
+    if (!parts) return ensureAudio(m.speaker, text, `msg-${m.id}`).catch(() => {});
+    return parts.reduce((p, part, i) => p.then(() => ensureAudio(m.speaker, part, `msg-${m.id}-p${i}`)), Promise.resolve()).catch(() => {});
   }
   const council = new Council({
     store,
@@ -242,9 +291,7 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     for (const res of clients) res.write(data);
     // 誰かが会議室を開いている時は、AIの発言の声を先に作っておく（話し手が替わる時の待ち時間をなくす）
     const m = ev.type === 'message' ? ev.message : null;
-    if (m && clients.size && env.TTS_PREFETCH !== 'off' && officialVoice[m.speaker]) {
-      ensureAudio(m.speaker, speechText(m.text), `msg-${m.id}`).catch(() => {});
-    }
+    if (m && clients.size && env.TTS_PREFETCH !== 'off' && officialVoice[m.speaker]) prepareMessage(m);
   });
 
   const authed = (req) => {
@@ -352,6 +399,14 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     if (req.method === 'GET' && p === '/api/state') return send(res, 200, council.publicState());
     if (req.method === 'GET' && p === '/api/device-check') return send(res, 200, store.loadDeviceChecks());
 
+    // 発言の声をどう流すか：まとめて1つ（whole）か、1文ずつ（parts）か
+    if (req.method === 'GET' && p === '/api/tts-plan') {
+      const m = council.state.messages.find((x) => x.id === url.searchParams.get('msg'));
+      if (!m || !officialVoice[m.speaker]) return send(res, 404, { error: 'not found' });
+      const parts = speechParts(m.speaker, speechText(m.text));
+      return send(res, 200, parts ? { mode: 'parts', parts: parts.length } : { mode: 'whole' });
+    }
+
     // 公式の声：?msg=<発言ID> または ?agent=<AI>（試聴用サンプル）
     if (req.method === 'GET' && p === '/api/tts') {
       let agentId = url.searchParams.get('agent');
@@ -364,6 +419,15 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
         agentId = m.speaker;
         text = speechText(m.text);
         key = `msg-${msgId}`;
+        // 1文ずつ：?part=<番号>
+        const part = url.searchParams.get('part');
+        if (part !== null) {
+          const parts = speechParts(agentId, text) || [text];
+          const k = Number(part);
+          if (!Number.isInteger(k) || k < 0 || k >= parts.length) return send(res, 404, { error: 'not found' });
+          text = parts[k];
+          key = `msg-${msgId}-p${k}`;
+        }
       } else {
         text = speechText(AGENTS.find((a) => a.id === agentId)?.voice?.sample);
         key = `sample-${agentId}`;

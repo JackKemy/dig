@@ -1140,3 +1140,48 @@ test('予備の声のソフト（AivisSpeech）が閉じている時は、理由
     server.close();
   }
 });
+
+test('1文ずつ声にする：区切り方', async () => {
+  const { splitSpeech } = await import('../src/voice.js');
+  assert.deepEqual(splitSpeech('はい。そうですね、まず全体を見ましょう。次に細かいところを決めます！'), ['はい。そうですね、まず全体を見ましょう。', '次に細かいところを決めます！']);
+  const long = `${'あ'.repeat(50)}、${'い'.repeat(50)}、${'う'.repeat(20)}。`;
+  const parts = splitSpeech(long);
+  assert.ok(parts.every((x) => x.length <= 80), parts.map((x) => x.length).join(','));
+  assert.equal(parts.join(''), long);
+  assert.deepEqual(splitSpeech(''), []);
+});
+
+test('1文ずつ声にする：上限に達したら、PCの声で最初の文から順番に作り、1文ずつ渡す', async () => {
+  const calls = [];
+  const { server, council } = createApp({
+    env: { COUNCIL_TOKEN: 't', GEMINI_API_KEY: 'g', AIVIS_URL: 'http://127.0.0.1:10101', COUNCIL_REQUIRE_APPROVAL: 'false' },
+    dataDir: tmpDir(),
+    call: async () => ({ text: 'x' }),
+    ttsImpl: async (o) => {
+      calls.push(`${o.provider}:${o.text}`);
+      if (o.provider === 'gemini') throw Object.assign(new Error('limit'), { status: 429 });
+      return Buffer.from(`WAV:${o.text}`);
+    },
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const h = { authorization: 'Bearer t' };
+  const get = (u) => fetch(base + u, { headers: h });
+  try {
+    // 1回目：まだ上限を知らないので Google を試し、だめなら PC の声でまとめて作る
+    const m1 = council.addMessage({ speaker: 'grok', text: '正直に言おう。その常識は本当に必要か？' });
+    assert.deepEqual(await (await get(`/api/tts-plan?msg=${m1.id}`)).json(), { mode: 'whole' });
+    assert.equal((await get(`/api/tts?msg=${m1.id}`)).status, 200);
+    assert.deepEqual(calls, ['gemini:正直に言おう。その常識は本当に必要か？', 'aivis:正直に言おう。その常識は本当に必要か？']);
+    // 2回目から：Google は試さず、PC の声で1文ずつ
+    calls.length = 0;
+    const m2 = council.addMessage({ speaker: 'claude', text: '一点、確認させてください。その前提には見落としがあるかもしれません。' });
+    assert.deepEqual(await (await get(`/api/tts-plan?msg=${m2.id}`)).json(), { mode: 'parts', parts: 2 });
+    assert.equal(await (await get(`/api/tts?msg=${m2.id}&part=0`)).text(), 'WAV:一点、確認させてください。');
+    assert.equal(await (await get(`/api/tts?msg=${m2.id}&part=1`)).text(), 'WAV:その前提には見落としがあるかもしれません。');
+    assert.equal((await get(`/api/tts?msg=${m2.id}&part=2`)).status, 404);
+    assert.deepEqual(calls, ['aivis:一点、確認させてください。', 'aivis:その前提には見落としがあるかもしれません。']);
+  } finally {
+    server.close();
+  }
+});
