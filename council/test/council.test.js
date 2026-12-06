@@ -1101,8 +1101,8 @@ test('予備の声の既定：オーナーが選んだ6人分の AivisSpeech の
   assert.deepEqual(Object.fromEntries(Object.entries(v).map(([id, x]) => [id, x.backup?.voiceId])), {
     chatgpt: '606865152', gemini: '562825248', claude: '1937616896', manus: '2031733024', muse: '2029042368', grok: '1310138976',
   });
-  assert.equal(v.chatgpt.backup.tune.intonationScale, 1.6);
-  assert.equal(v.grok.backup.tune.pitchScale, -0.03);
+  assert.equal(v.chatgpt.backup.tune.intonationScale, 2);
+  assert.equal(v.grok.backup.tune.pitchScale, -0.15);
   // AivisSpeech の場所がなければ予備の声は使わない
   assert.equal(resolveOfficialVoices({ GEMINI_API_KEY: 'g' }).grok.backup, undefined);
   // 話し方の調整は決まった項目・範囲だけを送る
@@ -1117,4 +1117,161 @@ test('予備の声の既定：オーナーが選んだ6人分の AivisSpeech の
   assert.equal(body.intonationScale, 2);
   assert.equal(body.pitchScale, -0.03);
   assert.equal(body.evil, undefined);
+});
+
+test('予備の声のソフト（AivisSpeech）が閉じている時は、理由が分かるお知らせ（503）を返す', async () => {
+  const { server, council } = createApp({
+    env: { COUNCIL_TOKEN: 't', GEMINI_API_KEY: 'g', AIVIS_URL: 'http://127.0.0.1:10101', COUNCIL_REQUIRE_APPROVAL: 'false' },
+    dataDir: tmpDir(),
+    call: async () => ({ text: 'x' }),
+    ttsImpl: async (o) => {
+      if (o.provider === 'gemini') throw Object.assign(new Error('limit'), { status: 429 });
+      throw new TypeError('fetch failed'); // AivisSpeech につながらない
+    },
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const m = council.addMessage({ speaker: 'grok', text: '正直に言おう。' });
+    const r = await fetch(`${base}/api/tts?msg=${m.id}`, { headers: { authorization: 'Bearer t' } });
+    assert.equal(r.status, 503);
+    assert.match((await r.json()).error, /AivisSpeech）が起動していません/);
+  } finally {
+    server.close();
+  }
+});
+
+test('1文ずつ声にする：区切り方', async () => {
+  const { splitSpeech } = await import('../src/voice.js');
+  assert.deepEqual(splitSpeech('はい。そうですね、まず全体を見ましょう。次に細かいところを決めます！'), ['はい。そうですね、まず全体を見ましょう。', '次に細かいところを決めます！']);
+  const long = `${'あ'.repeat(50)}、${'い'.repeat(50)}、${'う'.repeat(20)}。`;
+  const parts = splitSpeech(long);
+  assert.ok(parts.every((x) => x.length <= 80), parts.map((x) => x.length).join(','));
+  assert.equal(parts.join(''), long);
+  assert.deepEqual(splitSpeech(''), []);
+});
+
+test('1文ずつ声にする：上限に達したら、PCの声で最初の文から順番に作り、1文ずつ渡す', async () => {
+  const calls = [];
+  const { server, council } = createApp({
+    env: { COUNCIL_TOKEN: 't', GEMINI_API_KEY: 'g', AIVIS_URL: 'http://127.0.0.1:10101', COUNCIL_REQUIRE_APPROVAL: 'false' },
+    dataDir: tmpDir(),
+    call: async () => ({ text: 'x' }),
+    ttsImpl: async (o) => {
+      calls.push(`${o.provider}:${o.text}`);
+      if (o.provider === 'gemini') throw Object.assign(new Error('limit'), { status: 429 });
+      return Buffer.from(`WAV:${o.text}`);
+    },
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const h = { authorization: 'Bearer t' };
+  const get = (u) => fetch(base + u, { headers: h });
+  try {
+    // 1回目：まだ上限を知らないので Google を試し、だめなら PC の声でまとめて作る
+    const m1 = council.addMessage({ speaker: 'grok', text: '正直に言おう。その常識は本当に必要か？' });
+    assert.deepEqual(await (await get(`/api/tts-plan?msg=${m1.id}`)).json(), { mode: 'whole' });
+    assert.equal((await get(`/api/tts?msg=${m1.id}`)).status, 200);
+    assert.deepEqual(calls, ['gemini:正直に言おう。その常識は本当に必要か？', 'aivis:正直に言おう。その常識は本当に必要か？']);
+    // 2回目から：Google は試さず、PC の声で1文ずつ
+    calls.length = 0;
+    const m2 = council.addMessage({ speaker: 'claude', text: '一点、確認させてください。その前提には見落としがあるかもしれません。' });
+    assert.deepEqual(await (await get(`/api/tts-plan?msg=${m2.id}`)).json(), { mode: 'parts', parts: 2 });
+    assert.equal(await (await get(`/api/tts?msg=${m2.id}&part=0`)).text(), 'WAV:一点、確認させてください。');
+    assert.equal(await (await get(`/api/tts?msg=${m2.id}&part=1`)).text(), 'WAV:その前提には見落としがあるかもしれません。');
+    assert.equal((await get(`/api/tts?msg=${m2.id}&part=2`)).status, 404);
+    assert.deepEqual(calls, ['aivis:一点、確認させてください。', 'aivis:その前提には見落としがあるかもしれません。']);
+  } finally {
+    server.close();
+  }
+});
+
+import { extractPcCommands, isSensitive, redactSecrets, secretValues } from '../src/pcActions.js';
+import { getAgent as getAgentForTest } from '../src/agents.js';
+
+test('PC操作：発言から命令を取り出し、鍵・設定に触る命令を見分け、鍵の文字列を隠す', () => {
+  const t = '作業フォルダを作ります。\n```pc\nNew-Item -ItemType Directory demo\n```\nあとで中身を見ます。\n```pc\nGet-ChildItem demo\n```';
+  assert.deepEqual(extractPcCommands(t), [
+    { command: 'New-Item -ItemType Directory demo', purpose: '作業フォルダを作ります。' },
+    { command: 'Get-ChildItem demo', purpose: 'あとで中身を見ます。' },
+  ]);
+  assert.deepEqual(extractPcCommands('```html\n<p>x</p>\n```'), []);
+  assert.equal(isSensitive('Get-Content C:\\x\\dig\\council\\.env'), true);
+  assert.equal(isSensitive('Get-ChildItem $env:LOCALAPPDATA\\COUNCIL_OFFICIAL_V2\\secure_keys'), true);
+  assert.equal(isSensitive('Get-ChildItem C:\\Users\\me\\Documents'), false);
+  const secrets = secretValues({ OPENAI_API_KEY: 'sk-abcdefgh123', COUNCIL_TOKEN: 'short', PATH: 'C:\\Windows\\System32' });
+  assert.deepEqual(secrets, ['sk-abcdefgh123']);
+  assert.equal(redactSecrets('key=sk-abcdefgh123!', secrets), 'key=＊＊＊!');
+});
+
+test('PC操作：許可した時だけ実行し、結果をAIが読める形で会議の流れに出し、記録を残す', async () => {
+  const dir = tmpDir();
+  const ran = [];
+  const { server, council } = createApp({
+    env: { COUNCIL_TOKEN: 't', PC_ACTIONS: 'on', XAI_API_KEY: 'xai-secret-value-123', COUNCIL_REQUIRE_APPROVAL: 'false' },
+    dataDir: dir,
+    call: async () => ({ text: 'x' }),
+    pcExec: async (command) => { ran.push(command); return { code: 0, ms: 12, output: `done xai-secret-value-123 ${command}` }; },
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const h = { authorization: 'Bearer t', 'content-type': 'application/json' };
+  const post = (u, b) => fetch(base + u, { method: 'POST', headers: h, body: JSON.stringify(b) });
+  try {
+    council.addMessage({ speaker: 'manus', text: '一覧を見ます。\n```pc\nGet-ChildItem\n```\n設定も確認します。\n```pc\nGet-Content .env\n```' });
+    council.addMessage({ speaker: 'human', text: '```pc\nRemove-Item x\n```' }); // 人間の発言からは作らない
+    let list = (await (await fetch(`${base}/api/pc-actions`, { headers: h })).json());
+    assert.equal(list.enabled, true);
+    assert.equal(list.actions.length, 2);
+    const [plain, sens] = list.actions;
+    assert.equal(plain.status, 'pending');
+    assert.equal(sens.sensitive, true);
+    assert.equal(ran.length, 0); // 許可までは何も実行しない
+    // 鍵・設定に触る命令は、チェックなしでは実行しない
+    assert.equal((await post('/api/pc-actions/approve', { id: sens.id })).status, 400);
+    assert.equal((await post('/api/pc-actions/approve', { id: plain.id })).status, 202);
+    await new Promise((r) => setTimeout(r, 30));
+    assert.deepEqual(ran, ['Get-ChildItem']);
+    const result = council.state.messages.at(-1);
+    assert.equal(result.speaker, 'system');
+    assert.equal(result.forAi, true);
+    assert.match(result.text, /Manusが依頼・オーナーが許可/);
+    assert.doesNotMatch(result.text, /xai-secret-value-123/); // 鍵の文字列は隠す
+    assert.match(result.text, /＊＊＊/);
+    // AIへの依頼文に結果が入る
+    assert.match(council.buildPrompt(getAgentForTest('grok')), /PC（操作の結果）/);
+    // 同じものは二度実行しない
+    assert.equal((await post('/api/pc-actions/approve', { id: plain.id })).status, 409);
+    // チェックを付ければ鍵・設定に触る命令も実行できる
+    assert.equal((await post('/api/pc-actions/approve', { id: sens.id, allowSensitive: true })).status, 202);
+    await new Promise((r) => setTimeout(r, 30));
+    assert.deepEqual(ran, ['Get-ChildItem', 'Get-Content .env']);
+    // 却下
+    council.addMessage({ speaker: 'grok', text: '消します。\n```pc\nRemove-Item demo\n```' });
+    list = (await (await fetch(`${base}/api/pc-actions`, { headers: h })).json());
+    const del = list.actions.find((a) => a.command === 'Remove-Item demo');
+    assert.equal((await post('/api/pc-actions/reject', { id: del.id })).status, 200);
+    assert.equal((await post('/api/pc-actions/approve', { id: del.id })).status, 409);
+    assert.equal(ran.length, 2);
+    // 記録
+    const log = fs.readFileSync(path.join(dir, 'pc_actions.log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l).event);
+    assert.deepEqual(log, ['proposed', 'proposed', 'approved', 'done', 'approved', 'done', 'proposed', 'rejected']);
+    // 合言葉なしでは見られない・押せない
+    assert.equal((await fetch(`${base}/api/pc-actions`)).status, 401);
+  } finally {
+    server.close();
+  }
+});
+
+test('PC操作：無効の時は命令を拾わない', async () => {
+  const { server, council } = createApp({ env: { COUNCIL_TOKEN: 't', PC_ACTIONS: 'off' }, dataDir: tmpDir(), call: async () => ({ text: 'x' }), pcExec: async () => { throw new Error('ran'); } });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    council.addMessage({ speaker: 'manus', text: '```pc\nGet-ChildItem\n```' });
+    const d = await (await fetch(`${base}/api/pc-actions`, { headers: { authorization: 'Bearer t' } })).json();
+    assert.deepEqual(d, { enabled: false, actions: [] });
+  } finally {
+    server.close();
+  }
 });

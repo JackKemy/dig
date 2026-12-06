@@ -59,6 +59,10 @@
     </section>
 
     <section class="chat" aria-label="会話">
+      <div id="pc-panel" class="pc-panel" hidden aria-live="polite">
+        <div class="pc-head">🖥 PC操作の許可待ち <small>許可したものだけ実行します</small></div>
+        <div id="pc-list"></div>
+      </div>
       <div id="log" class="log" aria-live="polite"></div>
       <form id="composer" class="composer">
         <button type="button" id="btn-mic" title="マイクで発言" hidden>🎤</button>

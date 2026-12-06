@@ -115,6 +115,8 @@ function handleEvent(ev) {
     renderSeats();
   } else if (ev.type === 'approval-required') {
     showApproval(ev.suggested);
+  } else if (ev.type === 'pc-actions') {
+    renderPcActions(ev.actions);
   } else if (ev.type === 'artifact') {
     state.artifacts.push(ev.artifact);
     renderArtifacts();
@@ -125,7 +127,67 @@ function handleEvent(ev) {
 const participant = (id) => state?.participants.find((p) => p.id === id);
 
 // ---------- 描画 ----------
+// ---------- PC操作（AIの依頼を、オーナーが1つずつ許可する） ----------
+let pcActions = [];
+function loadPcActions() {
+  fetch('/api/pc-actions', { credentials: 'same-origin' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => d?.enabled && renderPcActions(d.actions))
+    .catch(() => {});
+}
+function renderPcActions(actions) {
+  pcActions = actions || [];
+  const shown = pcActions.filter((a) => a.status === 'pending' || a.status === 'running');
+  const panel = $('pc-panel');
+  panel.hidden = shown.length === 0;
+  const list = $('pc-list');
+  list.innerHTML = '';
+  for (const a of shown) {
+    const p = participant(a.by);
+    const card = document.createElement('div');
+    card.className = `pc-card ${a.sensitive ? 'sensitive' : ''}`;
+    card.innerHTML = `
+      <div class="pc-who"><b></b> の依頼 <span class="pc-status"></span></div>
+      <div class="pc-purpose"></div>
+      <pre class="pc-cmd"></pre>
+      ${a.sensitive ? '<label class="pc-warn"><input type="checkbox" class="pc-allow"> ⚠ 鍵・設定に触る操作です。触ることを許可する</label>' : ''}
+      <div class="pc-buttons">
+        <button type="button" class="pc-approve">許可して実行</button>
+        <button type="button" class="pc-reject danger">却下</button>
+      </div>`;
+    card.querySelector('b').textContent = p?.name || a.by;
+    card.querySelector('.pc-purpose').textContent = a.purpose ? `目的：${a.purpose}` : '';
+    card.querySelector('.pc-cmd').textContent = a.command;
+    card.querySelector('.pc-status').textContent = a.status === 'running' ? '（実行中…）' : '';
+    const approve = card.querySelector('.pc-approve');
+    const reject = card.querySelector('.pc-reject');
+    if (a.status === 'running') approve.disabled = reject.disabled = true;
+    approve.onclick = async () => {
+      const allowSensitive = card.querySelector('.pc-allow')?.checked === true;
+      if (a.sensitive && !allowSensitive) {
+        alert('鍵・設定に触る操作です。許可する場合は、チェックを入れてから押してください。');
+        return;
+      }
+      approve.disabled = reject.disabled = true;
+      const res = await fetch('/api/pc-actions/approve', {
+        method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id: a.id, allowSensitive }),
+      });
+      if (!res.ok) alert((await res.json().catch(() => ({}))).error || '実行できませんでした');
+    };
+    reject.onclick = async () => {
+      approve.disabled = reject.disabled = true;
+      await fetch('/api/pc-actions/reject', {
+        method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id: a.id }),
+      });
+    };
+    list.appendChild(card);
+  }
+}
+
 function renderAll() {
+  loadPcActions();
   renderStatus();
   renderSeats();
   $('log').innerHTML = '';
@@ -393,7 +455,7 @@ function speakMessage(m) {
   const p = participant(m.speaker);
   if (!p) return;
   if (!p.officialVoice && !synth) return;
-  if (p.officialVoice) enqueueAudio(p, `/api/tts?msg=${encodeURIComponent(m.id)}`);
+  if (p.officialVoice) enqueueMessageAudio(p, m.id);
   else enqueueSpeech(p, m.text);
 }
 
@@ -439,8 +501,11 @@ for (const type of ['pointerdown', 'touchend', 'keydown']) document.addEventList
 function loadAudio(url) {
   if (!audioCache.has(url)) {
     const job = fetch(url, { credentials: 'same-origin' })
-      .then((r) => {
-        if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { status: r.status });
+      .then(async (r) => {
+        if (!r.ok) {
+          const detail = await r.json().catch(() => ({}));
+          throw Object.assign(new Error(`HTTP ${r.status}`), { status: r.status, detail: detail.error });
+        }
         return r.arrayBuffer();
       })
       .then((buf) => new Promise((resolve, reject) => ctx().decodeAudioData(buf, resolve, reject)));
@@ -449,6 +514,29 @@ function loadAudio(url) {
     if (audioCache.size > 40) audioCache.delete(audioCache.keys().next().value);
   }
   return audioCache.get(url);
+}
+
+// 発言の声：まず「まとめて1つか、1文ずつか」を聞き、1文ずつなら順番に並べる
+// （1文目ができたらすぐ流し始め、流している間に次の文を取りに行く）
+function enqueueMessageAudio(p, msgId) {
+  if (!ctx()) {
+    dlog('no-web-audio');
+    return;
+  }
+  const id = encodeURIComponent(msgId);
+  const plan = fetch(`/api/tts-plan?msg=${id}`, { credentials: 'same-origin' })
+    .then((r) => (r.ok ? r.json() : { mode: 'whole' }))
+    .catch(() => ({ mode: 'whole' }))
+    .then((pl) => {
+      const urls = pl.mode === 'parts'
+        ? Array.from({ length: pl.parts }, (_, k) => `/api/tts?msg=${id}&part=${k}`)
+        : [`/api/tts?msg=${id}`];
+      loadAudio(urls[0]).catch(() => {});
+      dlog('plan', { who: p.id, mode: pl.mode, parts: urls.length });
+      return urls;
+    });
+  speechQueue.push({ p, plan });
+  if (!speechBusy) playNext();
 }
 
 function enqueueAudio(p, url) {
@@ -515,9 +603,22 @@ function playNext() {
     return;
   }
   speechBusy = true;
+  if (item.plan) {
+    // 流し方が決まったら、その順番で並べ直して続ける
+    const token = playToken;
+    item.plan.then((urls) => {
+      if (token !== playToken) return;
+      speechQueue.unshift(...urls.map((url) => ({ p: item.p, url })));
+      speechBusy = false;
+      playNext();
+    });
+    return;
+  }
   if (item.url) {
     const { p } = item;
     const token = ++playToken;
+    // 次の文の声を先に取りに行く
+    if (speechQueue[0]?.url) loadAudio(speechQueue[0].url).catch(() => {});
     const c = ctx();
     // まだ音の許可がない（iPhone でタップしていない）時は、順番を保ったまま待つ
     if (c.state !== 'running') {
@@ -539,8 +640,10 @@ function playNext() {
     const next = () => {
       if (token !== playToken) return;
       currentSource = null;
-      setSpeaking(null);
-      speechTimer = setTimeout(playNext, 350);
+      // 同じ人の続きの文なら、間を空けずにつなぐ（顔も話しているまま）
+      const same = speechQueue[0]?.p?.id === p.id;
+      if (!same) setSpeaking(null);
+      speechTimer = setTimeout(playNext, same ? 60 : 350);
     };
     loadAudio(item.url)
       .then((buf) => {
@@ -557,9 +660,11 @@ function playNext() {
       .catch((err) => {
         dlog('play-failed', { who: p.id, status: err.status, err: String(err).slice(0, 120) });
         // 声を作れなかった時（上限など）は機械の声に切り替えず、文字だけにする
-        showTapHint(err.status === 429
-          ? '🔇 今日の声の回数を使い切りました（文字で表示しています）'
-          : '🔇 この発言の声を作れませんでした（文字で表示しています）');
+        showTapHint(err.status === 503 && /AivisSpeech/.test(err.detail || '')
+          ? '🔇 PCの声のソフト（AivisSpeech）が起動していません。PCで開いてください'
+          : err.status === 429
+            ? '🔇 今日の声の回数を使い切りました（文字で表示しています）'
+            : '🔇 この発言の声を作れませんでした（文字で表示しています）');
         setTimeout(hideTapHint, 4000);
         next();
       });

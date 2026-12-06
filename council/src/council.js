@@ -404,10 +404,11 @@ export class Council extends EventEmitter {
     const budget = this.historyCharsFor(agent.id);
     const perMessage = Math.min(MAX_CHARS_PER_MESSAGE, Math.max(300, Math.floor(budget / 4)));
     const all = this.state.messages
-      .filter((m) => m.speaker !== 'system')
+      // システムの知らせは送らない。ただし PC 操作の結果など、AIに読ませるもの（forAi）は送る
+      .filter((m) => m.speaker !== 'system' || m.forAi)
       .slice(-HISTORY_FOR_PROMPT)
       .map((m) => {
-        const name = m.speaker === 'human' ? '人間' : getAgent(m.speaker)?.name || m.speaker;
+        const name = m.speaker === 'human' ? '人間' : m.speaker === 'system' ? 'PC（操作の結果）' : getAgent(m.speaker)?.name || m.speaker;
         const body = m.text.length > perMessage ? `${m.text.slice(0, perMessage)}…` : m.text;
         const art = m.artifactId ? `\n（成果物 ${m.artifactId} を提出）` : '';
         return `【${name}】${body}${art}`;
