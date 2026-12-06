@@ -90,6 +90,15 @@ function setupMic() {
   };
 }
 
+// ---- PC操作の許可カードの試験 ----
+$('pc-test-btn').onclick = async () => {
+  const r = await fetch('/api/pc-actions/test', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' });
+  const d = await r.json().catch(() => ({}));
+  $('pc-test-status').textContent = r.ok
+    ? 'カードを出しました。「会議室を開く」で会議室を見てください。'
+    : `出せませんでした：${d.error || r.status}`;
+};
+
 // ---- 送信 ----
 $('send').onclick = async () => {
   const body = {
