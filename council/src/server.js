@@ -150,7 +150,29 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
   const transportOf = (cfg) => ({ 'codex-cli': 'Codex CLI', 'claude-cli': 'Claude Code CLI' }[cfg?.kind] || 'API');
 
   const officialVoice = resolveOfficialVoices(env, loadDesignedVoices(dataDir));
-  const ttsLimit = Number(env.DAILY_TTS_CHAR_LIMIT) || 50000; // 1日5万字まで（全AIの合計）
+  const ttsLimit = Number(env.DAILY_TTS_CHAR_LIMIT) || 50000; // お金のかかる声で1日に読む文字数の上限（全AIの合計）
+  // お金のかかる声の1日の上限（円）。超えた日は予備の声（PC内の無料の声）に切り替える。0 なら金額では止めない
+  const yenLimit = Number(env.DAILY_TTS_YEN) || 0;
+  // 1文字あたりの目安の料金（円）。日本語は1秒に約7文字、声は1秒25トークンとして計算
+  //   Gemini 3.8 Flash TTS：2026年は $9/100万トークン、2027年1月から $18（1ドル155円）
+  const yenPerChar = (provider, now = Date.now()) => {
+    if (provider === 'gemini') return now < Date.parse('2027-01-01T00:00:00-08:00') ? 0.005 : 0.01;
+    if (provider === 'openai') return 0.008;
+    if (provider === 'xai') return 0.005;
+    return 0; // AivisSpeech（PC内）は無料
+  };
+  const todayKey = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' });
+  /** 今日お金のかかる声に使った文字数と金額（日付が変わったら0から） */
+  const paidUsage = () => {
+    const u = council.state.usage;
+    if (u.ttsDay !== todayKey()) Object.assign(u, { ttsDay: todayKey(), ttsChars: 0, ttsYen: 0 });
+    return u;
+  };
+  /** これから chars 文字をお金のかかる声で作ると、1日の上限を超えるか */
+  const overBudget = (chars = 0, rate = 0) => {
+    const u = paidUsage();
+    return (yenLimit > 0 && u.ttsYen + chars * rate >= yenLimit + (chars ? 0.0001 : 0)) || u.ttsChars + chars > ttsLimit || (!chars && u.ttsChars >= ttsLimit);
+  };
   const tts = ttsImpl || ((opts) => synthesize({ env, ...opts }));
 
   // 読み上げ音声を作って保存する（同じ発言を同時に頼まれても1回だけ作る）
@@ -161,14 +183,44 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
   const LIMITED_MS = 60 * 60 * 1000;
   const useBackup = (ov) => Boolean(ov?.backup) && Date.now() - (limitedAt[ov.provider] || 0) < LIMITED_MS;
   // PC内の音声合成は1つずつ順番に作る（非力なPCで同時に作ると、かえって全部遅くなる）
-  let localChain = Promise.resolve();
-  const serial = (fn) => {
-    const job = localChain.then(fn, fn);
-    localChain = job.catch(() => {});
-    return job;
+  // 順番待ちの列：画面が「今から流す」と頼んだ声（優先1）を、先回りで作る声（優先0）より先に作る
+  const localQueue = [];
+  let localBusy = false;
+  let jobSeq = 0;
+  const pumpLocal = async () => {
+    if (localBusy || !localQueue.length) return;
+    localQueue.sort((x, y) => y.priority - x.priority || x.seq - y.seq);
+    const job = localQueue.shift();
+    localBusy = true;
+    try {
+      job.resolve(await job.run());
+    } catch (err) {
+      job.reject(err);
+    } finally {
+      localBusy = false;
+      pumpLocal();
+    }
   };
-  /** いま使う声。上限中は予備の声 */
-  const currentVoice = (ov) => (useBackup(ov) ? ov.backup : ov);
+  const serial = (run, { priority = 0, tag } = {}) => new Promise((resolve, reject) => {
+    localQueue.push({ run, resolve, reject, priority, tag, seq: jobSeq++ });
+    pumpLocal();
+  });
+  /** 先回りで並んでいる声を「今から流す」優先に上げる */
+  const bumpLocal = (tag) => {
+    for (const j of localQueue) if (j.tag === tag) j.priority = 1;
+  };
+  /** 新しい発言が来たら、古い発言の先回り（まだ作り始めていないもの）は取りやめる */
+  const dropStalePrefetch = (keepMsgId) => {
+    for (let i = localQueue.length - 1; i >= 0; i--) {
+      const j = localQueue[i];
+      if (j.priority === 0 && j.tag && !j.tag.includes(`msg-${keepMsgId}`)) {
+        localQueue.splice(i, 1);
+        j.reject(Object.assign(new Error('新しい発言を優先するため取りやめました'), { skipped: true }));
+      }
+    }
+  };
+  /** いま使う声。上限中（回数の上限・1日の金額の上限）は予備の声 */
+  const currentVoice = (ov) => (ov.backup && (useBackup(ov) || (yenPerChar(ov.provider) > 0 && overBudget())) ? ov.backup : ov);
   /** 1文ずつ作るかどうか：PC内の音声合成（遅い）を使う時だけ。Google は回数で数えるので1回にまとめる */
   const speechParts = (agentId, text) => {
     const ov = officialVoice[agentId];
@@ -177,10 +229,12 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     return parts.length > 1 ? parts : null; // 1文だけなら、まとめて1つと同じ
   };
 
-  function ensureAudio(agentId, text, baseKey) {
+  function ensureAudio(agentId, text, baseKey, { priority = 0 } = {}) {
     const ov = officialVoice[agentId];
     if (!ov || !text) return Promise.reject(httpError(404, '公式の声はありません'));
-    const voice = currentVoice(ov);
+    let voice = currentVoice(ov);
+    // この発言でお金の上限を超えるなら、予備の声（無料）で作る
+    if (voice === ov && ov.backup && yenPerChar(ov.provider) > 0 && overBudget(text.length, yenPerChar(ov.provider))) voice = ov.backup;
     // 声の設定を変えたら作り直すよう、会社と声の名前もファイル名に入れる
     const keyOf = (v) => `${baseKey}-${v.provider}-${v.voiceId}`.toLowerCase().replace(/[^a-z0-9-]/g, '-');
     const key = keyOf(voice);
@@ -192,27 +246,37 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
       return Promise.reject(httpError(400, 'bad request'));
     }
     if (fs.existsSync(file)) return Promise.resolve({ file, mime });
-    if (making.has(file)) return making.get(file);
-    const u = council.state.usage;
-    u.ttsChars = (u.ttsDate === u.date ? u.ttsChars || 0 : 0);
-    u.ttsDate = u.date;
-    if (u.ttsChars + text.length > ttsLimit) return Promise.reject(httpError(429, '本日の公式音声の上限に達しました'));
-    u.ttsChars += text.length;
-    council.persist();
+    if (making.has(file)) {
+      if (priority > 0) bumpLocal(file);
+      return making.get(file);
+    }
+    // お金のかかる声は、1日の上限（文字数・金額）を超えるなら作らない（予備の声がない時）
+    const paid = yenPerChar(voice.provider) > 0;
+    if (paid && overBudget(text.length, yenPerChar(voice.provider))) return Promise.reject(httpError(429, '本日の声の上限に達しました'));
+    const charge = () => {
+      const u = paidUsage();
+      u.ttsChars += text.length;
+      u.ttsYen = Math.round((u.ttsYen + text.length * yenPerChar(voice.provider)) * 1000) / 1000;
+      council.persist();
+    };
     const make = (v) => {
       const run = () => tts({ provider: v.provider, text, voiceId: v.voiceId, direction: ov.direction, tune: v.tune, language: 'ja', signal: AbortSignal.timeout(v.provider === 'aivis' ? 180000 : 60000) });
-      return v.provider === 'aivis' ? serial(run) : run();
+      if (v.provider !== 'aivis') return run();
+      const tag = v === voice ? file : store.audioPath(keyOf(v), TTS_PROVIDERS[v.provider].ext);
+      return serial(run, { priority, tag });
     };
     const fromBackup = () => make(ov.backup).catch((e) => {
       // AivisSpeech が閉じている（つながらない）時は、理由が分かるように知らせる
       if (ov.backup.provider === 'aivis' && !e.status) throw httpError(503, 'PCの声のソフト（AivisSpeech）が起動していません');
       throw e;
     });
+    let usedBackup = voice !== ov;
     const job = (voice === ov ? make(ov) : fromBackup())
       // いつもの声が1日の上限なら、予備の声（PC内の無料の音声合成など）で作る
       .catch((err) => {
         if (!(voice === ov && err.status === 429 && ov.backup)) throw err;
         limitedAt[ov.provider] = Date.now();
+        usedBackup = true;
         // 予備の声の名前でも保存し、作っている最中に予備の声の名前で頼まれても、同じものを待たせる
         let backupFile = null;
         try {
@@ -230,11 +294,13 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
         return viaBackup;
       })
       .then((audio) => {
+        if (paid && !usedBackup) charge(); // 実際にお金のかかる声で作れた時だけ数える
         fs.writeFileSync(file, audio);
         return { file, mime };
       })
       .catch((err) => {
         if (err.httpStatus) throw err;
+        if (err.skipped) throw httpError(409, err.message);
         // 音声合成の会社側の1日の上限（無料枠など）
         if (err.status === 429) throw httpError(429, `本日の声の回数の上限に達しました：${err.message}`);
         throw httpError(502, err.message);
@@ -245,11 +311,18 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
   }
 
   /** 発言の声を先に作っておく。1文ずつの時は、最初の文から順番に */
+  let latestPrefetch = null;
   function prepareMessage(m) {
     const text = speechText(m.text);
     const parts = speechParts(m.speaker, text);
+    latestPrefetch = m.id;
+    dropStalePrefetch(m.id);
     if (!parts) return ensureAudio(m.speaker, text, `msg-${m.id}`).catch(() => {});
-    return parts.reduce((p, part, i) => p.then(() => ensureAudio(m.speaker, part, `msg-${m.id}-p${i}`)), Promise.resolve()).catch(() => {});
+    // 次の文に進む前に、もっと新しい発言が来ていないか確かめる（来ていたら先回りはやめる）
+    return parts.reduce((p, part, i) => p.then(() => {
+      if (latestPrefetch !== m.id) throw Object.assign(new Error('新しい発言を優先'), { skipped: true });
+      return ensureAudio(m.speaker, part, `msg-${m.id}-p${i}`);
+    }), Promise.resolve()).catch(() => {});
   }
   const council = new Council({
     store,
@@ -451,7 +524,8 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
       }
       let made;
       try {
-        made = await ensureAudio(agentId, text, key);
+        // 画面から頼まれた声は「今から流す」ので優先する
+        made = await ensureAudio(agentId, text, key, { priority: msgId ? 1 : 0 });
       } catch (err) {
         return send(res, err.httpStatus || 502, { error: err.message });
       }
