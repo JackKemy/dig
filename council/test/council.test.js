@@ -1118,3 +1118,25 @@ test('予備の声の既定：オーナーが選んだ6人分の AivisSpeech の
   assert.equal(body.pitchScale, -0.03);
   assert.equal(body.evil, undefined);
 });
+
+test('予備の声のソフト（AivisSpeech）が閉じている時は、理由が分かるお知らせ（503）を返す', async () => {
+  const { server, council } = createApp({
+    env: { COUNCIL_TOKEN: 't', GEMINI_API_KEY: 'g', AIVIS_URL: 'http://127.0.0.1:10101', COUNCIL_REQUIRE_APPROVAL: 'false' },
+    dataDir: tmpDir(),
+    call: async () => ({ text: 'x' }),
+    ttsImpl: async (o) => {
+      if (o.provider === 'gemini') throw Object.assign(new Error('limit'), { status: 429 });
+      throw new TypeError('fetch failed'); // AivisSpeech につながらない
+    },
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const m = council.addMessage({ speaker: 'grok', text: '正直に言おう。' });
+    const r = await fetch(`${base}/api/tts?msg=${m.id}`, { headers: { authorization: 'Bearer t' } });
+    assert.equal(r.status, 503);
+    assert.match((await r.json()).error, /AivisSpeech）が起動していません/);
+  } finally {
+    server.close();
+  }
+});

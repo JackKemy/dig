@@ -179,7 +179,14 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     const make = (v) => tts({ provider: v.provider, text, voiceId: v.voiceId, direction: ov.direction, tune: v.tune, language: 'ja', signal: AbortSignal.timeout(v.provider === 'aivis' ? 180000 : 60000) });
     const job = make(ov)
       // いつもの声が1日の上限なら、予備の声（PC内の無料の音声合成など）で作る
-      .catch((err) => (err.status === 429 && ov.backup ? make(ov.backup) : Promise.reject(err)))
+      .catch((err) => {
+        if (!(err.status === 429 && ov.backup)) throw err;
+        return make(ov.backup).catch((e) => {
+          // AivisSpeech が閉じている（つながらない）時は、理由が分かるように知らせる
+          if (ov.backup.provider === 'aivis' && !e.status) throw httpError(503, 'PCの声のソフト（AivisSpeech）が起動していません');
+          throw e;
+        });
+      })
       .then((audio) => {
         fs.writeFileSync(file, audio);
         return { file, mime };
