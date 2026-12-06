@@ -127,10 +127,12 @@ export function resolveOfficialVoices(env, designed = {}) {
           : own ? `${def.company}公式（${spec.voiceId}）` : `${def.company}の音声合成（${spec.voiceId}）`,
     };
     // 予備の声：いつもの声が1日の上限に達した時に使う（例 VOICE_BACKUP_GROK=aivis:888753760）
-    const backup = parseVoiceSpec(env[`VOICE_BACKUP_${agent.id.toUpperCase()}`]);
+    // 設定（VOICE_BACKUP_<AI>）がなければ agents.js の予備の声を使う。off で予備なし
+    const envBackup = env[`VOICE_BACKUP_${agent.id.toUpperCase()}`];
+    const backup = envBackup ? parseVoiceSpec(envBackup) : agent.voice?.backup || null;
     // 保存の形式（wav・mp3）が同じ声だけを予備にできる
     if (backup?.provider && env[TTS_PROVIDERS[backup.provider].keyEnv] && TTS_PROVIDERS[backup.provider].ext === def.ext) {
-      out[agent.id].backup = { provider: backup.provider, voiceId: backup.voiceId };
+      out[agent.id].backup = { provider: backup.provider, voiceId: backup.voiceId, tune: envBackup ? undefined : backup.tune };
     }
   }
   return out;
@@ -173,7 +175,8 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     if (u.ttsChars + text.length > ttsLimit) return Promise.reject(httpError(429, '本日の公式音声の上限に達しました'));
     u.ttsChars += text.length;
     council.persist();
-    const make = (v) => tts({ provider: v.provider, text, voiceId: v.voiceId, direction: ov.direction, language: 'ja', signal: AbortSignal.timeout(60000) });
+    // PC内の音声合成は遅いことがあるので、長めに待つ
+    const make = (v) => tts({ provider: v.provider, text, voiceId: v.voiceId, direction: ov.direction, tune: v.tune, language: 'ja', signal: AbortSignal.timeout(v.provider === 'aivis' ? 180000 : 60000) });
     const job = make(ov)
       // いつもの声が1日の上限なら、予備の声（PC内の無料の音声合成など）で作る
       .catch((err) => (err.status === 429 && ov.backup ? make(ov.backup) : Promise.reject(err)))

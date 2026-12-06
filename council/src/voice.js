@@ -130,13 +130,19 @@ export function parseVoiceSpec(spec) {
  * AivisSpeech（PCの中の無料の音声合成）で WAV を作る。
  * ① 読み方の設計図（audio_query）をもらい ② それを声にする（synthesis）。voiceId は声（スタイル）の番号
  */
-export async function aivisTts({ baseUrl, text, voiceId, speed, fetchImpl = fetch, signal }) {
+export async function aivisTts({ baseUrl, text, voiceId, speed, tune, fetchImpl = fetch, signal }) {
   if (!baseUrl) throw new ProviderError('未接続（AivisSpeech の場所が未設定）');
   const base = baseUrl.replace(/\/+$/, '');
   const id = encodeURIComponent(voiceId);
   const q = await fetchImpl(`${base}/audio_query?text=${encodeURIComponent(text)}&speaker=${id}`, { method: 'POST', signal });
   await failIfBad(q, 'AivisSpeech');
   const query = await q.json();
+  // 話し方の調整（感情の強さ・テンポの緩急・間など）。決まった項目だけ、決まった範囲で受け付ける
+  const RANGES = { speedScale: [0.5, 2], intonationScale: [0, 2], tempoDynamicsScale: [0, 2], pitchScale: [-0.15, 0.15], pauseLengthScale: [0, 2], prePhonemeLength: [0, 1], postPhonemeLength: [0, 1], volumeScale: [0, 2] };
+  for (const [k, [lo, hi]] of Object.entries(RANGES)) {
+    const v = Number(tune?.[k]);
+    if (tune && k in tune && Number.isFinite(v)) query[k] = Math.min(hi, Math.max(lo, v));
+  }
   if (speed) query.speedScale = speed;
   const res = await fetchImpl(`${base}/synthesis?speaker=${id}`, {
     method: 'POST',
@@ -149,13 +155,13 @@ export async function aivisTts({ baseUrl, text, voiceId, speed, fetchImpl = fetc
 }
 
 /** 会社ごとの音声合成を呼ぶ。返り値は音声のバイト列 */
-export function synthesize({ provider, env, text, voiceId, direction, language = 'ja', fetchImpl, signal }) {
+export function synthesize({ provider, env, text, voiceId, direction, tune, language = 'ja', fetchImpl, signal }) {
   const def = TTS_PROVIDERS[provider];
   if (!def) throw new ProviderError(`未対応の音声：${provider}`);
   const apiKey = env[def.keyEnv];
   const model = (def.modelEnv && env[def.modelEnv]) || def.model;
   if (provider === 'openai') return openaiTts({ apiKey, text, voiceId, direction, model, fetchImpl, signal });
-  if (provider === 'aivis') return aivisTts({ baseUrl: apiKey, text, voiceId, speed: Number(env.AIVIS_SPEED) || undefined, fetchImpl, signal });
+  if (provider === 'aivis') return aivisTts({ baseUrl: apiKey, text, voiceId, tune, speed: Number(env.AIVIS_SPEED) || undefined, fetchImpl, signal });
   if (provider === 'gemini') {
     // 無料枠はモデルごとに1日の回数が決まっている。上限（429）なら、もう一方のモデルで同じ声を作る
     const fallback = env.GEMINI_TTS_FALLBACK_MODEL ?? 'gemini-3.8-flash-lite-tts';

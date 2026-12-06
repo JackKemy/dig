@@ -1065,7 +1065,7 @@ test('AivisSpeech（PC内の無料の音声合成）：読み方の設計図を�
 test('予備の声：いつもの声が1日の上限なら、予備の声（AivisSpeech）で作る', async () => {
   const calls = [];
   const { server, council } = createApp({
-    env: { COUNCIL_TOKEN: 't', GEMINI_API_KEY: 'g', AIVIS_URL: 'http://127.0.0.1:10101', VOICE_BACKUP_GROK: 'aivis:777', VOICE_BACKUP_CLAUDE: 'xai:rex', COUNCIL_REQUIRE_APPROVAL: 'false' },
+    env: { COUNCIL_TOKEN: 't', GEMINI_API_KEY: 'g', AIVIS_URL: 'http://127.0.0.1:10101', VOICE_BACKUP_GROK: 'aivis:777', VOICE_BACKUP_CLAUDE: 'xai:rex', VOICE_BACKUP_GEMINI: 'off', COUNCIL_REQUIRE_APPROVAL: 'false' },
     dataDir: tmpDir(),
     call: async () => ({ text: 'x' }),
     ttsImpl: async (o) => {
@@ -1083,7 +1083,7 @@ test('予備の声：いつもの声が1日の上限なら、予備の声（Aivi
     assert.equal(r.status, 200);
     assert.equal(await r.text(), 'AIVIS');
     assert.deepEqual(calls, ['gemini:Algenib', 'aivis:777']);
-    // 予備の声がないAIは、上限なら429（機械の声にはしない）
+    // 予備の声を off にしたAIは、上限なら429（機械の声にはしない）
     const gem = council.addMessage({ speaker: 'gemini', text: '興味深い。' });
     assert.equal((await fetch(`${base}/api/tts?msg=${gem.id}`, { headers: h })).status, 429);
     // 保存の形式が違う声（xAI は mp3）は予備にしない
@@ -1094,4 +1094,27 @@ test('予備の声：いつもの声が1日の上限なら、予備の声（Aivi
   } finally {
     server.close();
   }
+});
+
+test('予備の声の既定：オーナーが選んだ6人分の AivisSpeech の声と話し方の調整を使う', async () => {
+  const v = resolveOfficialVoices({ GEMINI_API_KEY: 'g', AIVIS_URL: 'http://127.0.0.1:10101' });
+  assert.deepEqual(Object.fromEntries(Object.entries(v).map(([id, x]) => [id, x.backup?.voiceId])), {
+    chatgpt: '606865152', gemini: '562825248', claude: '1937616896', manus: '2031733024', muse: '2029042368', grok: '1310138976',
+  });
+  assert.equal(v.chatgpt.backup.tune.intonationScale, 1.6);
+  assert.equal(v.grok.backup.tune.pitchScale, -0.03);
+  // AivisSpeech の場所がなければ予備の声は使わない
+  assert.equal(resolveOfficialVoices({ GEMINI_API_KEY: 'g' }).grok.backup, undefined);
+  // 話し方の調整は決まった項目・範囲だけを送る
+  const { aivisTts } = await import('../src/voice.js');
+  let body;
+  const fetchImpl = async (url, init) => {
+    if (url.includes('/audio_query')) return { ok: true, json: async () => ({ speedScale: 1, intonationScale: 1 }) };
+    body = JSON.parse(init.body);
+    return { ok: true, arrayBuffer: async () => new ArrayBuffer(4) };
+  };
+  await aivisTts({ baseUrl: 'http://x', text: 'a', voiceId: '1', tune: { intonationScale: 9, pitchScale: -0.03, evil: 1 }, fetchImpl });
+  assert.equal(body.intonationScale, 2);
+  assert.equal(body.pitchScale, -0.03);
+  assert.equal(body.evil, undefined);
 });
