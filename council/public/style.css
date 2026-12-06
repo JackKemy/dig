@@ -221,3 +221,20 @@ button.primary { background: #14532d; border-color: #166534; }
   background: #111827; color: #fff; font-size: 15px; box-shadow: 0 6px 20px rgba(0,0,0,.25);
 }
 #tap-hint[hidden] { display: none; }
+
+/* PC操作の許可待ち */
+.pc-panel { color: #1f2937; border: 2px solid #f59e0b; background: #fffbeb; border-radius: 12px; padding: 8px 10px; margin: 0 0 8px; max-height: 45vh; overflow: auto; }
+.pc-panel[hidden] { display: none; }
+.pc-head { font-weight: 700; margin-bottom: 6px; }
+.pc-head small { font-weight: 400; color: #92400e; margin-left: 6px; }
+.pc-card { background: #fff; border: 1px solid #fcd34d; border-radius: 10px; padding: 8px; margin: 6px 0; }
+.pc-card.sensitive { border-color: #dc2626; background: #fef2f2; }
+.pc-purpose { font-size: 14px; margin: 2px 0 4px; color: #374151; }
+.pc-who b { color: #111827; }
+.pc-cmd { white-space: pre-wrap; word-break: break-all; background: #111827; color: #e5e7eb; padding: 8px; border-radius: 8px; font-size: 13px; max-height: 160px; overflow: auto; margin: 4px 0; }
+.pc-warn { display: block; color: #b91c1c; font-weight: 700; margin: 6px 0; }
+.pc-buttons { display: flex; gap: 8px; }
+.pc-buttons button { min-height: 40px; color: #fff; border: 0; font-weight: 700; }
+.pc-buttons .pc-approve { background: #16a34a; }
+.pc-buttons .pc-reject { background: #dc2626; }
+.pc-buttons button:disabled { opacity: .5; }

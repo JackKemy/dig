@@ -115,6 +115,8 @@ function handleEvent(ev) {
     renderSeats();
   } else if (ev.type === 'approval-required') {
     showApproval(ev.suggested);
+  } else if (ev.type === 'pc-actions') {
+    renderPcActions(ev.actions);
   } else if (ev.type === 'artifact') {
     state.artifacts.push(ev.artifact);
     renderArtifacts();
@@ -125,7 +127,67 @@ function handleEvent(ev) {
 const participant = (id) => state?.participants.find((p) => p.id === id);
 
 // ---------- 描画 ----------
+// ---------- PC操作（AIの依頼を、オーナーが1つずつ許可する） ----------
+let pcActions = [];
+function loadPcActions() {
+  fetch('/api/pc-actions', { credentials: 'same-origin' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => d?.enabled && renderPcActions(d.actions))
+    .catch(() => {});
+}
+function renderPcActions(actions) {
+  pcActions = actions || [];
+  const shown = pcActions.filter((a) => a.status === 'pending' || a.status === 'running');
+  const panel = $('pc-panel');
+  panel.hidden = shown.length === 0;
+  const list = $('pc-list');
+  list.innerHTML = '';
+  for (const a of shown) {
+    const p = participant(a.by);
+    const card = document.createElement('div');
+    card.className = `pc-card ${a.sensitive ? 'sensitive' : ''}`;
+    card.innerHTML = `
+      <div class="pc-who"><b></b> の依頼 <span class="pc-status"></span></div>
+      <div class="pc-purpose"></div>
+      <pre class="pc-cmd"></pre>
+      ${a.sensitive ? '<label class="pc-warn"><input type="checkbox" class="pc-allow"> ⚠ 鍵・設定に触る操作です。触ることを許可する</label>' : ''}
+      <div class="pc-buttons">
+        <button type="button" class="pc-approve">許可して実行</button>
+        <button type="button" class="pc-reject danger">却下</button>
+      </div>`;
+    card.querySelector('b').textContent = p?.name || a.by;
+    card.querySelector('.pc-purpose').textContent = a.purpose ? `目的：${a.purpose}` : '';
+    card.querySelector('.pc-cmd').textContent = a.command;
+    card.querySelector('.pc-status').textContent = a.status === 'running' ? '（実行中…）' : '';
+    const approve = card.querySelector('.pc-approve');
+    const reject = card.querySelector('.pc-reject');
+    if (a.status === 'running') approve.disabled = reject.disabled = true;
+    approve.onclick = async () => {
+      const allowSensitive = card.querySelector('.pc-allow')?.checked === true;
+      if (a.sensitive && !allowSensitive) {
+        alert('鍵・設定に触る操作です。許可する場合は、チェックを入れてから押してください。');
+        return;
+      }
+      approve.disabled = reject.disabled = true;
+      const res = await fetch('/api/pc-actions/approve', {
+        method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id: a.id, allowSensitive }),
+      });
+      if (!res.ok) alert((await res.json().catch(() => ({}))).error || '実行できませんでした');
+    };
+    reject.onclick = async () => {
+      approve.disabled = reject.disabled = true;
+      await fetch('/api/pc-actions/reject', {
+        method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id: a.id }),
+      });
+    };
+    list.appendChild(card);
+  }
+}
+
 function renderAll() {
+  loadPcActions();
   renderStatus();
   renderSeats();
   $('log').innerHTML = '';

@@ -4,11 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { AGENTS } from './agents.js';
+import { AGENTS, getAgent } from './agents.js';
 import { providerConfigs, isConfigured, callProvider } from './providers.js';
 import { applyVaultKeys } from './vault.js';
 import { synthesize, speechText, splitSpeech, parseVoiceSpec, TTS_PROVIDERS } from './voice.js';
 import { loadDesignedVoices } from './voiceDesign.js';
+import { PcActions, extractPcCommands, redactSecrets, secretValues } from './pcActions.js';
 import { loadDotEnv, KEY_ENV } from './env.js';
 
 export { loadDotEnv, KEY_ENV };
@@ -138,7 +139,7 @@ export function resolveOfficialVoices(env, designed = {}) {
   return out;
 }
 
-export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data'), call, port = Number(env.PORT) || 8787, ttsImpl } = {}) {
+export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data'), call, port = Number(env.PORT) || 8787, ttsImpl, pcExec } = {}) {
   const configs = providerConfigs(env);
   const hostCheck = makeHostCheck(env, () => server.address()?.port || port);
   const providerOf = (agentId) => configs[AGENTS.find((a) => a.id === agentId)?.provider];
@@ -285,12 +286,27 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
       })
     : null;
 
+  // AIたちのPC操作（毎回オーナーの許可が必要）。Windows のPCでだけ有効（PC_ACTIONS=on/off で変更）
+  const pcEnabled = env.PC_ACTIONS ? env.PC_ACTIONS === 'on' : process.platform === 'win32';
+  const secrets = () => secretValues(env);
+  const pcList = () => pc.list().map((a) => ({ ...a, command: redactSecrets(a.command, secrets()), result: a.result && { ...a.result, output: redactSecrets(a.result.output, secrets()) } }));
+  const pc = new PcActions({
+    dataDir,
+    exec: pcExec,
+    cwd: env.PC_WORKDIR || path.join(dataDir, 'pc_workspace'),
+    onChange: () => council.emitEvent('pc-actions', { actions: pcList() }),
+  });
+
   const clients = new Set();
   council.on('event', (ev) => {
     const data = `data: ${JSON.stringify(ev)}\n\n`;
     for (const res of clients) res.write(data);
     // 誰かが会議室を開いている時は、AIの発言の声を先に作っておく（話し手が替わる時の待ち時間をなくす）
     const m = ev.type === 'message' ? ev.message : null;
+    // AIの発言に ```pc ブロックがあれば、PC操作の許可待ちにする
+    if (m && pcEnabled && AGENTS.some((a) => a.id === m.speaker)) {
+      for (const c of extractPcCommands(m.text)) pc.propose({ by: m.speaker, messageId: m.id, ...c });
+    }
     if (m && clients.size && env.TTS_PREFETCH !== 'off' && officialVoice[m.speaker]) prepareMessage(m);
   });
 
@@ -398,6 +414,7 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
 
     if (req.method === 'GET' && p === '/api/state') return send(res, 200, council.publicState());
     if (req.method === 'GET' && p === '/api/device-check') return send(res, 200, store.loadDeviceChecks());
+    if (req.method === 'GET' && p === '/api/pc-actions') return send(res, 200, { enabled: pcEnabled, actions: pcList() });
 
     // 発言の声をどう流すか：まとめて1つ（whole）か、1文ずつ（parts）か
     if (req.method === 'GET' && p === '/api/tts-plan') {
@@ -459,6 +476,30 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
         case '/api/settings':
           council.updateSettings(body);
           return send(res, 200, { ok: true });
+        case '/api/pc-actions/approve': {
+          if (!pcEnabled) return send(res, 400, { error: 'PC操作は無効です' });
+          const a = pc.get(String(body.id || ''));
+          if (!a || a.status !== 'pending') return send(res, 409, { error: 'この操作はもう許可待ちではありません' });
+          if (a.sensitive && body.allowSensitive !== true) return send(res, 400, { error: '鍵・設定に触る操作です。「鍵・設定に触ることを許可する」にチェックを入れてください' });
+          // 実行には時間がかかることがあるので、受け付けたらすぐ返し、結果は会議の流れに出す
+          pc.approve(a.id, { allowSensitive: body.allowSensitive === true }).then((r) => {
+            if (!r.ok) return;
+            const who = getAgent(a.by)?.name || a.by;
+            const out = redactSecrets(r.action.result.output.trim() || '（出力なし）', secrets());
+            council.addMessage({
+              speaker: 'system',
+              forAi: true,
+              text: `PC操作の結果（${who}が依頼・オーナーが許可）\n命令：${redactSecrets(a.command, secrets())}\n終了コード ${r.action.result.code}・${(r.action.result.ms / 1000).toFixed(1)}秒\n${out}`,
+            });
+          });
+          return send(res, 202, { ok: true });
+        }
+        case '/api/pc-actions/reject': {
+          const r = pc.reject(String(body.id || ''));
+          if (r.error) return send(res, r.status, { error: r.error });
+          council.addMessage({ speaker: 'system', forAi: true, text: `PC操作は却下されました（${getAgent(r.action.by)?.name || r.action.by}の依頼）：${redactSecrets(r.action.command, secrets()).slice(0, 200)}` });
+          return send(res, 200, { ok: true });
+        }
         case '/api/client-log': {
           // 画面側の声の動き（どこで止まったか）を記録する。中身は短く切って保存
           const ua = String(body.ua || '').slice(0, 200);
