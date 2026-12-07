@@ -80,12 +80,15 @@ button.primary { background: #14532d; border-color: #166534; }
 
 .layout {
   flex: 1; min-height: 0;
-  display: grid; grid-template-columns: 260px 1fr 340px; gap: 8px; padding: 8px;
+  display: grid; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: auto minmax(0, 1fr); gap: 8px; padding: 8px;
 }
+.layout > .stage { grid-column: 1; grid-row: 1; }
+.layout > .chat { grid-column: 1; grid-row: 2; }
+.layout > .artifacts { grid-column: 2; grid-row: 1 / span 2; }
 .stage, .chat, .artifacts { background: var(--panel); border-radius: var(--radius); min-height: 0; }
 
 /* ---- 参加者（キャラクター） ---- */
-.stage { overflow-y: auto; padding: 8px; }
+.stage { padding: 4px; overflow: hidden; background: radial-gradient(ellipse at 50% 58%, #22304a 0%, #0f172a 62%, #0b1120 100%); }
 .seats { display: grid; gap: 8px; }
 .seat {
   display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 10px;
@@ -195,7 +198,14 @@ button.primary { background: #14532d; border-color: #166534; }
 
 @media (max-width: 1000px) {
   .layout { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr) auto; gap: 6px; padding: 6px; }
-  .stage { overflow-x: auto; overflow-y: hidden; padding: 6px; }
+  .layout > .stage, .layout > .chat, .layout > .artifacts { grid-column: 1; grid-row: auto; }
+  .stage { padding: 2px; }
+  .st-box { width: min(100%, calc(38dvh * 800 / 535)); }
+  .st-plate { font-size: 10px; padding: 1px 6px; }
+  .st-bubble { font-size: 12px; max-width: 62%; padding: 5px 9px; }
+  .st-bubble-name { font-size: 10px; }
+  .st-shelf { padding: 3px 5px; }
+  .st-shelf-title { font-size: 9px; }
   .seats { grid-auto-flow: column; grid-auto-columns: 76px; gap: 6px; }
   .seat { flex-direction: column; text-align: center; gap: 2px; padding: 6px 2px; }
   .seat .meta { width: 100%; }
@@ -238,3 +248,75 @@ button.primary { background: #14532d; border-color: #166534; }
 .pc-buttons .pc-approve { background: #16a34a; }
 .pc-buttons .pc-reject { background: #dc2626; }
 .pc-buttons button:disabled { opacity: .5; }
+
+/* ---- 会議の舞台（井戸のまわりの7人） ---- */
+.st-box { position: relative; width: min(100%, calc(50vh * 800 / 535)); margin: 0 auto; aspect-ratio: 800 / 535; }
+.st-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.st-overlay { position: absolute; inset: 0; pointer-events: none; }
+.st-ch { transition: transform .9s cubic-bezier(.25,.8,.25,1), opacity .4s, filter .4s; }
+.st-ch.st-dim { opacity: .75; }
+.st-ch.st-offline { opacity: .35; filter: grayscale(1); }
+.st-body { transform-box: fill-box; transform-origin: 50% 100%; animation: st-breathe 3.2s ease-in-out infinite; }
+.st-pupil { transition: transform .35s ease; }
+.st-lid { transform-box: fill-box; transform-origin: 50% 0; animation: st-blink 5s infinite; }
+.st-mouth { transform-box: fill-box; transform-origin: 50% 50%; }
+.st-speaking .st-mouth { animation: st-talk .17s ease-in-out infinite alternate; }
+.st-glow { opacity: 0; transition: opacity .4s; }
+.st-speaking .st-glow { opacity: .75; }
+.st-think { opacity: 0; transition: opacity .3s; }
+.st-thinking .st-think { opacity: 1; }
+.st-thinking .st-gear { transform-box: fill-box; transform-origin: 50% 50%; animation: st-spin 1.6s linear infinite; }
+.st-tool { opacity: 0; }
+.st-building .st-tool { opacity: 1; }
+.st-building .st-hammer { transform-box: fill-box; transform-origin: 85% 85%; animation: st-hammer .32s ease-in-out infinite alternate; }
+.st-building .st-spark { animation: st-spark .32s ease-out infinite; }
+.st-badge { opacity: 0; transition: opacity .3s; transform-box: fill-box; transform-origin: 50% 50%; }
+.st-badge-on .st-badge { opacity: 1; animation: st-pop .4s cubic-bezier(.2,1.6,.3,1) 1; }
+/* 動作 */
+.st-hop .st-body { animation: st-hop .45s ease-out 1; }
+.st-walk .st-body { animation: st-walk .3s ease-in-out infinite alternate; }
+.st-agree .st-body { animation: st-nod .5s ease-in-out 3; }
+.st-disagree .st-body { animation: st-shake .35s ease-in-out 3; }
+.st-surprise .st-body { animation: st-hop .4s ease-out 2; }
+.st-question .st-body { transform: rotate(-6deg); transition: transform .4s; }
+/* 井戸 */
+.st-well-light { animation: st-well 4s ease-in-out infinite; }
+.st-making .st-well-light { animation: st-making .5s ease-in-out infinite alternate; }
+.st-swirl { opacity: 0; transition: opacity .4s; }
+.st-making .st-swirl { opacity: 1; }
+.st-swirl circle { animation: st-rise 1.4s ease-in infinite; }
+.st-product { transition: transform .9s cubic-bezier(.2,1.4,.3,1), opacity .4s; }
+/* 文字（HTML） */
+.st-plate { position: absolute; transform: translate(-50%, -50%); background: #0f172a; color: #fff; border: 2px solid var(--c); border-radius: 999px; padding: 1px 10px; font-size: 12px; font-weight: 800; white-space: nowrap; transition: left .9s cubic-bezier(.25,.8,.25,1), top .9s cubic-bezier(.25,.8,.25,1), background .3s, opacity .3s; }
+.st-plate.on { background: var(--c); }
+.st-plate.off { opacity: .5; }
+.st-plate.err { border-style: dashed; border-color: #f87171; }
+.st-plate.away { opacity: .7; }
+.st-bubble { position: absolute; z-index: 3; transform: translate(-50%, -100%); max-width: 46%; background: #fff; color: #0f172a; border: 2.5px solid #0f172a; border-radius: 14px; padding: 6px 12px; font-size: 14px; font-weight: 700; line-height: 1.35; box-shadow: 0 3px 8px #0007; opacity: 0; transition: opacity .3s, left .6s, top .6s; }
+.st-bubble.show { opacity: 1; }
+.st-bubble::after { content: ''; position: absolute; left: 50%; bottom: -10px; margin-left: -8px; border: 8px solid transparent; border-top-color: #0f172a; border-bottom: 0; }
+.st-bubble-name { font-size: 11px; font-weight: 800; }
+.st-product-label { position: absolute; left: 50%; top: 47%; transform: translate(-50%, 0) scale(.6); background: #0f172a; color: #fff; border: 2px solid #fde68a; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 800; white-space: nowrap; opacity: 0; transition: opacity .3s, transform .5s cubic-bezier(.2,1.6,.3,1); max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
+.st-product-label.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+.st-shelf { position: absolute; right: 1%; bottom: 2%; background: #0b1120d9; border: 1px solid #334155; border-radius: 10px; padding: 4px 8px; pointer-events: auto; display: none; }
+.st-shelf.has { display: block; }
+.st-shelf-title { font-size: 10px; color: #94a3b8; font-weight: 700; }
+.st-shelf-items { display: flex; gap: 2px; }
+.st-item { background: none; border: 0; padding: 2px; min-height: 0; cursor: pointer; border-radius: 6px; }
+.st-item:hover { background: #1e293b; }
+.st-new { animation: st-pop .5s cubic-bezier(.2,1.6,.3,1) 1; }
+.msg.flash .bubble { outline: 3px solid #fde68a; }
+@keyframes st-breathe { 0%,100% { transform: scaleY(1); } 50% { transform: scaleY(1.02); } }
+@keyframes st-blink { 0%,92%,100% { transform: scaleY(0); } 95% { transform: scaleY(1); } }
+@keyframes st-talk { from { transform: scaleY(.3); } to { transform: scaleY(1.3); } }
+@keyframes st-spin { to { transform: rotate(360deg); } }
+@keyframes st-hammer { from { transform: rotate(-35deg); } to { transform: rotate(18deg); } }
+@keyframes st-spark { from { opacity: 1; transform: translate(0,0) scale(1); } to { opacity: 0; transform: translate(6px,-10px) scale(.4); } }
+@keyframes st-hop { 0% { transform: translateY(0); } 40% { transform: translateY(-12px); } 100% { transform: translateY(0); } }
+@keyframes st-walk { from { transform: translateY(0) rotate(-3deg); } to { transform: translateY(-5px) rotate(3deg); } }
+@keyframes st-nod { 0%,100% { transform: rotate(0); } 50% { transform: translateY(4px) rotate(2deg); } }
+@keyframes st-shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-5px) rotate(-3deg); } 75% { transform: translateX(5px) rotate(3deg); } }
+@keyframes st-pop { from { transform: scale(0); } to { transform: scale(1); } }
+@keyframes st-well { 0%,100% { opacity: .75; } 50% { opacity: 1; } }
+@keyframes st-making { from { opacity: .8; } to { opacity: 1; } }
+@keyframes st-rise { 0% { transform: translateY(0); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(-70px); opacity: 0; } }

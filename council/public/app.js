@@ -1,4 +1,5 @@
 // KEMY AI井戸端会議 クライアント（PC・iPhone Safari 共通）
+import { createStage, gestureOf } from './stage.js';
 const $ = (id) => document.getElementById(id);
 
 let state = null;
@@ -99,6 +100,11 @@ function handleEvent(ev) {
       if (p) Object.assign(p, { lastReplyAt: ev.message.ts, lastError: undefined, verifiedAt: p.verifiedAt || ev.message.ts });
     }
     appendMessage(ev.message);
+    if (ev.message.speaker !== 'system') showLine(ev.message);
+    if (state.thinking === ev.message.speaker) state.thinking = null; // 返事が来たら「考え中」は終わり
+    else if (ev.message.forAi && PC_RESULT.test(ev.message.text)) {
+      stage.produce({ kind: 'pc', label: 'PC操作の結果', open: { type: 'msg', id: ev.message.id } });
+    }
     speakMessage(ev.message);
     renderSeats();
   } else if (ev.type === 'status') {
@@ -117,8 +123,10 @@ function handleEvent(ev) {
     showApproval(ev.suggested);
   } else if (ev.type === 'pc-actions') {
     renderPcActions(ev.actions);
+    renderSeats();
   } else if (ev.type === 'artifact') {
     state.artifacts.push(ev.artifact);
+    stage.produce({ kind: 'web', label: ev.artifact.title, open: { type: 'artifact', id: ev.artifact.id } });
     renderArtifacts();
     selectArtifact(ev.artifact.id);
   }
@@ -190,6 +198,7 @@ function renderAll() {
   loadPcActions();
   renderStatus();
   renderSeats();
+  fillShelf();
   $('log').innerHTML = '';
   state.messages.forEach(appendMessage);
   renderArtifacts();
@@ -212,47 +221,59 @@ function renderStatus() {
   $('status').className = `status ${state.status}`;
 }
 
+// ---------- 会議の舞台（井戸のまわりの7人） ----------
+const stage = createStage($('stage-box'), { onOpen: openProduct });
+// 吹き出しに出す発言（声がオフの時は、発言が来てから少しの間だけ出す）
+let shown = { id: null, line: '', timer: null };
+const PC_RESULT = /^PC操作の結果/;
+
+function bubbleLine(text) {
+  const t = String(text || '').replace(/```[\s\S]*?```/g, '').replace(/\s+/g, ' ').trim();
+  const first = t.split(/(?<=[。！？!?])/)[0] || t;
+  return first.length > 42 ? `${first.slice(0, 41)}…` : first;
+}
+function showLine(m) {
+  clearTimeout(shown.timer);
+  shown = { id: m.speaker, line: bubbleLine(m.text), msg: m, timer: null };
+  const ms = Math.min(10000, Math.max(4000, m.text.length * 120));
+  shown.timer = setTimeout(() => { if (speakingId !== shown.id) { shown = { id: null, line: '', timer: null }; renderSeats(); } }, ms);
+}
 function renderSeats() {
-  const seats = $('seats');
-  seats.innerHTML = '';
-  for (const p of state.participants) {
-    const el = document.createElement('div');
-    el.className = 'seat';
-    el.dataset.id = p.id;
-    el.style.setProperty('--c', p.color);
-    if (!p.connected) el.classList.add('offline');
-    if (state.thinking === p.id) el.classList.add('thinking');
-    if (speakingId === p.id) el.classList.add('speaking');
-    const lastMsg = [...state.messages].reverse().find((m) => m.speaker === p.id);
-    if (lastMsg?.mood) el.classList.add(`mood-${lastMsg.mood}`);
-    let stateText;
-    let err = false;
-    if (p.id === 'human') stateText = '参加中';
-    else if (!p.connected && p.verifiedAt) stateText = '実返信確認済み・いまは不在';
-    else if (!p.connected) stateText = '未接続';
-    else if (state.thinking === p.id) stateText = '考え中…';
-    else if (p.remote) stateText = `会議室APIで参加中（${new Date(p.remote.lastSeenAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}）`;
-    else if (p.lastError) {
-      stateText = `エラー：${p.lastError.slice(0, 40)}`;
-      err = true;
-    } else if (p.verifiedAt) stateText = '実返信確認済み';
-    else stateText = '接続設定あり（未確認）';
-    el.innerHTML = `
-      <div class="avatar" style="--c:${p.color}">
-        <span class="brow l"></span><span class="brow r"></span>
-        <span class="eye l"></span><span class="eye r"></span><span class="mouth"></span>
-        ${p.moderator ? '<span class="badge" title="司会">🎙</span>' : ''}
-      </div>
-      <div class="meta">
-        <div class="name"></div>
-        <div class="title"></div>
-        <div class="state${err ? ' err' : ''}"></div>
-      </div>`;
-    el.querySelector('.name').textContent = p.name;
-    el.querySelector('.title').textContent = p.title;
-    el.querySelector('.state').textContent = stateText;
-    if (p.model) el.title = `${p.transport || 'API'} / ${p.model}`;
-    seats.appendChild(el);
+  if (!state) return;
+  const running = pcActions.find((a) => a.status === 'running');
+  const speaker = speakingId || shown.id;
+  const msg = speaker === shown.id ? shown.msg : [...state.messages].reverse().find((m) => m.speaker === speaker);
+  const gesture = msg ? gestureOf(msg.text) : 'talk';
+  // 「作ります」と言った人は、話している間ハンマーを持つ
+  const building = running?.by || (state.building ? 'chatgpt' : null) || (gesture === 'build' ? speaker : null);
+  stage.update({
+    participants: state.participants,
+    speaker,
+    thinking: state.thinking || null,
+    building,
+    gesture,
+    key: msg?.id,
+    line: (msg && bubbleLine(msg.text)) || (building ? (running ? 'PCで作業しています…' : '試作品を作っています…') : ''),
+  });
+}
+/** 会議を読み込んだ時に、これまでに作ったものを棚に並べる（動きなし） */
+function fillShelf() {
+  stage.clearShelf();
+  const list = [
+    ...state.artifacts.map((a) => ({ ts: a.ts, kind: 'web', label: a.title, open: { type: 'artifact', id: a.id } })),
+    ...state.messages.filter((m) => m.speaker === 'system' && m.forAi && PC_RESULT.test(m.text))
+      .map((m) => ({ ts: m.ts, kind: 'pc', label: 'PC操作の結果', open: { type: 'msg', id: m.id } })),
+  ].sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts)).slice(-6);
+  for (const it of list) stage.produce(it, { animate: false });
+}
+function openProduct(open) {
+  if (!open) return;
+  if (open.type === 'artifact') {
+    selectArtifact(open.id);
+    document.querySelector('.artifacts')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } else if (open.type === 'msg') {
+    const el = document.querySelector(`.msg[data-mid="${CSS.escape(open.id)}"]`);
+    if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1600); }
   }
 }
 
@@ -267,6 +288,7 @@ function appendMessage(m) {
   const isSystem = m.speaker === 'system';
   const p = isSystem ? null : participant(m.speaker);
   el.className = `msg ${m.speaker === 'human' ? 'human' : ''} ${isSystem ? 'system' : ''}`;
+  el.dataset.mid = m.id;
   el.style.setProperty('--c', p?.color || '#888');
   const time = new Date(m.ts).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
   const text = escapeHtml(m.text).replace(/@([A-Za-z]+)/g, '<span class="mention">@$1</span>');
@@ -709,7 +731,7 @@ function playNext() {
 
 function setSpeaking(id) {
   speakingId = id;
-  document.querySelectorAll('.seat').forEach((el) => el.classList.toggle('speaking', el.dataset.id === id));
+  renderSeats();
 }
 
 function stopSpeech() {

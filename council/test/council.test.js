@@ -1424,3 +1424,19 @@ test('「止めるまで続ける」：最大発言数で止まらず、停止�
   assert.equal(c.continuous, false);
   assert.equal(c.state.status, 'stopped');
 });
+
+test('アプリアイコンとマニフェストは合言葉なしで正しい種類で返す', async () => {
+  const { server } = createApp({ env: { COUNCIL_TOKEN: 't' }, dataDir: tmpDir(), call: async () => ({ text: 'x' }) });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const png = await fetch(`${base}/icons/apple-touch-icon.png`);
+    assert.equal(png.status, 200);
+    assert.equal(png.headers.get('content-type'), 'image/png');
+    const mf = await fetch(`${base}/manifest.webmanifest`);
+    assert.equal(mf.headers.get('content-type'), 'application/manifest+json');
+    assert.equal((await mf.json()).short_name, '井戸端会議');
+  } finally {
+    server.close();
+  }
+});
