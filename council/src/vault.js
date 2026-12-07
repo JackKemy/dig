@@ -44,7 +44,7 @@ function psArgs(action) {
 function dpapi(action, input) {
   if (process.platform !== 'win32') throw new Error('暗号化保存はWindowsでのみ使えます');
   const r = cp.spawnSync('powershell.exe', psArgs(action), {
-    encoding: 'utf8', input, maxBuffer: 16384, timeout: 30000, windowsHide: true,
+    encoding: 'utf8', input, maxBuffer: 16384, timeout: 90000, windowsHide: true,
   });
   if (r.error || r.status !== 0) throw new Error(`DPAPIの${action === 'encrypt' ? '暗号化' : '復号'}に失敗しました`);
   return r.stdout;
@@ -84,14 +84,18 @@ export function forgetKey(provider, { dir = VAULT_DIR } = {}) {
 export function applyVaultKeys(env, envNames, { dir = VAULT_DIR, unprotect, log = () => {} } = {}) {
   for (const [provider, envName] of Object.entries(envNames)) {
     if (env[envName]) continue;
-    try {
-      const key = loadKey(provider, { dir, unprotect });
-      if (key) {
-        env[envName] = key;
-        log(`  ${provider}: 暗号化保存のキーを使用`);
+    // PCが混んでいると復号が時間切れになることがあるので、3回まで試す
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const key = loadKey(provider, { dir, unprotect });
+        if (key) {
+          env[envName] = key;
+          log(`  ${provider}: 暗号化保存のキーを使用`);
+        }
+        break;
+      } catch (err) {
+        if (attempt === 3) log(`  ${provider}: 暗号化保存のキーを読めませんでした（${err.message}）`);
       }
-    } catch (err) {
-      log(`  ${provider}: 暗号化保存のキーを読めませんでした（${err.message}）`);
     }
   }
 }

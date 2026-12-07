@@ -114,14 +114,28 @@ export function resolveOfficialVoices(env, designed = {}) {
     if (!spec && designed[agent.id]) spec = { provider: 'gemini', voiceId: designed[agent.id] };
     if (!spec) spec = agent.voice?.official || null;
     if (!spec || spec.off) continue;
-    const def = TTS_PROVIDERS[spec.provider];
-    if (!def || !env[def.keyEnv]) continue;
+    let def = TTS_PROVIDERS[spec.provider];
+    const envBackup = env[`VOICE_BACKUP_${agent.id.toUpperCase()}`];
+    const backup = envBackup ? parseVoiceSpec(envBackup) : agent.voice?.backup || null;
+    let mainTune;
+    let onlyBackup = false;
+    if (!def || !env[def.keyEnv]) {
+      // いつもの声の鍵がない時（鍵を読めなかった時など）は、予備の声（PCの声）をいつもの声にする。
+      // 端末の機械の声にはしない
+      const bdef = backup?.provider && TTS_PROVIDERS[backup.provider];
+      if (!bdef || !env[bdef.keyEnv]) continue;
+      spec = backup;
+      def = bdef;
+      mainTune = envBackup ? undefined : backup.tune;
+      onlyBackup = true;
+    }
     const isDesigned = spec.voiceId.startsWith('voice_');
     const own = spec.provider === agent.provider; // そのAIを作った会社自身の声か
     const local = spec.provider === 'aivis';
     out[agent.id] = {
       provider: spec.provider,
       voiceId: spec.voiceId,
+      ...(mainTune ? { tune: mainTune } : {}),
       direction: agent.voice?.direction,
       tag: isDesigned || local ? '専用の声' : own ? '公式の声' : '合成音声',
       label: isDesigned
@@ -131,10 +145,8 @@ export function resolveOfficialVoices(env, designed = {}) {
     };
     // 予備の声：いつもの声が1日の上限に達した時に使う（例 VOICE_BACKUP_GROK=aivis:888753760）
     // 設定（VOICE_BACKUP_<AI>）がなければ agents.js の予備の声を使う。off で予備なし
-    const envBackup = env[`VOICE_BACKUP_${agent.id.toUpperCase()}`];
-    const backup = envBackup ? parseVoiceSpec(envBackup) : agent.voice?.backup || null;
     // 保存の形式（wav・mp3）が同じ声だけを予備にできる
-    if (backup?.provider && env[TTS_PROVIDERS[backup.provider].keyEnv] && TTS_PROVIDERS[backup.provider].ext === def.ext) {
+    if (!onlyBackup && backup?.provider && env[TTS_PROVIDERS[backup.provider].keyEnv] && TTS_PROVIDERS[backup.provider].ext === def.ext) {
       out[agent.id].backup = { provider: backup.provider, voiceId: backup.voiceId, tune: envBackup ? undefined : backup.tune };
     }
   }
@@ -232,7 +244,9 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     }
   };
   /** いま使う声。上限中（回数の上限・1日の金額の上限）は予備の声 */
-  const currentVoice = (ov) => (ov.backup && (useBackup(ov) || (yenPerChar(ov.provider) > 0 && overBudget())) ? ov.backup : ov);
+  // いつもの声の鍵がない時（鍵を読めなかった時など）も、予備の声を使う
+  const noKey = (ov) => !env[TTS_PROVIDERS[ov.provider]?.keyEnv];
+  const currentVoice = (ov) => (ov.backup && (noKey(ov) || useBackup(ov) || (yenPerChar(ov.provider) > 0 && overBudget())) ? ov.backup : ov);
   /** 1文ずつ作るかどうか：PC内の音声合成（遅い）を使う時だけ。Google は回数で数えるので1回にまとめる */
   const speechParts = (agentId, text) => {
     const ov = officialVoice[agentId];

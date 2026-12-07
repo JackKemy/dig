@@ -1477,3 +1477,14 @@ test('声の待ちは、停止するとすぐ終わる', async () => {
     server.close();
   }
 });
+
+test('いつもの声の鍵がない時は、PCの声（AivisSpeech）をいつもの声にする（端末の機械の声にしない）', () => {
+  const v = resolveOfficialVoices({ AIVIS_URL: 'http://127.0.0.1:10101' });
+  assert.equal(v.grok.provider, 'aivis');
+  assert.equal(v.grok.voiceId, '1310138976');
+  assert.ok(v.grok.tune);
+  assert.equal(v.grok.backup, undefined);
+  assert.equal(v.grok.tag, '専用の声');
+  // 鍵もPCの声もなければ、声は設定しない
+  assert.equal(resolveOfficialVoices({}).grok, undefined);
+});
