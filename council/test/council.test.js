@@ -1440,3 +1440,51 @@ test('アプリアイコンとマニフェストは合言葉なしで正しい�
     server.close();
   }
 });
+
+test('声を流している画面があれば、声が流れ終わるまで次のAIは話さない', async () => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  let waits = 0;
+  const call = scripted((id) => `${id}の意見`);
+  const c = new Council({ call, isConnected: ALL, maxTurns: 3, turnDelayMs: 0, waitVoice: async () => { waits++; await gate; } });
+  c.humanSays('話そう');
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(call.calls.length, 1); // 1人目の声が流れ終わるまで、2人目は待つ
+  release();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(call.calls.length, 3);
+  assert.equal(waits, 2);
+});
+
+test('声の待ちは、停止するとすぐ終わる', async () => {
+  const { server, council } = createApp({ env: { COUNCIL_TOKEN: 't', COUNCIL_REQUIRE_APPROVAL: 'false', OPENAI_API_KEY: 'x' }, dataDir: tmpDir(), call: async (id) => ({ text: `${id}です${Math.random()}`, model: 't' }) });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const h = { authorization: 'Bearer t', 'content-type': 'application/json' };
+  try {
+    // 画面が「まだ流していない声が3つある」と知らせる
+    assert.equal((await fetch(`${base}/api/voice-status`, { method: 'POST', headers: h, body: JSON.stringify({ client: 'a', pending: 3 }) })).status, 200);
+    council.updateSettings({ maxTurns: 3, turnDelayMs: 0 });
+    council.humanSays('話そう');
+    await new Promise((r) => setTimeout(r, 2500));
+    const aiCount = () => council.state.messages.filter((m) => m.speaker !== 'human' && m.speaker !== 'system').length;
+    assert.equal(aiCount(), 1); // 声を待っている
+    council.stop();
+    await new Promise((r) => setTimeout(r, 700));
+    assert.equal(council.state.status, 'stopped');
+    assert.equal(aiCount(), 1);
+  } finally {
+    server.close();
+  }
+});
+
+test('いつもの声の鍵がない時は、PCの声（AivisSpeech）をいつもの声にする（端末の機械の声にしない）', () => {
+  const v = resolveOfficialVoices({ AIVIS_URL: 'http://127.0.0.1:10101' });
+  assert.equal(v.grok.provider, 'aivis');
+  assert.equal(v.grok.voiceId, '1310138976');
+  assert.ok(v.grok.tune);
+  assert.equal(v.grok.backup, undefined);
+  assert.equal(v.grok.tag, '専用の声');
+  // 鍵もPCの声もなければ、声は設定しない
+  assert.equal(resolveOfficialVoices({}).grok, undefined);
+});

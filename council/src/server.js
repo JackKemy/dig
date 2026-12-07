@@ -114,14 +114,28 @@ export function resolveOfficialVoices(env, designed = {}) {
     if (!spec && designed[agent.id]) spec = { provider: 'gemini', voiceId: designed[agent.id] };
     if (!spec) spec = agent.voice?.official || null;
     if (!spec || spec.off) continue;
-    const def = TTS_PROVIDERS[spec.provider];
-    if (!def || !env[def.keyEnv]) continue;
+    let def = TTS_PROVIDERS[spec.provider];
+    const envBackup = env[`VOICE_BACKUP_${agent.id.toUpperCase()}`];
+    const backup = envBackup ? parseVoiceSpec(envBackup) : agent.voice?.backup || null;
+    let mainTune;
+    let onlyBackup = false;
+    if (!def || !env[def.keyEnv]) {
+      // いつもの声の鍵がない時（鍵を読めなかった時など）は、予備の声（PCの声）をいつもの声にする。
+      // 端末の機械の声にはしない
+      const bdef = backup?.provider && TTS_PROVIDERS[backup.provider];
+      if (!bdef || !env[bdef.keyEnv]) continue;
+      spec = backup;
+      def = bdef;
+      mainTune = envBackup ? undefined : backup.tune;
+      onlyBackup = true;
+    }
     const isDesigned = spec.voiceId.startsWith('voice_');
     const own = spec.provider === agent.provider; // そのAIを作った会社自身の声か
     const local = spec.provider === 'aivis';
     out[agent.id] = {
       provider: spec.provider,
       voiceId: spec.voiceId,
+      ...(mainTune ? { tune: mainTune } : {}),
       direction: agent.voice?.direction,
       tag: isDesigned || local ? '専用の声' : own ? '公式の声' : '合成音声',
       label: isDesigned
@@ -131,10 +145,8 @@ export function resolveOfficialVoices(env, designed = {}) {
     };
     // 予備の声：いつもの声が1日の上限に達した時に使う（例 VOICE_BACKUP_GROK=aivis:888753760）
     // 設定（VOICE_BACKUP_<AI>）がなければ agents.js の予備の声を使う。off で予備なし
-    const envBackup = env[`VOICE_BACKUP_${agent.id.toUpperCase()}`];
-    const backup = envBackup ? parseVoiceSpec(envBackup) : agent.voice?.backup || null;
     // 保存の形式（wav・mp3）が同じ声だけを予備にできる
-    if (backup?.provider && env[TTS_PROVIDERS[backup.provider].keyEnv] && TTS_PROVIDERS[backup.provider].ext === def.ext) {
+    if (!onlyBackup && backup?.provider && env[TTS_PROVIDERS[backup.provider].keyEnv] && TTS_PROVIDERS[backup.provider].ext === def.ext) {
       out[agent.id].backup = { provider: backup.provider, voiceId: backup.voiceId, tune: envBackup ? undefined : backup.tune };
     }
   }
@@ -232,7 +244,9 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     }
   };
   /** いま使う声。上限中（回数の上限・1日の金額の上限）は予備の声 */
-  const currentVoice = (ov) => (ov.backup && (useBackup(ov) || (yenPerChar(ov.provider) > 0 && overBudget())) ? ov.backup : ov);
+  // いつもの声の鍵がない時（鍵を読めなかった時など）も、予備の声を使う
+  const noKey = (ov) => !env[TTS_PROVIDERS[ov.provider]?.keyEnv];
+  const currentVoice = (ov) => (ov.backup && (noKey(ov) || useBackup(ov) || (yenPerChar(ov.provider) > 0 && overBudget())) ? ov.backup : ov);
   /** 1文ずつ作るかどうか：PC内の音声合成（遅い）を使う時だけ。Google は回数で数えるので1回にまとめる */
   const speechParts = (agentId, text) => {
     const ov = officialVoice[agentId];
@@ -272,14 +286,17 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
       council.persist();
     };
     const make = (v) => {
-      const run = () => tts({ provider: v.provider, text, voiceId: v.voiceId, direction: ov.direction, tune: v.tune, language: 'ja', signal: AbortSignal.timeout(v.provider === 'aivis' ? 180000 : 60000) });
+      const run = () => tts({ provider: v.provider, text, voiceId: v.voiceId, direction: ov.direction, tune: v.tune, language: 'ja', signal: AbortSignal.timeout(v.provider === 'aivis' ? 600000 : 60000) });
       if (v.provider !== 'aivis') return run();
       const tag = v === voice ? file : store.audioPath(keyOf(v), TTS_PROVIDERS[v.provider].ext);
       return serial(run, { priority, tag });
     };
     const fromBackup = () => make(ov.backup).catch((e) => {
-      // AivisSpeech が閉じている（つながらない）時は、理由が分かるように知らせる
-      if (ov.backup.provider === 'aivis' && !e.status) throw httpError(503, 'PCの声のソフト（AivisSpeech）が起動していません');
+      if (ov.backup.provider === 'aivis' && !e.status && !e.skipped) {
+        // 時間切れ（PCが混んでいて声を作るのが遅い）と、つながらない（ソフトが閉じている）を分けて知らせる
+        if (e.name === 'TimeoutError') throw httpError(504, 'PCの声のソフト（AivisSpeech）の返事が遅すぎます（PCが混んでいます）');
+        throw httpError(503, 'PCの声のソフト（AivisSpeech）が起動していません');
+      }
       throw e;
     });
     let usedBackup = voice !== ov;
@@ -336,8 +353,30 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
       return ensureAudio(m.speaker, part, `msg-${m.id}-p${i}`);
     }), Promise.resolve()).catch(() => {});
   }
+  // 声を流している画面の様子（まだ流していない声がいくつあるか）。画面ごとに、最後の知らせだけ覚える
+  const voiceClients = new Map();
+  const VOICE_WAIT_MAX = Number(env.VOICE_WAIT_MAX_MS) || 120000;
+  const voicePending = () => {
+    let n = 0;
+    for (const [id, v] of voiceClients) {
+      if (Date.now() - v.at > 30000) voiceClients.delete(id);
+      else n += v.pending;
+    }
+    return n;
+  };
+  /** 声が流れ終わるまで待つ（最大2分。止めたらすぐ戻る） */
+  const waitVoice = async (cancelled) => {
+    const started = Date.now();
+    voicePending();
+    // 声を流している画面があれば、新しい発言の声が並ぶのを少し待ってから確かめる
+    if (voiceClients.size) await new Promise((r) => setTimeout(r, 1500));
+    while (voicePending() > 0 && !cancelled() && Date.now() - started < VOICE_WAIT_MAX) {
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  };
   const council = new Council({
     store,
+    waitVoice: env.VOICE_WAIT === 'off' ? null : waitVoice,
     isConnected: (id) => isConfigured(providerOf(id)),
     call: call || ((id, req) => {
       const cfg = providerOf(id);
@@ -542,7 +581,7 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
       let made;
       try {
         // 画面から頼まれた声は「今から流す」ので優先する
-        made = await ensureAudio(agentId, text, key, { priority: msgId ? 1 : 0 });
+        made = await ensureAudio(agentId, text, key, { priority: 1 });
       } catch (err) {
         return send(res, err.httpStatus || 502, { error: err.message });
       }
@@ -599,6 +638,14 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
           const r = pc.reject(String(body.id || ''));
           if (r.error) return send(res, r.status, { error: r.error });
           council.addMessage({ speaker: 'system', forAi: true, text: `PC操作は却下されました（${getAgent(r.action.by)?.name || r.action.by}の依頼）：${redactSecrets(r.action.command, secrets()).slice(0, 200)}` });
+          return send(res, 200, { ok: true });
+        }
+        case '/api/voice-status': {
+          // 画面から「まだ流していない声の数」を受け取る（声を待ってから次の人が話すため）
+          const id = String(body.client || '').slice(0, 40);
+          if (!id) return send(res, 400, { error: 'client required' });
+          const pending = Math.max(0, Math.min(50, Math.round(Number(body.pending) || 0)));
+          voiceClients.set(id, { pending, at: Date.now() });
           return send(res, 200, { ok: true });
         }
         case '/api/client-log': {
