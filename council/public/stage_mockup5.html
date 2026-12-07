@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>会議の舞台（見本5・夕焼けの屋上）— KEMY AI井戸端会議</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0a0610; color: #fff; font-family: -apple-system, "Hiragino Sans", "Noto Sans CJK JP", sans-serif; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 14px; }
+  h1 { font-size: 18px; margin: 4px 0 2px; }
+  .lead { font-size: 13px; color: #c4b5fd; margin: 0 0 10px; }
+  .stage { position: relative; border-radius: 16px; overflow: hidden; box-shadow: 0 0 0 3px #000, 0 10px 40px #000a; }
+  svg { display: block; width: 100%; height: auto; }
+  .sub { position: absolute; left: 0; right: 0; bottom: 2.5%; text-align: center; font-weight: 700; font-size: clamp(13px, 2.4vw, 20px); text-shadow: 0 2px 0 #000, 0 0 6px #000, 0 0 2px #000; padding: 0 6%; }
+  .sub b { margin-right: .4em; }
+
+  .ch { transition: transform .6s cubic-bezier(.2,.8,.2,1), filter .5s; }
+  .ch .rim { opacity: .55; transition: opacity .4s; }
+  .ch.speaking .rim { opacity: 1; }
+  .ch.dim { filter: brightness(.55); }
+  .ch .spot { opacity: 0; transition: opacity .5s; }
+  .ch.speaking .spot { opacity: .5; }
+  .ch .fig { transform-box: fill-box; transform-origin: 50% 100%; animation: idle 4s ease-in-out infinite; }
+  .ch.speaking .fig { animation: nod 1.4s ease-in-out infinite; }
+  .ch .phone { opacity: 0; } .ch.thinking .phone { opacity: 1; }
+  .ch .laptop { opacity: 0; } .ch.building .laptop { opacity: 1; }
+  .ch.building .laptop .bar { animation: prog 2.6s ease-in-out infinite; }
+  .banner { transition: transform .45s cubic-bezier(.2,.9,.2,1.2), opacity .3s; }
+  .palm { transform-box: fill-box; transform-origin: 50% 100%; animation: sway 6s ease-in-out infinite; }
+  .well { animation: well 4s ease-in-out infinite; }
+  .heli { animation: heli 18s linear infinite; }
+  @keyframes idle { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-1.5px); } }
+  @keyframes nod { 0%,100% { transform: translateY(0) rotate(0); } 30% { transform: translateY(-2px) rotate(-1.2deg); } 60% { transform: translateY(0) rotate(1deg); } }
+  @keyframes prog { from { width: 4px; } to { width: 54px; } }
+  @keyframes sway { 0%,100% { transform: rotate(-1.5deg); } 50% { transform: rotate(1.5deg); } }
+  @keyframes well { 0%,100% { opacity: .75; } 50% { opacity: 1; } }
+  @keyframes heli { from { transform: translateX(-120px); } to { transform: translateX(980px); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>会議の舞台（見本5・夕焼けの屋上）</h1>
+  <p class="lead">夕焼けの街を見下ろす屋上で、6人とあなたが光る井戸のテーブルを囲みます。話す人にスポットが当たり、名前の帯が出て、画面の下に字幕が出ます。人物はすべてオリジナルで、話している内容は例です。</p>
+  <div class="stage">
+    <svg id="scene" viewBox="0 0 900 540" aria-label="会議の舞台">
+      <defs>
+        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#2a1052"/><stop offset=".38" stop-color="#8a2a6b"/><stop offset=".62" stop-color="#ef6a3a"/><stop offset=".8" stop-color="#ffb347"/><stop offset="1" stop-color="#ffd27a"/>
+        </linearGradient>
+        <radialGradient id="sun" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff6d0"/><stop offset=".5" stop-color="#ffcf6b"/><stop offset="1" stop-color="#ff9a3c" stop-opacity="0"/></radialGradient>
+        <linearGradient id="roof" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1a2e"/><stop offset="1" stop-color="#0c0710"/></linearGradient>
+        <radialGradient id="wellg" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fffbe6"/><stop offset=".45" stop-color="#f59e0b"/><stop offset="1" stop-color="#5a2304"/></radialGradient>
+        <linearGradient id="haze" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9a3c" stop-opacity="0"/><stop offset="1" stop-color="#ff9a3c" stop-opacity=".35"/></linearGradient>
+        <filter id="blur"><feGaussianBlur stdDeviation="10"/></filter>
+        <filter id="blur3"><feGaussianBlur stdDeviation="3"/></filter>
+      </defs>
+      <!-- 空と太陽 -->
+      <rect width="900" height="540" fill="url(#sky)"/>
+      <circle cx="640" cy="250" r="150" fill="url(#sun)"/>
+      <circle cx="640" cy="250" r="46" fill="#fff2c2" opacity=".95"/>
+      <g fill="#3a1440" opacity=".35"><rect x="0" y="120" width="900" height="3"/><rect x="0" y="150" width="900" height="2"/></g>
+      <!-- ヘリコプター -->
+      <g class="heli" fill="#1a0b1f"><rect x="0" y="86" width="26" height="9" rx="4"/><rect x="24" y="89" width="22" height="3"/><rect x="-6" y="82" width="40" height="2"/><rect x="8" y="95" width="2" height="4"/><rect x="2" y="99" width="16" height="2"/></g>
+      <!-- 遠くのビル（2段） -->
+      <g id="far" fill="#5a2a5e" opacity=".75"></g>
+      <rect y="300" width="900" height="80" fill="url(#haze)"/>
+      <g id="near" fill="#24112b"></g>
+      <!-- ヤシの木 -->
+      <g fill="#140a18">
+        <g class="palm"><path d="M70 420 C74 360 66 300 80 250 L86 250 C74 300 82 360 80 420 Z"/><g transform="translate(83 250)"><path d="M0 0 C-30 -18 -60 -10 -78 8 C-50 -4 -28 -2 0 4 Z"/><path d="M0 0 C-20 -34 -50 -40 -66 -34 C-40 -26 -20 -14 0 4 Z"/><path d="M0 0 C24 -30 56 -34 74 -22 C48 -20 24 -10 0 4 Z"/><path d="M0 0 C30 -10 60 0 76 20 C50 6 26 4 0 4 Z"/><path d="M0 0 C6 -30 0 -56 -10 -66 C-2 -40 -4 -20 0 4 Z"/></g></g>
+        <g class="palm" style="animation-delay:-2s"><path d="M828 430 C832 370 824 320 838 280 L843 280 C832 320 840 370 838 430 Z"/><g transform="translate(841 280) scale(.85)"><path d="M0 0 C-30 -18 -60 -10 -78 8 C-50 -4 -28 -2 0 4 Z"/><path d="M0 0 C-20 -34 -50 -40 -66 -34 C-40 -26 -20 -14 0 4 Z"/><path d="M0 0 C24 -30 56 -34 74 -22 C48 -20 24 -10 0 4 Z"/><path d="M0 0 C30 -10 60 0 76 20 C50 6 26 4 0 4 Z"/></g></g>
+      </g>
+      <!-- 屋上 -->
+      <path d="M0 395 L900 395 L900 540 L0 540 Z" fill="url(#roof)"/>
+      <rect x="0" y="388" width="900" height="9" fill="#3b2240"/>
+      <g stroke="#3b2240" stroke-width="3"><line x1="0" y1="372" x2="900" y2="372"/></g>
+      <g id="rail" stroke="#3b2240" stroke-width="3"></g>
+      <!-- 人物（奥の列） -->
+      <g id="people"></g>
+      <!-- テーブルと光る井戸 -->
+      <ellipse cx="450" cy="458" rx="220" ry="44" fill="#120a14"/>
+      <ellipse cx="450" cy="452" rx="220" ry="44" fill="#2b1a2a" stroke="#4a2d44" stroke-width="2"/>
+      <ellipse class="well" cx="450" cy="446" rx="120" ry="34" fill="#f59e0b" opacity=".35" filter="url(#blur)"/>
+      <ellipse cx="450" cy="450" rx="54" ry="14" fill="#d6c3a0"/>
+      <ellipse class="well" cx="450" cy="450" rx="44" ry="10" fill="url(#wellg)"/>
+      <!-- 手前のあなた（後ろ姿） -->
+      <g id="you"></g>
+      <!-- 名前の帯 -->
+      <g id="banner" class="banner" opacity="0">
+        <path id="ban-bg" fill="#000"/>
+        <text id="ban-name" font-size="30" font-weight="900" font-style="italic" letter-spacing="1" fill="#fff" stroke="#000" stroke-width="1"></text>
+        <text id="ban-role" font-size="13" font-weight="700" fill="#fff" opacity=".85"></text>
+      </g>
+    </svg>
+    <div class="sub" id="sub"></div>
+  </div>
+</div>
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); parent?.appendChild(e); return e; };
+
+// 街のビル（決まった並び）
+(function city() {
+  const far = document.getElementById('far'), near = document.getElementById('near');
+  let x = 0; let k = 1;
+  while (x < 900) { const w = 30 + ((k * 37) % 50), h = 90 + ((k * 53) % 130); el('rect', { x, y: 340 - h, width: w, height: h + 60 }, far); x += w + 4; k++; }
+  x = -10; k = 3;
+  while (x < 900) {
+    const w = 46 + ((k * 29) % 60), h = 40 + ((k * 41) % 90);
+    el('rect', { x, y: 390 - h, width: w, height: h }, near);
+    for (let wy = 390 - h + 10; wy < 382; wy += 14) for (let wx = x + 6; wx < x + w - 8; wx += 12) if ((wx * 7 + wy * 3 + k) % 5 === 0) el('rect', { x: wx, y: wy, width: 5, height: 6, fill: '#ffcf6b', opacity: .7 }, near);
+    x += w + 2; k++;
+  }
+  const rail = document.getElementById('rail');
+  for (let rx = 10; rx < 900; rx += 46) el('line', { x1: rx, y1: 372, x2: rx, y2: 392 }, rail);
+})();
+
+// 6人（オリジナルの大人の人物。シルエット＋その人の色の縁の光）
+const P = [
+  { id: 'grok',    name: 'GROK',    role: '反論と挑戦',   color: '#e2e8f0', x: 120, s: 1.02, look: 'leather' },
+  { id: 'chatgpt', name: 'CHATGPT', role: '整理と説明',   color: '#22c55e', x: 235, s: .9,  look: 'suit' },
+  { id: 'muse',    name: 'MUSE',    role: 'まとめ役',     color: '#f43f5e', x: 345, s: .84, look: 'blazer' },
+  { id: 'gemini',  name: 'GEMINI',  role: '調査',         color: '#3b82f6', x: 555, s: .84, look: 'ponytail' },
+  { id: 'claude',  name: 'CLAUDE',  role: '熟考と助言',   color: '#fb923c', x: 665, s: .9,  look: 'coat' },
+  { id: 'manus',   name: 'MANUS',   role: '制作と実行',   color: '#a855f7', x: 780, s: 1.02, look: 'cap' },
+];
+const BASE = 432; // 足もと（テーブルに隠れる高さ）
+const chars = {};
+
+function figure(g, p) {
+  const fig = el('g', { class: 'fig' }, g);
+  const dark = '#140a16';
+  // 胴体（上着の形で人ごとに変える）
+  const torso = {
+    leather: 'M-46 0 C-46 -60 -38 -96 -22 -104 L22 -104 C38 -96 46 -60 46 0 Z',
+    suit: 'M-40 0 C-40 -62 -34 -96 -20 -104 L20 -104 C34 -96 40 -62 40 0 Z',
+    blazer: 'M-38 0 C-38 -62 -32 -96 -18 -104 L18 -104 C32 -96 38 -62 38 0 Z',
+    ponytail: 'M-34 0 C-36 -60 -30 -94 -16 -102 L16 -102 C30 -94 36 -60 34 0 Z',
+    coat: 'M-42 0 C-42 -64 -34 -98 -20 -106 L20 -106 C34 -98 42 -64 42 0 Z',
+    cap: 'M-46 0 C-46 -60 -38 -96 -22 -104 L22 -104 C38 -96 46 -60 46 0 Z',
+  }[p.look];
+  // 体は画面の下まで続ける（テーブルの外側で切れて見えないように）
+  const full = torso.replace(/^M(-?\d+) 0/, 'M$1 150 L$1 0').replace(/ (\d+) 0 Z$/, ' $1 0 L$1 150 Z');
+  el('path', { d: full, fill: dark }, fig);
+  // 首と頭
+  el('rect', { x: -8, y: -118, width: 16, height: 18, fill: dark }, fig);
+  el('ellipse', { cx: 0, cy: -136, rx: 17, ry: 21, fill: dark }, fig);
+  // 髪・小物
+  if (p.look === 'leather') { el('path', { d: 'M-18 -146 C-16 -164 16 -164 18 -146 L16 -150 C8 -158 -8 -158 -16 -150 Z', fill: dark }, fig); el('rect', { x: -15, y: -142, width: 30, height: 7, rx: 3, fill: '#0a0a0a' }, fig); }
+  if (p.look === 'suit') { el('path', { d: 'M-14 -148 Q0 -164 16 -150 Q4 -156 -14 -148 Z', fill: dark }, fig); el('path', { d: 'M-6 -100 L0 -70 L6 -100 Z', fill: p.color, opacity: .7 }, fig); }
+  if (p.look === 'blazer') { el('path', { d: 'M-18 -136 C-22 -168 22 -168 18 -136 C14 -150 -14 -150 -18 -136 Z', fill: dark }, fig); el('path', { d: 'M-18 -132 Q-24 -114 -10 -112', stroke: p.color, 'stroke-width': 2, fill: 'none' }, fig); }
+  if (p.look === 'ponytail') { el('path', { d: 'M-18 -136 C-20 -166 20 -166 18 -136 C24 -126 30 -110 26 -96 C22 -112 16 -124 14 -132 Z', fill: dark }, fig); }
+  if (p.look === 'coat') { el('path', { d: 'M-22 -104 Q0 -92 22 -104 L20 -96 Q0 -84 -20 -96 Z', fill: '#2a1a24' }, fig); el('path', { d: 'M-17 -148 C-14 -162 14 -162 17 -148 Z', fill: dark }, fig); }
+  if (p.look === 'cap') { el('path', { d: 'M-18 -146 C-16 -166 16 -166 18 -146 Z', fill: dark }, fig); el('path', { d: 'M8 -148 L34 -146 L32 -142 L10 -143 Z', fill: dark }, fig); }
+  // 縁の光（夕日とその人の色）
+  el('path', { class: 'rim', d: `${torso.replace(/ Z$/, '')}`, fill: 'none', stroke: p.color, 'stroke-width': 2.4, filter: 'url(#blur3)' }, fig);
+  el('path', { class: 'rim', d: 'M-17 -136 A17 21 0 0 1 17 -136', fill: 'none', stroke: p.color, 'stroke-width': 2.4 }, fig);
+  // 考え中：スマホを見る（画面の光）
+  const ph = el('g', { class: 'phone', transform: 'translate(-12 -78)' }, fig);
+  el('rect', { x: -6, y: -10, width: 12, height: 20, rx: 2, fill: p.color }, ph);
+  el('ellipse', { cx: 0, cy: -40, rx: 20, ry: 26, fill: p.color, opacity: .25, filter: 'url(#blur3)' }, ph);
+  // 制作中：ノートPC
+  const lp = el('g', { class: 'laptop', transform: 'translate(0 -18)' }, fig);
+  el('path', { d: 'M-34 -2 L34 -2 L30 -38 L-30 -38 Z', fill: '#1d1320', stroke: p.color, 'stroke-width': 1.5 }, lp);
+  el('rect', { x: -27, y: -14, width: 54, height: 4, rx: 2, fill: '#000' }, lp);
+  el('rect', { class: 'bar', x: -27, y: -14, width: 4, height: 4, rx: 2, fill: p.color }, lp);
+  el('ellipse', { cx: 0, cy: -60, rx: 30, ry: 30, fill: p.color, opacity: .2, filter: 'url(#blur)' }, lp);
+}
+
+function build() {
+  const layer = document.getElementById('people');
+  for (const p of P) {
+    const g = el('g', { class: 'ch' }, layer);
+    el('ellipse', { class: 'spot', cx: 0, cy: -80, rx: 70, ry: 120, fill: p.color, filter: 'url(#blur)' }, g);
+    figure(g, p);
+    const t = `translate(${p.x}px, ${BASE}px) scale(${p.s})`;
+    g.style.transform = t;
+    chars[p.id] = { g, p, base: t };
+  }
+  // 手前のあなた（後ろ姿・肩から上）
+  const you = el('g', { class: 'ch', id: 'ch-you' }, document.getElementById('you'));
+  el('ellipse', { class: 'spot', cx: 450, cy: 470, rx: 120, ry: 80, fill: '#f59e0b', filter: 'url(#blur)' }, you);
+  el('path', { d: 'M330 540 C334 500 360 480 404 470 L496 470 C540 480 566 500 570 540 Z', fill: '#0a050c' }, you);
+  el('rect', { x: 436, y: 440, width: 28, height: 34, fill: '#0a050c' }, you);
+  el('ellipse', { cx: 450, cy: 420, rx: 30, ry: 36, fill: '#0a050c' }, you);
+  el('path', { d: 'M420 412 C420 376 480 376 480 412 C470 396 430 396 420 412 Z', fill: '#0a050c' }, you);
+  el('path', { class: 'rim', d: 'M421 420 A30 36 0 0 1 479 420 M404 470 C360 480 334 500 330 540 M496 470 C540 480 566 500 570 540', fill: 'none', stroke: '#f59e0b', 'stroke-width': 2.5 }, you);
+  chars.human = { g: you, p: { id: 'human', name: 'YOU', role: 'オーナー', color: '#f59e0b', x: 450 }, base: '' };
+}
+
+function banner(c) {
+  const b = document.getElementById('banner');
+  if (!c) { b.setAttribute('opacity', 0); b.style.transform = 'translateX(-40px)'; return; }
+  const name = c.p.name, w = name.length * 22 + 70;
+  const x = 24, y = 24;
+  document.getElementById('ban-bg').setAttribute('d', `M${x} ${y} L${x + w} ${y} L${x + w - 18} ${y + 62} L${x - 10} ${y + 62} Z`);
+  document.getElementById('ban-bg').setAttribute('fill', c.p.color);
+  const n = document.getElementById('ban-name'); n.textContent = name; n.setAttribute('x', x + 12); n.setAttribute('y', y + 34);
+  const r = document.getElementById('ban-role'); r.textContent = c.p.role; r.setAttribute('x', x + 14); r.setAttribute('y', y + 53);
+  n.setAttribute('fill', c.p.id === 'grok' ? '#000' : '#fff'); r.setAttribute('fill', c.p.id === 'grok' ? '#000' : '#fff');
+  b.setAttribute('opacity', 1); b.style.transform = 'translateX(0)';
+}
+
+function setState({ speaker, thinking, building, line }) {
+  const focus = speaker || thinking || building;
+  for (const [id, c] of Object.entries(chars)) {
+    c.g.classList.toggle('speaking', id === speaker);
+    c.g.classList.toggle('thinking', id === thinking);
+    c.g.classList.toggle('building', id === building);
+    c.g.classList.toggle('dim', Boolean(focus) && id !== focus && id !== 'human');
+    if (id !== 'human') c.g.style.transform = id === speaker ? `${c.base} translateY(-6px) scale(1.04)` : c.base;
+  }
+  banner(chars[speaker || building] || null);
+  const c = chars[focus];
+  document.getElementById('sub').innerHTML = line ? `<b style="color:${c.p.color}">${c.p.name === 'YOU' ? 'あなた' : c.p.name}：</b>${line.replace(/</g, '&lt;')}` : '';
+}
+
+const SCRIPT = [
+  { speaker: 'human', line: 'アプリのアイコン、どうする？' },
+  { thinking: 'muse', line: '' },
+  { speaker: 'muse', line: '論点を整理しよう。候補は3つだ。' },
+  { speaker: 'chatgpt', line: '見つけやすさなら、明るい色が有利です。' },
+  { speaker: 'grok', line: '無難すぎる。もっと攻めるべきだ。' },
+  { speaker: 'gemini', line: '似たアイコンがないか、調べておいた。' },
+  { building: 'manus', line: '試作品を作ってる。少し待ってくれ。' },
+  { speaker: 'claude', line: '目の形には、まだ詰める余地があります。' },
+];
+build();
+let i = 0;
+const next = () => { setState(SCRIPT[i % SCRIPT.length]); i++; };
+next();
+setInterval(next, 3200);
+</script>
+</body>
+</html>
