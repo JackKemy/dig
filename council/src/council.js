@@ -169,7 +169,7 @@ export class Council extends EventEmitter {
       thinking: this.thinking,
       settings: s.settings,
       usage: { ...s.usage, limit: this.dailyCallLimit },
-      approval: { required: this.requireApproval, remaining: this.approvedCalls },
+      approval: { required: this.requireApproval, remaining: this.approvedCalls, continuous: Boolean(this.continuous) },
       building: this.building,
       messages: s.messages,
       artifacts: s.artifacts,
@@ -278,7 +278,7 @@ export class Council extends EventEmitter {
     this.emitEvent('status', {
       status, thinking: this.thinking, building: this.building,
       usage: { ...this.state.usage, limit: this.dailyCallLimit },
-      approval: { required: this.requireApproval, remaining: this.approvedCalls },
+      approval: { required: this.requireApproval, remaining: this.approvedCalls, continuous: Boolean(this.continuous) },
     });
   }
 
@@ -307,6 +307,7 @@ export class Council extends EventEmitter {
   stop() {
     this.epoch += 1;
     this.approvedCalls = 0; // 停止したら残りの承認も失効
+    this.continuous = false; // 「止めるまで続ける」も解除
     this.controller?.abort();
     this.controller = null;
     this.buildController?.abort();
@@ -317,10 +318,16 @@ export class Council extends EventEmitter {
     this.setStatus('stopped');
   }
 
-  /** AI呼び出しを calls 回まで承認する */
-  approve(calls) {
-    const n = Math.min(50, Math.max(1, Math.round(Number(calls) || 0)));
+  /**
+   * AI呼び出しを calls 回まで承認する。
+   * continuous なら、停止ボタンを押すまで続ける（ただし1日の上限の残りまで）
+   */
+  approve(calls, { continuous = false } = {}) {
+    const u = this.state.usage;
+    const left = Math.max(0, this.dailyCallLimit - (u?.date === today() ? u.calls : 0));
+    const n = continuous ? Math.max(1, left) : Math.min(50, Math.max(1, Math.round(Number(calls) || 0)));
     this.approvedCalls = n;
+    this.continuous = continuous;
     this.emitEvent('state', { state: this.publicState() });
     return n;
   }
@@ -367,8 +374,11 @@ export class Council extends EventEmitter {
 
     // @名前 で指名された参加者
     if (last) {
+      // ただし同じ2人だけで4回続けてやり取りしていたら、指名より他の人の番を優先する（2人の言い合いを止める）
+      const recent = msgs.slice(-4).map((m) => m.speaker);
+      const pingPong = (id) => recent.length === 4 && recent.every((s) => s === id || s === lastId);
       const mentioned = connected.filter(
-        (a) => a.id !== lastId && new RegExp(`@${a.name}(?![A-Za-z])`, 'i').test(last.text),
+        (a) => a.id !== lastId && new RegExp(`@${a.name}(?![A-Za-z])`, 'i').test(last.text) && !pingPong(a.id),
       );
       // 複数が指名されたら、いちばん長く話していないAIを優先（全員に順番が回るように）
       if (mentioned.length) {
@@ -392,6 +402,13 @@ export class Council extends EventEmitter {
     if (!pool.length) return connected.find((a) => a.id !== lastId) || connected[0];
     const lastAi = [...msgs].reverse().find((m) => pool.some((a) => a.id === m.speaker));
     const startIdx = lastAi ? pool.findIndex((a) => a.id === lastAi.speaker) + 1 : 0;
+    // 2人だけの言い合いが続いていたら、その2人以外から選ぶ
+    const tail = msgs.slice(-4).map((m) => m.speaker);
+    const stuck = tail.length === 4 && new Set(tail).size === 2 && !tail.includes('human');
+    for (let k = 0; stuck && k < pool.length; k++) {
+      const cand = pool[(startIdx + k) % pool.length];
+      if (!tail.includes(cand.id)) return cand;
+    }
     for (let k = 0; k < pool.length; k++) {
       const cand = pool[(startIdx + k) % pool.length];
       if (cand.id !== lastId) return cand;
@@ -445,7 +462,9 @@ export class Council extends EventEmitter {
     let endReason = 'turns';
 
     try {
-      for (let turn = 0; turn < this.state.settings.maxTurns; turn++) {
+      // 「止めるまで続ける」の時は、回数で区切らない（停止・承認の使い切り・1日の上限・ループ・エラーで止まる）
+      const turnsLeft = (turn) => this.continuous || turn < this.state.settings.maxTurns;
+      for (let turn = 0; turnsLeft(turn); turn++) {
         if (epoch !== this.epoch) return;
         const reserved = this.reserveCall();
         if (reserved === 'approval') {
@@ -476,7 +495,7 @@ export class Council extends EventEmitter {
           }
         } else failures = 0;
 
-        if (turn < this.state.settings.maxTurns - 1) {
+        if (turnsLeft(turn + 1)) {
           await this.sleep(this.state.settings.turnDelayMs, epoch);
         }
       }
@@ -571,9 +590,9 @@ export class Council extends EventEmitter {
       this.controller = controller;
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(this.timeoutFor(agent.id))]);
       try {
-        const { text, model } = await this.call(agent.id, { ...req, signal });
+        const { text, model, standin } = await this.call(agent.id, { ...req, signal });
         if (epoch !== this.epoch) return 'discarded';
-        return this.acceptReply(agent, text, model);
+        return this.acceptReply(agent, text, model, { standin });
       } catch (err) {
         if (epoch !== this.epoch) return 'discarded';
         const timedOut = err.name === 'TimeoutError' || (err.name === 'AbortError' && !controller.signal.aborted);
@@ -597,7 +616,7 @@ export class Council extends EventEmitter {
     return 'error';
   }
 
-  acceptReply(agent, text, model) {
+  acceptReply(agent, text, model, { standin = false } = {}) {
     // 無限ループ対策：直近と同じ内容の繰り返しは採用しない
     const norm = normalize(text);
     const recent = this.state.messages.slice(-6);
@@ -624,15 +643,19 @@ export class Council extends EventEmitter {
       display = art.display || `（成果物「${artifact.title}」を提出しました）`;
     }
 
-    this.state.agentStatus[agent.id] = {
-      ...this.state.agentStatus[agent.id],
-      verifiedAt: this.state.agentStatus[agent.id]?.verifiedAt || new Date().toISOString(),
-      lastReplyAt: new Date().toISOString(),
-      lastError: undefined,
-      model,
-    };
+    // 代役の発言は、本人（公式の接続）の返事としては数えない
+    if (!standin) {
+      this.state.agentStatus[agent.id] = {
+        ...this.state.agentStatus[agent.id],
+        verifiedAt: this.state.agentStatus[agent.id]?.verifiedAt || new Date().toISOString(),
+        lastReplyAt: new Date().toISOString(),
+        lastError: undefined,
+        model,
+      };
+    }
     this.thinking = null;
-    this.addMessage({ speaker: agent.id, text: display, model, artifactId, mood: detectMood(text) });
+    const extra = standin ? { authorName: `${agent.name}（代役）`, standin: true } : {};
+    this.addMessage({ speaker: agent.id, text: display, model, artifactId, mood: detectMood(text), ...extra });
     return 'ok';
   }
 }

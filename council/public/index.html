@@ -49,6 +49,11 @@
       <textarea id="build-idea" rows="2" maxlength="1100" placeholder="例：会議の発言回数を見える化するメーター"></textarea>
       <button id="btn-build" type="button">🛠 試作品を作る</button>
     </details>
+    <details class="build-wrap">
+      <summary>PC操作の許可カードを試す</summary>
+      <p class="usage">AIを呼ばずに、Manusの依頼として「デスクトップのファイル名を見る」だけの安全な操作を出します。会議の画面に許可のカードが出るか確かめられます（AIの回数もお金も使いません）。</p>
+      <button id="btn-pc-test" type="button">🧪 許可カードを出す</button>
+    </details>
     <button id="btn-save-settings">設定を保存</button>
     <button id="btn-reset" class="danger">新しい会議を始める</button>
   </div>
@@ -86,8 +91,9 @@
       <h2>AIの呼び出しを承認しますか？</h2>
       <p>次のAIに会議の発言を依頼します。利用料金が発生する場合があります。</p>
       <ul id="approve-list"></ul>
+      <label class="toggle"><input id="approve-continuous" type="checkbox" checked> 「■ 停止」を押すまで、ずっと続ける</label>
       <label>今回呼び出す最大回数 <input id="approve-calls" type="number" min="1" max="50"></label>
-      <p class="usage">停止ボタンを押すと、残りの承認は取り消されます。</p>
+      <p class="usage">ずっと続ける時も、1日の呼び出し上限に達したら止まります。停止ボタンを押すと、残りの承認は取り消されます。</p>
       <div class="approve-actions">
         <button id="approve-cancel" value="cancel">やめる</button>
         <button id="approve-ok" value="ok" class="primary">承認して開始</button>

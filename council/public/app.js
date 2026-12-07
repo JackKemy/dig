@@ -273,7 +273,7 @@ function appendMessage(m) {
   el.innerHTML = isSystem
     ? `<div class="bubble">${text}${m.artifactId ? ` <button class="art-link" data-art="${escapeHtml(m.artifactId)}">開く</button>` : ''}</div>`
     : `<span class="dot"></span><div class="bubble">
-         <div class="who"><b>${escapeHtml(p?.name || m.speaker)}</b> ${p?.title ? escapeHtml(p.title) : ''} · ${time}</div>
+         <div class="who"><b>${escapeHtml((p?.name || m.speaker) + (m.standin ? '（代役）' : ''))}</b> ${p?.title ? escapeHtml(p.title) : ''} · ${time}</div>
          <div class="text">${text}</div>
          ${m.artifactId ? `<button class="art-link" data-art="${escapeHtml(m.artifactId)}">成果物を開く</button>` : ''}
        </div>`;
@@ -341,14 +341,16 @@ function showApproval(suggested) {
     list.appendChild(li);
   }
   $('approve-calls').value = suggested || state.settings.maxTurns;
+  $('approve-calls').disabled = $('approve-continuous').checked;
   dlg.showModal();
 }
 $('approve-ok').onclick = async (e) => {
   e.preventDefault();
-  await api('/api/approve', { calls: Number($('approve-calls').value) });
+  await api('/api/approve', { calls: Number($('approve-calls').value), continuous: $('approve-continuous').checked });
   $('approve-dialog').close();
   await api('/api/run', {});
 };
+$('approve-continuous').onchange = (e) => { $('approve-calls').disabled = e.target.checked; };
 $('approve-cancel').onclick = (e) => {
   e.preventDefault();
   $('approve-dialog').close();
@@ -370,6 +372,11 @@ $('btn-build').onclick = async () => {
     $('build-idea').value = '';
     $('menu').hidden = true;
   }
+};
+$('btn-pc-test').onclick = async () => {
+  const res = await api('/api/pc-actions/test', {});
+  if (res.error) return alert(res.error);
+  $('menu').hidden = true;
 };
 $('auto').onchange = (e) => api('/api/settings', { auto: e.target.checked });
 $('btn-menu').onclick = () => {

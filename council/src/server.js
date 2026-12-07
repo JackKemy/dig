@@ -142,12 +142,22 @@ export function resolveOfficialVoices(env, designed = {}) {
 export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data'), call, port = Number(env.PORT) || 8787, ttsImpl, pcExec } = {}) {
   const configs = providerConfigs(env);
   const hostCheck = makeHostCheck(env, () => server.address()?.port || port);
-  const providerOf = (agentId) => configs[AGENTS.find((a) => a.id === agentId)?.provider];
+  // MUSE（ノリ）は Meta のAPIキーが無いと会議室から呼べない。ノリ本人が来ていない間は、
+  // 代役（Claude Code CLI＝サブスクの範囲で追加料金なし）がまとめ役を務める。MUSE_STANDIN=off で使わない
+  let councilRef = null;
+  const standinCfg = configs.anthropic?.kind === 'claude-cli' && env.MUSE_STANDIN !== 'off'
+    ? { ...configs.anthropic, model: env.MUSE_STANDIN_MODEL || 'haiku', standin: true }
+    : null;
+  const museStandin = () => (!isConfigured(configs.muse) && standinCfg && !councilRef?.isPresent('muse') ? standinCfg : null);
+  const providerOf = (agentId) => {
+    if (agentId === 'muse') return museStandin() || configs.muse;
+    return configs[AGENTS.find((a) => a.id === agentId)?.provider];
+  };
   const token = env.COUNCIL_TOKEN || randomBytes(12).toString('base64url');
   const generatedToken = !env.COUNCIL_TOKEN;
 
   const store = new Store(dataDir);
-  const transportOf = (cfg) => ({ 'codex-cli': 'Codex CLI', 'claude-cli': 'Claude Code CLI' }[cfg?.kind] || 'API');
+  const transportOf = (cfg) => (cfg?.standin ? '代役・' : '') + ({ 'codex-cli': 'Codex CLI', 'claude-cli': 'Claude Code CLI' }[cfg?.kind] || 'API');
 
   const officialVoice = resolveOfficialVoices(env, loadDesignedVoices(dataDir));
   const ttsLimit = Number(env.DAILY_TTS_CHAR_LIMIT) || 50000; // お金のかかる声で1日に読む文字数の上限（全AIの合計）
@@ -327,7 +337,10 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
   const council = new Council({
     store,
     isConnected: (id) => isConfigured(providerOf(id)),
-    call: call || ((id, req) => callProvider(providerOf(id), req)),
+    call: call || ((id, req) => {
+      const cfg = providerOf(id);
+      return callProvider(cfg, req).then((r) => (cfg?.standin ? { ...r, standin: true } : r));
+    }),
     dailyCallLimit: Number(env.DAILY_CALL_LIMIT) || 200,
     maxTurns: Number(env.MAX_TURNS_PER_RUN) || 12,
     timeoutFor: (id) => providerOf(id)?.timeoutMs || 90000,
@@ -340,6 +353,8 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
       return { model: cfg?.model, transport: transportOf(cfg) };
     },
   });
+
+  councilRef = council;
 
   // 試作品の制作：ChatGPT（Codex CLI または OpenAI API）に依頼する
   const builder = configs.openai;
@@ -568,6 +583,16 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
           });
           return send(res, 202, { ok: true });
         }
+        case '/api/pc-actions/test': {
+          // 許可のカードの試験。AIを呼ばずに、Manus の依頼として安全な命令（デスクトップのファイル名を見るだけ）を出す
+          if (!pcEnabled) return send(res, 400, { error: 'PC操作は無効です' });
+          const a = pc.propose({
+            by: 'manus',
+            command: "Get-ChildItem -Name ([Environment]::GetFolderPath('Desktop')) | Select-Object -First 30",
+            purpose: '（試験）デスクトップにあるファイルの名前を見ます。中身は読みません。',
+          });
+          return send(res, 200, { ok: true, id: a.id });
+        }
         case '/api/pc-actions/reject': {
           const r = pc.reject(String(body.id || ''));
           if (r.error) return send(res, r.status, { error: r.error });
@@ -617,7 +642,7 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
           return send(res, 200, { ok: true, status: council.confirmRemote(agentId, { messageText: msg.text.slice(0, 300) }) });
         }
         case '/api/approve':
-          return send(res, 200, { ok: true, approved: council.approve(body.calls) });
+          return send(res, 200, { ok: true, approved: council.approve(body.calls, { continuous: body.continuous === true }) });
         case '/api/build': {
           if (!isConfigured(builder)) return send(res, 400, { error: 'ChatGPT（Codex CLI または OpenAI API）が未接続のため制作できません' });
           if (council.building) return send(res, 409, { error: '別の試作品を制作中です' });
