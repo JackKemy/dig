@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>会議の舞台（見本2・リアル寄り）— KEMY AI井戸端会議</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #05070c; color: #e5e7eb; font-family: -apple-system, "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic UI", sans-serif; }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 14px; }
+  h1 { font-size: 18px; margin: 4px 0 2px; letter-spacing: .04em; }
+  .lead { font-size: 13px; color: #94a3b8; margin: 0 0 10px; }
+  .stage { position: relative; border-radius: 22px; overflow: hidden; background: radial-gradient(ellipse at 50% 62%, #111a2e 0%, #05070c 72%); box-shadow: inset 0 0 0 1px #1a2236; }
+  svg { display: block; width: 100%; height: auto; }
+  .caption { text-align: center; font-size: 13px; color: #94a3b8; padding: 8px 6px 14px; min-height: 2.4em; letter-spacing: .03em; }
+  .legend { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; margin-top: 14px; font-size: 13px; color: #cbd5e1; }
+  .legend div { background: #0b1120; border: 1px solid #1a2236; border-left: 3px solid var(--c); border-radius: 10px; padding: 8px 10px; }
+  .legend b { color: #fff; }
+
+  .ch { transition: transform .7s cubic-bezier(.2,.8,.2,1), opacity .5s; }
+  .ch .bust { transform-box: fill-box; transform-origin: 50% 100%; animation: breathe 4s ease-in-out infinite; }
+  .ch .eyes { transition: transform .5s ease; }
+  .ch .eyeglow { animation: eyes 6s ease-in-out infinite; }
+  .ch .rim { opacity: .35; transition: opacity .5s; }
+  .ch .aura { opacity: 0; transition: opacity .5s; }
+  .ch.speaking .rim { opacity: 1; }
+  .ch.speaking .aura { opacity: .3; }
+  .ch .wave rect { transform-box: fill-box; transform-origin: 50% 50%; transform: scaleY(.15); transition: transform .2s; }
+  .ch.speaking .wave rect { animation: wave .5s ease-in-out infinite alternate; }
+  .ch.speaking .wave rect:nth-child(2) { animation-delay: -.12s; } .ch.speaking .wave rect:nth-child(3) { animation-delay: -.3s; }
+  .ch.speaking .wave rect:nth-child(4) { animation-delay: -.2s; } .ch.speaking .wave rect:nth-child(5) { animation-delay: -.4s; }
+  .ch.dim { opacity: .45; }
+  .ch .halo { opacity: 0; transition: opacity .4s; }
+  .ch.thinking .halo { opacity: 1; }
+  .ch.thinking .halo g { transform-box: fill-box; transform-origin: 50% 50%; animation: spin 2.4s linear infinite; }
+  .ch .holo { opacity: 0; transition: opacity .4s; }
+  .ch.building .holo { opacity: 1; }
+  .ch.building .bar { animation: progress 2.6s ease-in-out infinite; }
+  .ch.building .code { animation: scroll 1.2s linear infinite; }
+  .well { animation: well 5s ease-in-out infinite; }
+  .card { transition: opacity .35s; }
+  @keyframes breathe { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-1.5px); } }
+  @keyframes eyes { 0%,94%,100% { opacity: 1; } 96% { opacity: .2; } }
+  @keyframes wave { from { transform: scaleY(.2); } to { transform: scaleY(1); } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes progress { from { width: 4px; } to { width: 70px; } }
+  @keyframes scroll { from { transform: translateY(0); } to { transform: translateY(-8px); } }
+  @keyframes well { 0%,100% { opacity: .7; } 50% { opacity: 1; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>会議の舞台（見本2・リアル寄り）</h1>
+  <p class="lead">金色に光る井戸の円卓を、6体のAIとあなたが囲みます。話す人は前に出て体の縁が光り、声の波形が動きます。ほかの人は話している人のほうへ目を向けます。話している内容は例です。</p>
+  <div class="stage">
+    <svg id="scene" viewBox="0 0 800 520" aria-label="会議の舞台">
+      <defs>
+        <radialGradient id="wellg" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff7d6"/><stop offset=".4" stop-color="#f59e0b"/><stop offset="1" stop-color="#451a03"/></radialGradient>
+        <radialGradient id="tableg" cx=".5" cy=".35" r=".75"><stop offset="0" stop-color="#1b2335"/><stop offset="1" stop-color="#070a12"/></radialGradient>
+        <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b4456"/><stop offset=".55" stop-color="#1c2230"/><stop offset="1" stop-color="#0c1018"/></linearGradient>
+        <linearGradient id="metal2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0c1018"/><stop offset=".45" stop-color="#2a3243"/><stop offset="1" stop-color="#0c1018"/></linearGradient>
+        <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b0f17"/><stop offset="1" stop-color="#020306"/></linearGradient>
+        <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2117"/><stop offset="1" stop-color="#120d09"/></linearGradient>
+        <filter id="blur"><feGaussianBlur stdDeviation="10"/></filter>
+        <filter id="soft"><feGaussianBlur stdDeviation="2.2"/></filter>
+        <clipPath id="holoclip"><rect x="-46" y="-6" width="92" height="44" rx="6"/></clipPath>
+      </defs>
+      <ellipse cx="400" cy="300" rx="262" ry="96" fill="url(#tableg)" stroke="#2a3550" stroke-width="2"/>
+      <ellipse cx="400" cy="300" rx="262" ry="96" fill="none" stroke="#f59e0b" stroke-width="1" opacity=".25"/>
+      <ellipse class="well" cx="400" cy="296" rx="110" ry="44" fill="#f59e0b" opacity=".22" filter="url(#blur)"/>
+      <ellipse cx="400" cy="296" rx="62" ry="22" fill="none" stroke="#d6c3a0" stroke-width="5" opacity=".8"/>
+      <ellipse class="well" cx="400" cy="296" rx="54" ry="18" fill="url(#wellg)"/>
+      <g id="people"></g>
+      <g id="card" class="card" opacity="0">
+        <rect id="card-bg" rx="12" fill="#0b1120" fill-opacity=".88" stroke-width="1.5"/>
+        <text id="card-name" font-size="12" font-weight="700" letter-spacing=".08em"></text>
+        <text id="card-text" font-size="16" fill="#f1f5f9"></text>
+      </g>
+    </svg>
+    <div class="caption" id="caption">　</div>
+  </div>
+  <div class="legend" id="legend"></div>
+</div>
+
+<script>
+const P = [
+  { id: 'muse',    name: 'MUSE',    role: 'まとめ役', color: '#f43f5e', a: -90 },
+  { id: 'chatgpt', name: 'ChatGPT', role: '整理と説明', color: '#10b981', a: -38 },
+  { id: 'gemini',  name: 'Gemini',  role: '調査とひらめき', color: '#3b82f6', a: 14 },
+  { id: 'manus',   name: 'Manus',   role: '制作と実行', color: '#8b5cf6', a: 62 },
+  { id: 'human',   name: 'あなた',   role: 'オーナー', color: '#f59e0b', a: 90 },
+  { id: 'claude',  name: 'Claude',  role: '熟考と助言', color: '#f97316', a: 118 },
+  { id: 'grok',    name: 'Grok',    role: '反論と挑戦', color: '#cbd5e1', a: 166 },
+];
+const DESC = {
+  muse: '耳元に細いマイク。全体を見渡す落ち着いた姿勢',
+  chatgpt: '細い縁のメガネのような光のライン。整った丸い頭',
+  gemini: '両方のこめかみに、ふたご座の2つの光',
+  manus: '作業用のゴーグル。制作・PC操作中は手元に画面が浮かぶ',
+  human: 'あなたの席。金色の縁取りの人影',
+  claude: 'やわらかい丸みの頭と、高めの襟。穏やかな目の光',
+  grok: '角ばった頭と、横一文字のバイザー',
+};
+const CX = 400, CY = 292, RX = 335, RY = 152;
+const pos = (p) => { const r = (p.a * Math.PI) / 180; return { x: CX + RX * Math.cos(r), y: CY + RY * Math.sin(r) - 8 }; };
+const NS = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); parent?.appendChild(e); return e; };
+
+// 頭の形（キャラクターごとに少しずつ違う）
+const HEAD = {
+  muse:    'M-26 -40 C-26 -78 26 -78 26 -40 C26 -18 14 -6 0 -6 C-14 -6 -26 -18 -26 -40 Z',
+  chatgpt: 'M-27 -42 C-27 -80 27 -80 27 -42 C27 -20 15 -8 0 -8 C-15 -8 -27 -20 -27 -42 Z',
+  gemini:  'M-25 -40 C-25 -80 25 -80 25 -40 C25 -16 13 -6 0 -6 C-13 -6 -25 -16 -25 -40 Z',
+  manus:   'M-27 -40 C-27 -78 27 -78 27 -40 C27 -18 16 -6 0 -6 C-16 -6 -27 -18 -27 -40 Z',
+  claude:  'M-28 -40 C-28 -82 28 -82 28 -40 C28 -14 14 -6 0 -6 C-14 -6 -28 -14 -28 -40 Z',
+  grok:    'M-26 -36 L-24 -70 L-12 -80 L12 -80 L24 -70 L26 -36 L16 -12 L0 -6 L-16 -12 Z',
+};
+
+function features(g, p) {
+  const c = p.color;
+  if (p.id === 'manus') el('rect', { x: -27, y: -56, width: 54, height: 18, rx: 8, fill: '#05070c', stroke: '#3b4456', 'stroke-width': 1.5 }, g); // 作業用ゴーグル
+  const eyes = el('g', { class: 'eyes' }, g);
+  if (p.id === 'grok') {
+    el('rect', { x: -22, y: -50, width: 44, height: 9, rx: 4, fill: '#000' }, eyes);
+    el('rect', { class: 'eyeglow', x: -19, y: -47.5, width: 38, height: 4, rx: 2, fill: c }, eyes);
+    el('rect', { x: -19, y: -47.5, width: 38, height: 4, rx: 2, fill: c, filter: 'url(#soft)' }, eyes);
+  } else if (p.id === 'manus') {
+    for (const dx of [-11, 11]) {
+      el('rect', { class: 'eyeglow', x: dx - 7, y: -49, width: 14, height: 4, rx: 2, fill: c }, eyes);
+      el('rect', { x: dx - 7, y: -49, width: 14, height: 4, rx: 2, fill: c, filter: 'url(#soft)' }, eyes);
+    }
+  } else {
+    for (const dx of [-11, 11]) {
+      const h = p.id === 'claude' ? 2.6 : 3.4;
+      el('rect', { class: 'eyeglow', x: dx - 6.5, y: -48, width: 13, height: h, rx: h / 2, fill: c }, eyes);
+      el('rect', { x: dx - 6.5, y: -48, width: 13, height: h, rx: h / 2, fill: c, filter: 'url(#soft)' }, eyes);
+    }
+  }
+  switch (p.id) {
+    case 'muse':
+      el('path', { d: 'M-27 -44 Q-31 -22 -14 -18', fill: 'none', stroke: c, 'stroke-width': 1.6, opacity: .9 }, g);
+      el('circle', { cx: -13, cy: -18, r: 2.4, fill: c }, g);
+      break;
+    case 'chatgpt':
+      el('rect', { x: -20, y: -53, width: 17, height: 12, rx: 4, fill: 'none', stroke: c, 'stroke-width': 1.2, opacity: .6 }, g);
+      el('rect', { x: 3, y: -53, width: 17, height: 12, rx: 4, fill: 'none', stroke: c, 'stroke-width': 1.2, opacity: .6 }, g);
+      break;
+    case 'gemini':
+      for (const dx of [-24, 24]) { el('circle', { cx: dx, cy: -46, r: 2.6, fill: c }, g); el('circle', { cx: dx, cy: -46, r: 6, fill: c, opacity: .35, filter: 'url(#soft)' }, g); }
+      break;
+    case 'claude':
+      el('path', { d: 'M-24 -2 Q0 10 24 -2 L22 8 Q0 18 -22 8 Z', fill: '#2a3243', stroke: c, 'stroke-width': 1, 'stroke-opacity': .5 }, g);
+      break;
+  }
+  return eyes;
+}
+
+const chars = {};
+function build() {
+  const layer = document.getElementById('people');
+  [...P].sort((a, b) => pos(a).y - pos(b).y).forEach((p) => {
+    const { x, y } = pos(p);
+    const scale = 0.8 + ((y - (CY - RY)) / (2 * RY)) * 0.36;
+    const g = el('g', { class: 'ch', 'data-id': p.id }, layer);
+    g.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+    el('ellipse', { class: 'aura', cx: 0, cy: -22, rx: 70, ry: 78, fill: p.color, filter: 'url(#blur)' }, g);
+    el('ellipse', { cx: 0, cy: 52, rx: 52, ry: 9, fill: '#000', opacity: .5 }, g);
+    const bust = el('g', { class: 'bust' }, g);
+    // 肩と胸（人に近い形）
+    const isHuman = p.id === 'human';
+    el('path', { d: 'M-52 52 C-50 22 -36 10 -14 6 L14 6 C36 10 50 22 52 52 Z', fill: isHuman ? '#14110d' : 'url(#metal2)' }, bust);
+    el('path', { class: 'rim', d: 'M-50 50 C-48 22 -34 11 -14 7 M14 7 C34 11 48 22 50 50', fill: 'none', stroke: p.color, 'stroke-width': 2 }, bust);
+    el('rect', { x: -9, y: -10, width: 18, height: 18, rx: 4, fill: isHuman ? '#1d1712' : '#151a25' }, bust); // 首
+    if (isHuman) {
+      el('ellipse', { cx: 0, cy: -40, rx: 25, ry: 31, fill: 'url(#skin)' }, bust);
+      el('path', { d: 'M-26 -44 C-28 -78 28 -80 26 -44 C20 -60 -8 -66 -26 -44 Z', fill: '#0a0806' }, bust);
+      el('path', { class: 'rim', d: 'M-25 -38 C-26 -76 26 -78 25 -38 C24 -18 12 -9 0 -9', fill: 'none', stroke: p.color, 'stroke-width': 2 }, bust);
+    } else {
+      el('path', { d: HEAD[p.id], fill: 'url(#metal)', stroke: '#465068', 'stroke-width': 1 }, bust);
+      el('path', { d: 'M-20 -60 C-20 -36 20 -36 20 -60 Q0 -66 -20 -60 Z', fill: 'url(#glass)', opacity: .0 }, bust);
+      el('path', { d: 'M-21 -58 Q0 -64 21 -58 L20 -38 Q0 -30 -20 -38 Z', fill: 'url(#glass)' }, bust); // 顔のガラス
+      el('path', { class: 'rim', d: HEAD[p.id], fill: 'none', stroke: p.color, 'stroke-width': 1.6 }, bust);
+    }
+    const eyes = isHuman ? el('g', { class: 'eyes' }, bust) : features(bust, p);
+    if (isHuman) for (const dx of [-9, 9]) el('ellipse', { cx: dx, cy: -42, rx: 3, ry: 2, fill: '#f8e7c8', opacity: .85 }, eyes);
+    // 声の波形（話す時に動く）
+    const wave = el('g', { class: 'wave', transform: 'translate(0 -24)' }, bust);
+    [-8, -4, 0, 4, 8].forEach((dx) => el('rect', { x: dx - 1.2, y: -5, width: 2.4, height: 10, rx: 1.2, fill: p.color }, wave));
+    // 考え中：頭の上の光の輪
+    const halo = el('g', { class: 'halo', transform: 'translate(0 -96)' }, g);
+    const hg = el('g', {}, halo);
+    for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; el('circle', { cx: Math.cos(a) * 12, cy: Math.sin(a) * 4, r: k === 0 ? 2.6 : 1.6, fill: p.color, opacity: k === 0 ? 1 : 0.45 }, hg); }
+    // 制作中：手元に浮かぶ画面
+    const holo = el('g', { class: 'holo', transform: 'translate(0 20)' }, g);
+    el('rect', { x: -46, y: -6, width: 92, height: 44, rx: 6, fill: p.color, 'fill-opacity': .12, stroke: p.color, 'stroke-opacity': .8 }, holo);
+    const code = el('g', { 'clip-path': 'url(#holoclip)' }, holo);
+    const lines = el('g', { class: 'code' }, code);
+    for (let k = 0; k < 7; k++) el('rect', { x: -38, y: k * 8 - 2, width: 20 + ((k * 23) % 44), height: 2.4, rx: 1.2, fill: '#e2e8f0', opacity: .55 }, lines);
+    el('rect', { x: -38, y: 30, width: 76, height: 3, rx: 1.5, fill: '#1f2937' }, holo);
+    el('rect', { class: 'bar', x: -38, y: 30, width: 4, height: 3, rx: 1.5, fill: p.color }, holo);
+    chars[p.id] = { g, p, x, y, scale, eyes };
+  });
+  document.getElementById('legend').innerHTML = P.map((p) => `<div style="--c:${p.color}"><b>${p.name}</b>（${p.role}）<br>${DESC[p.id]}</div>`).join('');
+}
+
+function setState({ speaker, thinking, building, line, caption }) {
+  const focus = speaker || thinking || building;
+  for (const [id, c] of Object.entries(chars)) {
+    c.g.classList.toggle('speaking', id === speaker);
+    c.g.classList.toggle('thinking', id === thinking);
+    c.g.classList.toggle('building', id === building);
+    c.g.classList.toggle('dim', Boolean(focus) && id !== focus && id !== 'human');
+    const lean = id === speaker ? 0.2 : 0;
+    const x = c.x + (CX - c.x) * lean, y = c.y + (CY - 8 - c.y) * lean;
+    c.g.style.transform = `translate(${x}px, ${y}px) scale(${c.scale * (id === speaker ? 1.12 : 1)})`;
+    const t = focus && chars[focus];
+    if (!t || id === focus) c.eyes.style.transform = '';
+    else { const dx = t.x - c.x, dy = t.y - c.y, d = Math.hypot(dx, dy) || 1; c.eyes.style.transform = `translate(${(dx / d) * 2.6}px, ${(dy / d) * 1.4}px)`; }
+  }
+  showCard(speaker || building, line);
+  document.getElementById('caption').textContent = caption || '　';
+}
+
+function showCard(id, text) {
+  const card = document.getElementById('card');
+  if (!id || !text) { card.setAttribute('opacity', 0); return; }
+  const c = chars[id];
+  const w = Math.min(400, text.length * 16 + 34), h = 52;
+  const bx = Math.max(10, Math.min(790 - w, c.x - w / 2));
+  const by = Math.max(8, c.y - 140 * c.scale - h);
+  const bg = document.getElementById('card-bg');
+  bg.setAttribute('x', bx); bg.setAttribute('y', by); bg.setAttribute('width', w); bg.setAttribute('height', h); bg.setAttribute('stroke', c.p.color);
+  const nm = document.getElementById('card-name');
+  nm.textContent = c.p.name.toUpperCase(); nm.setAttribute('x', bx + 14); nm.setAttribute('y', by + 18); nm.setAttribute('fill', c.p.color);
+  const tx = document.getElementById('card-text');
+  tx.textContent = text; tx.setAttribute('x', bx + 14); tx.setAttribute('y', by + 40);
+  card.setAttribute('opacity', 1);
+}
+
+const SCRIPT = [
+  { speaker: 'human', line: 'アプリのアイコン、どうする？', caption: 'あなたが話すと、全員があなたのほうを向きます' },
+  { thinking: 'muse', caption: 'MUSE が考え中（頭の上で光の輪が回る）' },
+  { speaker: 'muse', line: '論点を整理します。候補は3つです。', caption: 'MUSE（まとめ役）が前に出て話す' },
+  { speaker: 'chatgpt', line: '見つけやすさなら、明るい色が有利です。', caption: 'ChatGPT が説明する' },
+  { speaker: 'grok', line: '無難すぎる。もっと攻めるべきだ。', caption: 'Grok が反論する' },
+  { speaker: 'gemini', line: '似たアイコンがないか調べました。', caption: 'Gemini が調べた結果を話す' },
+  { building: 'manus', line: '試作品を作っています…', caption: 'Manus が制作中（手元に画面が浮かび、進み具合が伸びる）' },
+  { speaker: 'claude', line: '目の形には、もう少し余地があります。', caption: 'Claude が意見を言う' },
+];
+build();
+let i = 0;
+const next = () => { setState(SCRIPT[i % SCRIPT.length]); i++; };
+next();
+setInterval(next, 3000);
+</script>
+</body>
+</html>
