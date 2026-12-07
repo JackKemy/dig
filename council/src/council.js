@@ -88,10 +88,12 @@ export class Council extends EventEmitter {
    * @param {(agentId:string) => boolean} opts.isConnected
    * @param {import('./store.js').Store} [opts.store]
    */
-  constructor({ call, isConnected, store, dailyCallLimit = 200, maxTurns = 12, turnDelayMs = 1500, timeoutMs = 90000, timeoutFor, requireApproval = false, describe = () => ({}), historyCharsFor = () => 24000 }) {
+  constructor({ call, isConnected, store, dailyCallLimit = 200, maxTurns = 12, turnDelayMs = 1500, timeoutMs = 90000, timeoutFor, requireApproval = false, describe = () => ({}), historyCharsFor = () => 24000, waitVoice = null }) {
     super();
     this.historyCharsFor = historyCharsFor;
     // 承認制（旧 usage_policy.js の考え方）：承認した回数だけAIを呼ぶ。停止・再起動で承認は失効する。
+    // 声を流している画面があれば、声が流れ終わるまで次の発言を待つ（会議の速さを声に合わせる）
+    this.waitVoice = waitVoice;
     this.requireApproval = requireApproval;
     this.approvedCalls = 0;
     this.describe = describe;
@@ -495,6 +497,10 @@ export class Council extends EventEmitter {
           }
         } else failures = 0;
 
+        if (turnsLeft(turn + 1) && this.waitVoice) {
+          await this.waitVoice(() => epoch !== this.epoch);
+          if (epoch !== this.epoch) return;
+        }
         if (turnsLeft(turn + 1)) {
           await this.sleep(this.state.settings.turnDelayMs, epoch);
         }

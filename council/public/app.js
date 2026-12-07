@@ -575,8 +575,29 @@ function enqueueMessageAudio(p, msgId) {
     }
   }
   speechQueue.push({ p, plan, queuedAt: now });
+  reportVoice();
   if (!speechBusy) playNext();
 }
+
+// サーバーに「まだ流していない声の数」を知らせる（会議の速さを声に合わせるため）
+const clientId = Math.random().toString(36).slice(2, 12);
+let voiceStatusTimer = null;
+let lastPending = -1;
+function reportVoice() {
+  clearTimeout(voiceStatusTimer);
+  voiceStatusTimer = setTimeout(() => {
+    const waitingTap = audioCtx && audioCtx.state !== 'running';
+    const pending = !voiceOn || waitingTap ? 0 : speechQueue.length + (speechBusy ? 1 : 0);
+    if (pending === lastPending && pending === 0) return;
+    lastPending = pending;
+    fetch('/api/voice-status', {
+      method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ client: clientId, pending }),
+    }).catch(() => {});
+  }, 300);
+}
+// 流している間は、ときどき知らせ直す（サーバーは30秒知らせがない画面を数えない）
+setInterval(() => { if (voiceOn) { lastPending = -1; reportVoice(); } }, 10000);
 
 function enqueueAudio(p, url) {
   if (!ctx()) {
@@ -635,6 +656,7 @@ function enqueueSpeech(p, text) {
 }
 
 function playNext() {
+  reportVoice();
   const item = speechQueue.shift();
   if (!item) {
     speechBusy = false;
@@ -702,6 +724,8 @@ function playNext() {
         // 声を作れなかった時（上限など）は機械の声に切り替えず、文字だけにする
         showTapHint(err.status === 503 && /AivisSpeech/.test(err.detail || '')
           ? '🔇 PCの声のソフト（AivisSpeech）が起動していません。PCで開いてください'
+          : err.status === 504
+            ? '🔇 PCが混んでいて、声が間に合いませんでした（文字で表示しています）'
           : err.status === 429
             ? '🔇 今日の声の回数を使い切りました（文字で表示しています）'
             : '🔇 この発言の声を作れませんでした（文字で表示しています）');
@@ -744,6 +768,8 @@ function stopSpeech() {
   currentSource = null;
   hideTapHint();
   setSpeaking(null);
+  lastPending = -1;
+  reportVoice();
 }
 
 // ---------- 声の試聴 ----------
