@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>会議の舞台（見本4・ハッカー集団）— KEMY AI井戸端会議</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #020403; color: #d1fae5; font-family: -apple-system, "Hiragino Sans", "Noto Sans CJK JP", sans-serif; }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 14px; }
+  h1 { font-size: 18px; margin: 4px 0 2px; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: #4ade80; }
+  .lead { font-size: 13px; color: #86efac99; margin: 0 0 10px; }
+  .stage { position: relative; border-radius: 18px; overflow: hidden; background: radial-gradient(ellipse at 50% 45%, #06140c 0%, #010302 75%); box-shadow: inset 0 0 0 1px #0f2a1a; }
+  canvas#rain { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .22; }
+  svg { position: relative; display: block; width: 100%; height: auto; }
+  .term { position: relative; margin: 0 14px 14px; background: #000; border: 1px solid #14532d; border-radius: 10px; padding: 10px 12px; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px; color: #86efac; min-height: 92px; }
+  .term .line { white-space: pre-wrap; } .term .who { font-weight: 700; }
+  .cursor { display: inline-block; width: 8px; height: 14px; background: #4ade80; vertical-align: -2px; animation: blink 1s steps(1) infinite; }
+
+  .ch { transition: transform .8s cubic-bezier(.2,.8,.2,1), opacity .5s; }
+  .ch.dim { opacity: .55; }
+  .ch .hood { transform-box: fill-box; transform-origin: 50% 100%; animation: breathe 4.5s ease-in-out infinite; }
+  .ch .facelight { opacity: .35; transition: opacity .4s; }
+  .ch.speaking .facelight, .ch.building .facelight { opacity: 1; animation: flicker .18s steps(2) infinite; }
+  .ch .screenglow { opacity: .5; transition: opacity .4s; }
+  .ch.speaking .screenglow, .ch.building .screenglow { opacity: 1; }
+  .ch .typing { opacity: 0; } .ch.thinking .typing { opacity: 1; }
+  .ch.thinking .typing circle { animation: dot 1s ease-in-out infinite; }
+  .ch.thinking .typing circle:nth-child(2) { animation-delay: .2s; } .ch.thinking .typing circle:nth-child(3) { animation-delay: .4s; }
+  .holo-line { animation: holo 3s linear infinite; }
+  .well { animation: well 4s ease-in-out infinite; }
+  @keyframes breathe { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-1.5px); } }
+  @keyframes flicker { 0% { opacity: .85; } 100% { opacity: 1; } }
+  @keyframes dot { 0%,100% { opacity: .2; } 50% { opacity: 1; } }
+  @keyframes blink { 50% { opacity: 0; } }
+  @keyframes holo { from { transform: translateY(0); } to { transform: translateY(-60px); } }
+  @keyframes well { 0%,100% { opacity: .6; } 50% { opacity: 1; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>&gt; council.stage --mode hacker</h1>
+  <p class="lead">見本4：暗い部屋で、フードをかぶった6体とあなたが、光るノートPCを前に円卓を囲みます。話す人の顔が画面の光で照らされ、下の端末に発言が1文字ずつ打ち出されます。話している内容は例です。</p>
+  <div class="stage">
+    <canvas id="rain"></canvas>
+    <svg id="scene" viewBox="0 0 800 505" aria-label="会議の舞台">
+      <defs>
+        <radialGradient id="wellg" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff7d6"/><stop offset=".4" stop-color="#f59e0b"/><stop offset="1" stop-color="#3a1602"/></radialGradient>
+        <radialGradient id="tableg" cx=".5" cy=".4" r=".75"><stop offset="0" stop-color="#0b1a12"/><stop offset="1" stop-color="#020604"/></radialGradient>
+        <linearGradient id="hoodg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b1f24"/><stop offset=".6" stop-color="#0c0e11"/><stop offset="1" stop-color="#050607"/></linearGradient>
+        <linearGradient id="lap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2f36"/><stop offset="1" stop-color="#121418"/></linearGradient>
+        <filter id="blur"><feGaussianBlur stdDeviation="9"/></filter>
+        <filter id="soft"><feGaussianBlur stdDeviation="3"/></filter>
+        <clipPath id="holoclip"><rect x="330" y="120" width="140" height="110"/></clipPath>
+      </defs>
+      <ellipse cx="400" cy="290" rx="255" ry="92" fill="url(#tableg)" stroke="#14532d" stroke-width="1.5"/>
+      <g stroke="#14532d" stroke-width="1" opacity=".5"><ellipse cx="400" cy="290" rx="200" ry="70" fill="none"/><ellipse cx="400" cy="290" rx="140" ry="48" fill="none"/></g>
+      <ellipse class="well" cx="400" cy="286" rx="100" ry="38" fill="#f59e0b" opacity=".18" filter="url(#blur)"/>
+      <ellipse class="well" cx="400" cy="286" rx="46" ry="15" fill="url(#wellg)"/>
+      <!-- 井戸の上に浮かぶ立体映像（会議の記録が流れる） -->
+      <g id="people"></g>
+    </svg>
+    <div class="term" id="term"></div>
+  </div>
+</div>
+<script>
+const P = [
+  { id: 'muse',    name: 'muse',    color: '#f43f5e', a: -90 },
+  { id: 'chatgpt', name: 'chatgpt', color: '#22c55e', a: -38 },
+  { id: 'gemini',  name: 'gemini',  color: '#3b82f6', a: 14 },
+  { id: 'manus',   name: 'manus',   color: '#a855f7', a: 62 },
+  { id: 'human',   name: 'you',     color: '#f59e0b', a: 90 },
+  { id: 'claude',  name: 'claude',  color: '#fb923c', a: 118 },
+  { id: 'grok',    name: 'grok',    color: '#e2e8f0', a: 166 },
+];
+const CX = 400, CY = 286, RX = 330, RY = 150;
+const pos = (p) => { const r = (p.a * Math.PI) / 180; return { x: CX + RX * Math.cos(r), y: CY + RY * Math.sin(r) - 10 }; };
+const NS = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); parent?.appendChild(e); return e; };
+const chars = {};
+
+function build() {
+  const defs = document.querySelector('defs');
+  const layer = document.getElementById('people');
+  [...P].sort((a, b) => pos(a).y - pos(b).y).forEach((p) => {
+    // 下から画面の光で照らされる顔
+    const lg = el('linearGradient', { id: `lit-${p.id}`, x1: 0, y1: 1, x2: 0, y2: 0 }, defs);
+    el('stop', { offset: '0', 'stop-color': p.color, 'stop-opacity': '.85' }, lg);
+    el('stop', { offset: '.55', 'stop-color': p.color, 'stop-opacity': '.12' }, lg);
+    el('stop', { offset: '1', 'stop-color': p.color, 'stop-opacity': '0' }, lg);
+    const { x, y } = pos(p);
+    const scale = 0.8 + ((y - (CY - RY)) / (2 * RY)) * 0.34;
+    const g = el('g', { class: 'ch' }, layer);
+    g.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+    el('ellipse', { cx: 0, cy: 50, rx: 58, ry: 9, fill: '#000', opacity: .6 }, g);
+    const hood = el('g', { class: 'hood' }, g);
+    // フード付きの上着（肩から頭まで）
+    el('path', { d: 'M-58 52 C-56 22 -44 8 -30 2 C-40 -20 -36 -62 0 -78 C36 -62 40 -20 30 2 C44 8 56 22 58 52 Z', fill: 'url(#hoodg)' }, hood);
+    el('path', { d: 'M-30 2 C-40 -20 -36 -62 0 -78 C36 -62 40 -20 30 2', fill: 'none', stroke: '#2a2f36', 'stroke-width': 1.5 }, hood);
+    // フードの中の顔（影）
+    el('path', { d: 'M-20 -4 C-26 -24 -22 -52 0 -54 C22 -52 26 -24 20 -4 Q0 6 -20 -4 Z', fill: '#000' }, hood);
+    // 顔に当たる画面の光
+    el('path', { class: 'facelight', d: 'M-20 -4 C-26 -24 -22 -52 0 -54 C22 -52 26 -24 20 -4 Q0 6 -20 -4 Z', fill: `url(#lit-${p.id})` }, hood);
+    el('path', { d: 'M-58 50 C-56 22 -44 8 -30 2 M30 2 C44 8 56 22 58 50', fill: 'none', stroke: p.color, 'stroke-width': 1.6, opacity: .45 }, hood);
+    el('path', { d: 'M-8 4 L0 26 L8 4', stroke: '#2a2f36', 'stroke-width': 1.5, fill: 'none' }, hood); // ひも
+    // ノートPC（裏側が見える）と、その光
+    el('ellipse', { class: 'screenglow', cx: 0, cy: 6, rx: 46, ry: 26, fill: p.color, opacity: .5, filter: 'url(#blur)' }, g);
+    el('path', { d: 'M-32 8 L32 8 L29 40 L-29 40 Z', fill: 'url(#lap)', stroke: '#3a3f47', 'stroke-width': 1 }, g);
+    el('rect', { x: -38, y: 40, width: 76, height: 6, rx: 2, fill: '#1c1f24' }, g);
+    el('rect', { class: 'screenglow', x: -32, y: 7, width: 64, height: 2, fill: p.color }, g);
+    // 名前のシール
+    el('text', { x: 0, y: 26, 'text-anchor': 'middle', 'font-size': 10, 'font-family': 'ui-monospace, Menlo, monospace', fill: p.color, opacity: .85 }, g).textContent = `@${p.name}`;
+    // 考え中：打っている途中の「…」
+    const ty = el('g', { class: 'typing', transform: 'translate(0 -84)' }, g);
+    el('rect', { x: -22, y: -10, width: 44, height: 20, rx: 6, fill: '#000', stroke: p.color, 'stroke-opacity': .7 }, ty);
+    [-10, 0, 10].forEach((dx) => el('circle', { cx: dx, cy: 0, r: 3, fill: p.color }, ty));
+    chars[p.id] = { g, p, x, y, scale };
+  });
+}
+
+// 背景の文字の雨
+function rain() {
+  const cv = document.getElementById('rain'), cx = cv.getContext('2d');
+  const fit = () => { cv.width = cv.clientWidth; cv.height = cv.clientHeight; };
+  fit(); addEventListener('resize', fit);
+  const cols = () => Math.floor(cv.width / 14);
+  let drops = Array(cols()).fill(0).map(() => Math.random() * -50);
+  const chars = 'アイウエオカキクケコ01ABCDEF<>/{}=;';
+  setInterval(() => {
+    if (drops.length !== cols()) drops = Array(cols()).fill(0);
+    cx.fillStyle = 'rgba(1,3,2,.25)'; cx.fillRect(0, 0, cv.width, cv.height);
+    cx.fillStyle = '#22c55e'; cx.font = '12px monospace';
+    drops.forEach((d, i) => { cx.fillText(chars[Math.floor(Math.random() * chars.length)], i * 14, d * 14); drops[i] = d * 14 > cv.height && Math.random() > .97 ? 0 : d + 1; });
+  }, 70);
+}
+
+// 下の端末：発言を1文字ずつ打ち出す
+const log = [];
+let typingTimer = null;
+function termPrint(who, color, text) {
+  clearInterval(typingTimer);
+  log.push({ who, color, text: '' });
+  if (log.length > 4) log.shift();
+  const cur = log.at(-1);
+  let k = 0;
+  typingTimer = setInterval(() => { cur.text = text.slice(0, ++k); render(); if (k >= text.length) clearInterval(typingTimer); }, 45);
+}
+function render() {
+  const t = document.getElementById('term');
+  t.innerHTML = log.map((l, i) => `<div class="line"><span class="who" style="color:${l.color}">${l.who}@council</span>:~$ ${l.text.replace(/</g, '&lt;')}${i === log.length - 1 ? '<span class="cursor"></span>' : ''}</div>`).join('');
+}
+function holo(text) {
+  const h = document.getElementById('holo');
+  const lines = [];
+  for (let k = 0; k < 14; k++) lines.push(k % 3 === 0 ? `> ${text.slice(0, 14)}` : Math.random().toString(16).slice(2, 16));
+  h.innerHTML = lines.map((l, k) => `<text x="336" y="${132 + k * 12}">${l.replace(/</g, '&lt;')}</text>`).join('');
+}
+
+function setState({ speaker, thinking, building, line }) {
+  const focus = speaker || thinking || building;
+  for (const [id, c] of Object.entries(chars)) {
+    c.g.classList.toggle('speaking', id === speaker);
+    c.g.classList.toggle('thinking', id === thinking);
+    c.g.classList.toggle('building', id === building);
+    c.g.classList.toggle('dim', Boolean(focus) && id !== focus && id !== 'human');
+    const lean = id === speaker ? 0.12 : 0;
+    const x = c.x + (CX - c.x) * lean, y = c.y + (CY - c.y) * lean;
+    c.g.style.transform = `translate(${x}px, ${y}px) scale(${c.scale * (id === speaker ? 1.08 : 1)})`;
+  }
+  const id = speaker || building || thinking;
+  const p = chars[id].p;
+  termPrint(p.name, p.color, line || '…');
+}
+
+const SCRIPT = [
+  { speaker: 'human', line: 'アプリのアイコン、どうする？' },
+  { thinking: 'muse', line: '（考え中）' },
+  { speaker: 'muse', line: '論点を整理する。候補は3つ。' },
+  { speaker: 'chatgpt', line: '見つけやすさなら、明るい色が有利だ。' },
+  { speaker: 'grok', line: '無難すぎる。もっと攻めるべきだ。' },
+  { speaker: 'gemini', line: '似たアイコンがないか調べた。重複なし。' },
+  { building: 'manus', line: 'build prototype ... [######----] 60%' },
+  { speaker: 'claude', line: '目の形には、まだ詰める余地がある。' },
+];
+build(); rain();
+let i = 0;
+const next = () => { setState(SCRIPT[i % SCRIPT.length]); i++; };
+next();
+setInterval(next, 3200);
+</script>
+</body>
+</html>
