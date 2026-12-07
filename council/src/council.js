@@ -169,7 +169,7 @@ export class Council extends EventEmitter {
       thinking: this.thinking,
       settings: s.settings,
       usage: { ...s.usage, limit: this.dailyCallLimit },
-      approval: { required: this.requireApproval, remaining: this.approvedCalls },
+      approval: { required: this.requireApproval, remaining: this.approvedCalls, continuous: Boolean(this.continuous) },
       building: this.building,
       messages: s.messages,
       artifacts: s.artifacts,
@@ -278,7 +278,7 @@ export class Council extends EventEmitter {
     this.emitEvent('status', {
       status, thinking: this.thinking, building: this.building,
       usage: { ...this.state.usage, limit: this.dailyCallLimit },
-      approval: { required: this.requireApproval, remaining: this.approvedCalls },
+      approval: { required: this.requireApproval, remaining: this.approvedCalls, continuous: Boolean(this.continuous) },
     });
   }
 
@@ -307,6 +307,7 @@ export class Council extends EventEmitter {
   stop() {
     this.epoch += 1;
     this.approvedCalls = 0; // 停止したら残りの承認も失効
+    this.continuous = false; // 「止めるまで続ける」も解除
     this.controller?.abort();
     this.controller = null;
     this.buildController?.abort();
@@ -317,10 +318,16 @@ export class Council extends EventEmitter {
     this.setStatus('stopped');
   }
 
-  /** AI呼び出しを calls 回まで承認する */
-  approve(calls) {
-    const n = Math.min(50, Math.max(1, Math.round(Number(calls) || 0)));
+  /**
+   * AI呼び出しを calls 回まで承認する。
+   * continuous なら、停止ボタンを押すまで続ける（ただし1日の上限の残りまで）
+   */
+  approve(calls, { continuous = false } = {}) {
+    const u = this.state.usage;
+    const left = Math.max(0, this.dailyCallLimit - (u?.date === today() ? u.calls : 0));
+    const n = continuous ? Math.max(1, left) : Math.min(50, Math.max(1, Math.round(Number(calls) || 0)));
     this.approvedCalls = n;
+    this.continuous = continuous;
     this.emitEvent('state', { state: this.publicState() });
     return n;
   }
@@ -455,7 +462,9 @@ export class Council extends EventEmitter {
     let endReason = 'turns';
 
     try {
-      for (let turn = 0; turn < this.state.settings.maxTurns; turn++) {
+      // 「止めるまで続ける」の時は、回数で区切らない（停止・承認の使い切り・1日の上限・ループ・エラーで止まる）
+      const turnsLeft = (turn) => this.continuous || turn < this.state.settings.maxTurns;
+      for (let turn = 0; turnsLeft(turn); turn++) {
         if (epoch !== this.epoch) return;
         const reserved = this.reserveCall();
         if (reserved === 'approval') {
@@ -486,7 +495,7 @@ export class Council extends EventEmitter {
           }
         } else failures = 0;
 
-        if (turn < this.state.settings.maxTurns - 1) {
+        if (turnsLeft(turn + 1)) {
           await this.sleep(this.state.settings.turnDelayMs, epoch);
         }
       }

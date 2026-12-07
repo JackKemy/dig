@@ -1407,3 +1407,20 @@ test('PC操作の許可カードの試験：AIを呼ばずに安全な依頼を1
     server.close();
   }
 });
+
+test('「止めるまで続ける」：最大発言数で止まらず、停止ボタンで止まる', async () => {
+  let n = 0;
+  const call = async (id) => { n++; return { text: `${id}の意見${n}`, model: 't' }; };
+  const c = new Council({ call, isConnected: ALL, maxTurns: 2, turnDelayMs: 0, requireApproval: true });
+  c.approve(0, { continuous: true });
+  assert.ok(c.approvedCalls > 50);
+  c.humanSays('話そう');
+  await new Promise((r) => setTimeout(r, 30));
+  assert.ok(n > 2, `2回で止まらない（${n}回）`);
+  c.stop();
+  const after = n;
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(n, after);
+  assert.equal(c.continuous, false);
+  assert.equal(c.state.status, 'stopped');
+});

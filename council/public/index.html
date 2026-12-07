@@ -91,8 +91,9 @@
       <h2>AIの呼び出しを承認しますか？</h2>
       <p>次のAIに会議の発言を依頼します。利用料金が発生する場合があります。</p>
       <ul id="approve-list"></ul>
+      <label class="toggle"><input id="approve-continuous" type="checkbox" checked> 「■ 停止」を押すまで、ずっと続ける</label>
       <label>今回呼び出す最大回数 <input id="approve-calls" type="number" min="1" max="50"></label>
-      <p class="usage">停止ボタンを押すと、残りの承認は取り消されます。</p>
+      <p class="usage">ずっと続ける時も、1日の呼び出し上限に達したら止まります。停止ボタンを押すと、残りの承認は取り消されます。</p>
       <div class="approve-actions">
         <button id="approve-cancel" value="cancel">やめる</button>
         <button id="approve-ok" value="ok" class="primary">承認して開始</button>

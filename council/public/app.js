@@ -341,14 +341,16 @@ function showApproval(suggested) {
     list.appendChild(li);
   }
   $('approve-calls').value = suggested || state.settings.maxTurns;
+  $('approve-calls').disabled = $('approve-continuous').checked;
   dlg.showModal();
 }
 $('approve-ok').onclick = async (e) => {
   e.preventDefault();
-  await api('/api/approve', { calls: Number($('approve-calls').value) });
+  await api('/api/approve', { calls: Number($('approve-calls').value), continuous: $('approve-continuous').checked });
   $('approve-dialog').close();
   await api('/api/run', {});
 };
+$('approve-continuous').onchange = (e) => { $('approve-calls').disabled = e.target.checked; };
 $('approve-cancel').onclick = (e) => {
   e.preventDefault();
   $('approve-dialog').close();

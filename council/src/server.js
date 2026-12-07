@@ -642,7 +642,7 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
           return send(res, 200, { ok: true, status: council.confirmRemote(agentId, { messageText: msg.text.slice(0, 300) }) });
         }
         case '/api/approve':
-          return send(res, 200, { ok: true, approved: council.approve(body.calls) });
+          return send(res, 200, { ok: true, approved: council.approve(body.calls, { continuous: body.continuous === true }) });
         case '/api/build': {
           if (!isConfigured(builder)) return send(res, 400, { error: 'ChatGPT（Codex CLI または OpenAI API）が未接続のため制作できません' });
           if (council.building) return send(res, 409, { error: '別の試作品を制作中です' });
