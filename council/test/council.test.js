@@ -1488,3 +1488,19 @@ test('いつもの声の鍵がない時は、PCの声（AivisSpeech）をいつ�
   // 鍵もPCの声もなければ、声は設定しない
   assert.equal(resolveOfficialVoices({}).grok, undefined);
 });
+
+test('会議が止まったら残りの承認は取り消し、次に始める時はもう一度確認する', async () => {
+  const call = scripted((id) => `${id}の意見${Math.random()}`);
+  const c = new Council({ call, isConnected: ALL, maxTurns: 2, turnDelayMs: 0, requireApproval: true });
+  c.approve(10);
+  c.humanSays('話そう');
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(call.calls.length, 2);
+  assert.equal(c.approvedCalls, 0); // 残り8回分は取り消す
+  let asked = 0;
+  c.on('event', (ev) => { if (ev.type === 'approval-required') asked++; });
+  c.humanSays('続けて');
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(call.calls.length, 2); // 確認なしでは呼ばない
+  assert.equal(asked, 1);
+});
