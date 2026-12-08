@@ -341,7 +341,8 @@ $('btn-stop').onclick = () => {
   api('/api/stop', {});
 };
 $('btn-run').onclick = () => {
-  if (state?.approval?.required && state.approval.remaining <= 0) showApproval(state.settings.maxTurns);
+  // 承認制の時は、▶を押すたびに必ず確認の画面を出す（確認なしにAIを呼ばない）
+  if (state?.approval?.required) showApproval(state.settings.maxTurns);
   else api('/api/run', {});
 };
 

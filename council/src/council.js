@@ -509,6 +509,9 @@ export class Council extends EventEmitter {
       if (epoch === this.epoch) {
         this.running = false;
         this.thinking = null;
+        // 会議が止まったら、残りの承認も取り消す（次に始める時は、必ずもう一度確認する）
+        this.approvedCalls = 0;
+        this.continuous = false;
         this.setStatus(endReason === 'turns' || endReason === 'approval' ? 'idle' : 'stopped');
       }
     }
