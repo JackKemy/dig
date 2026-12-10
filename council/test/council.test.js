@@ -1525,3 +1525,24 @@ test('オーナーの記憶：data/memory/<id>.md があるAIだけ、その記�
   await new Promise((r) => setTimeout(r, 20));
   assert.match(systems[0], /オーナーはJack/);
 });
+
+test('MUSE の無料期間：MUSE_FREE_UNTIL を過ぎたら Meta のAPIを呼ばない。ノリ本人がいる間も呼ばない', async () => {
+  const make = (until) => createApp({
+    env: { COUNCIL_TOKEN: 't', MUSE_API_KEY: 'LLM_x', MUSE_MODEL: 'muse-ember-1.1', MUSE_FREE_UNTIL: until },
+    dataDir: tmpDir(),
+    call: async () => ({ text: 'x', model: 'm' }),
+  });
+  const before = make('2999-01-01T00:00:00+09:00');
+  const after = make('2000-01-01T00:00:00+09:00');
+  const broken = make('いつか');
+  try {
+    assert.equal(before.council.isConnected('muse'), true);
+    assert.equal(before.council.describe('muse').transport, 'API（無料期間）');
+    assert.equal(after.council.isConnected('muse'), false);
+    assert.equal(broken.council.isConnected('muse'), false);
+    before.council.markPresent('muse');
+    assert.equal(before.council.isConnected('muse'), false);
+  } finally {
+    for (const a of [before, after, broken]) a.server.close();
+  }
+});

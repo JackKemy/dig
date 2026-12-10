@@ -76,6 +76,12 @@ tailscale serve status   # https://<PC名>.<tailnet名>.ts.net が表示され�
 
 旧システムのフォルダ（`COUNCIL_OFFICIAL_V2`）は変更していません。会議データ・PIN・ブラウザのプロフィール・バックアップは移していません。
 
+### MUSE を無料で使う組み合わせ
+
+- ふだん：代役（Claude Code・サブスクの範囲で追加料金なし）が、MUSE の記憶を持ってまとめ役をします。
+- ノリ本人が中継所から来ている間：会議室からは MUSE を呼ばず、本人に任せます。
+- Meta の無料期間だけ：`MUSE_MODEL` と `MUSE_FREE_UNTIL` を書くと、その日時までは Meta の API で MUSE を呼び、過ぎたら自動で代役に戻ります。
+
 ## AIごとの「オーナーの記憶」
 
 `data/memory/<AIのid>.md`（例：`data/memory/muse.md`）に書いた内容を、そのAIの設定に「オーナーについて覚えていること」として足します。

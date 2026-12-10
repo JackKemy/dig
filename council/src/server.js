@@ -163,16 +163,24 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
   const standinCfg = configs.anthropic?.kind === 'claude-cli' && env.MUSE_STANDIN !== 'off'
     ? { ...configs.anthropic, model: env.MUSE_STANDIN_MODEL || 'haiku', standin: true }
     : null;
-  const museStandin = () => (!isConfigured(configs.muse) && standinCfg && !councilRef?.isPresent('muse') ? standinCfg : null);
+  // MUSE_FREE_UNTIL（日時）を書くと、その日時を過ぎたら Meta のAPIを使わず代役に戻す（無料期間だけ使う・無断課金防止）
+  const museFreeUntil = env.MUSE_FREE_UNTIL ? Date.parse(env.MUSE_FREE_UNTIL) : null;
+  const museApi = isConfigured(configs.muse) ? { ...configs.muse, freeUntil: museFreeUntil } : null;
+  const museApiOn = (now = Date.now()) => Boolean(museApi) && (museFreeUntil === null || (Number.isFinite(museFreeUntil) && now < museFreeUntil));
+  const museOff = { ...configs.muse, apiKey: '' }; // 会議室からは呼ばない（ノリ本人が来ている時など）
   const providerOf = (agentId) => {
-    if (agentId === 'muse') return museStandin() || configs.muse;
+    if (agentId === 'muse') {
+      if (councilRef?.isPresent('muse')) return museOff; // ノリ本人が来ている間は、本人に任せる
+      if (museApiOn()) return museApi;
+      return standinCfg || museOff;
+    }
     return configs[AGENTS.find((a) => a.id === agentId)?.provider];
   };
   const token = env.COUNCIL_TOKEN || randomBytes(12).toString('base64url');
   const generatedToken = !env.COUNCIL_TOKEN;
 
   const store = new Store(dataDir);
-  const transportOf = (cfg) => (cfg?.standin ? '代役・' : '') + ({ 'codex-cli': 'Codex CLI', 'claude-cli': 'Claude Code CLI' }[cfg?.kind] || 'API');
+  const transportOf = (cfg) => (cfg?.standin ? '代役・' : '') + ({ 'codex-cli': 'Codex CLI', 'claude-cli': 'Claude Code CLI' }[cfg?.kind] || 'API') + (Number.isFinite(cfg?.freeUntil) ? '（無料期間）' : '');
 
   const officialVoice = resolveOfficialVoices(env, loadDesignedVoices(dataDir));
   const ttsLimit = Number(env.DAILY_TTS_CHAR_LIMIT) || 50000; // お金のかかる声で1日に読む文字数の上限（全AIの合計）
