@@ -1504,3 +1504,45 @@ test('会議が止まったら残りの承認は取り消し、次に始める�
   assert.equal(call.calls.length, 2); // 確認なしでは呼ばない
   assert.equal(asked, 1);
 });
+
+test('オーナーの記憶：data/memory/<id>.md があるAIだけ、その記憶を設定に足す', async () => {
+  const { systemPrompt, getAgent } = await import('../src/agents.js');
+  const { createMemory } = await import('../src/memory.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mem-'));
+  const memoryFor = createMemory(dir);
+  assert.equal(memoryFor('muse'), '');
+  fs.mkdirSync(path.join(dir, 'memory'));
+  fs.writeFileSync(path.join(dir, 'memory', 'muse.md'), '﻿オーナーはJack。やさしい日本語が好き。\n');
+  assert.equal(memoryFor('muse'), 'オーナーはJack。やさしい日本語が好き。');
+  assert.equal(memoryFor('../muse'), '');
+  assert.match(systemPrompt(getAgent('muse'), memoryFor('muse')), /あなたが覚えていること】\nオーナーはJack/);
+  assert.doesNotMatch(systemPrompt(getAgent('gemini'), memoryFor('gemini')), /覚えていること/);
+
+  const systems = [];
+  const call = async (id, req) => { systems.push(req.system); return { text: 'まとめます。', model: 'test' }; };
+  const c = new Council({ call, isConnected: (id) => id === 'muse', maxTurns: 1, turnDelayMs: 0, memoryFor });
+  c.humanSays('始めよう');
+  await new Promise((r) => setTimeout(r, 20));
+  assert.match(systems[0], /オーナーはJack/);
+});
+
+test('MUSE の無料期間：MUSE_FREE_UNTIL を過ぎたら Meta のAPIを呼ばない。ノリ本人がいる間も呼ばない', async () => {
+  const make = (until) => createApp({
+    env: { COUNCIL_TOKEN: 't', MUSE_API_KEY: 'LLM_x', MUSE_MODEL: 'muse-ember-1.1', MUSE_FREE_UNTIL: until },
+    dataDir: tmpDir(),
+    call: async () => ({ text: 'x', model: 'm' }),
+  });
+  const before = make('2999-01-01T00:00:00+09:00');
+  const after = make('2000-01-01T00:00:00+09:00');
+  const broken = make('いつか');
+  try {
+    assert.equal(before.council.isConnected('muse'), true);
+    assert.equal(before.council.describe('muse').transport, 'API（無料期間）');
+    assert.equal(after.council.isConnected('muse'), false);
+    assert.equal(broken.council.isConnected('muse'), false);
+    before.council.markPresent('muse');
+    assert.equal(before.council.isConnected('muse'), false);
+  } finally {
+    for (const a of [before, after, broken]) a.server.close();
+  }
+});

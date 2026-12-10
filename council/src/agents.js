@@ -153,6 +153,9 @@ export function getAgent(id) {
   return AGENTS.find((a) => a.id === id);
 }
 
-export function systemPrompt(agent) {
-  return `${COMMON_RULES}\n\nあなたの名前：${agent.name}（${agent.title}）\n${agent.persona}`;
+export function systemPrompt(agent, memory = '') {
+  const base = `${COMMON_RULES}\n\nあなたの名前：${agent.name}（${agent.title}）\n${agent.persona}`;
+  const text = String(memory || '').trim();
+  if (!text) return base;
+  return `${base}\n\n【オーナー（会議の人間）について、あなたが覚えていること】\n${text}\n\nこの記憶は、オーナーを知っている仲間として会議の中で自然に活かしてください。記憶を長々と読み上げたり、オーナーの個人的な情報を必要以上に話題にしたりしないでください。`;
 }
