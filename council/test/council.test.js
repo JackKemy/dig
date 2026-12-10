@@ -1504,3 +1504,24 @@ test('会議が止まったら残りの承認は取り消し、次に始める�
   assert.equal(call.calls.length, 2); // 確認なしでは呼ばない
   assert.equal(asked, 1);
 });
+
+test('オーナーの記憶：data/memory/<id>.md があるAIだけ、その記憶を設定に足す', async () => {
+  const { systemPrompt, getAgent } = await import('../src/agents.js');
+  const { createMemory } = await import('../src/memory.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mem-'));
+  const memoryFor = createMemory(dir);
+  assert.equal(memoryFor('muse'), '');
+  fs.mkdirSync(path.join(dir, 'memory'));
+  fs.writeFileSync(path.join(dir, 'memory', 'muse.md'), '﻿オーナーはJack。やさしい日本語が好き。\n');
+  assert.equal(memoryFor('muse'), 'オーナーはJack。やさしい日本語が好き。');
+  assert.equal(memoryFor('../muse'), '');
+  assert.match(systemPrompt(getAgent('muse'), memoryFor('muse')), /あなたが覚えていること】\nオーナーはJack/);
+  assert.doesNotMatch(systemPrompt(getAgent('gemini'), memoryFor('gemini')), /覚えていること/);
+
+  const systems = [];
+  const call = async (id, req) => { systems.push(req.system); return { text: 'まとめます。', model: 'test' }; };
+  const c = new Council({ call, isConnected: (id) => id === 'muse', maxTurns: 1, turnDelayMs: 0, memoryFor });
+  c.humanSays('始めよう');
+  await new Promise((r) => setTimeout(r, 20));
+  assert.match(systems[0], /オーナーはJack/);
+});

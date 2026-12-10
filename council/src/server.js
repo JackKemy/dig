@@ -14,6 +14,7 @@ import { loadDotEnv, KEY_ENV } from './env.js';
 
 export { loadDotEnv, KEY_ENV };
 import { createMuseBridge } from './museBridge.js';
+import { createMemory } from './memory.js';
 import { startRelaySync } from './relaySync.js';
 import { Council } from './council.js';
 import { Store } from './store.js';
@@ -376,6 +377,7 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
   };
   const council = new Council({
     store,
+    memoryFor: createMemory(dataDir),
     waitVoice: env.VOICE_WAIT === 'off' ? null : waitVoice,
     isConnected: (id) => isConfigured(providerOf(id)),
     call: call || ((id, req) => {
