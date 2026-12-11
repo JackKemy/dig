@@ -27,7 +27,17 @@ export class Store {
   save(state) {
     const tmp = `${this.file}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(state, null, 2));
-    fs.renameSync(tmp, this.file);
+    // Windows では、ウイルス対策や検索インデックスが一瞬ファイルをつかんでいると
+    // rename が EPERM/EBUSY/EACCES で失敗することがある。少し待って数回やり直す。
+    for (let i = 0; ; i++) {
+      try {
+        fs.renameSync(tmp, this.file);
+        return;
+      } catch (err) {
+        if (i >= 9 || !['EPERM', 'EBUSY', 'EACCES'].includes(err.code)) throw err;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20 * (i + 1));
+      }
+    }
   }
 
   archive(state) {

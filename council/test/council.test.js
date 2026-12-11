@@ -1565,3 +1565,27 @@ test('会議の始めのうちは、指名どおりに話す（静かなAIの割
   c.addMessage({ speaker: 'muse', text: '整理するね。@Grok' });
   assert.equal(c.nextSpeaker().id, 'grok');
 });
+
+test('保存：Windowsでファイルが一瞬つかまれて rename が失敗しても、やり直して保存する', () => {
+  const dir = tmpDir();
+  const store = new Store(dir);
+  const real = fs.renameSync;
+  let fails = 2;
+  fs.renameSync = (...args) => {
+    if (fails-- > 0) throw Object.assign(new Error('busy'), { code: 'EPERM' });
+    return real(...args);
+  };
+  try {
+    store.save({ messages: [{ text: 'こんにちは' }] });
+  } finally {
+    fs.renameSync = real;
+  }
+  assert.equal(store.load().messages[0].text, 'こんにちは');
+
+  fs.renameSync = () => { throw Object.assign(new Error('nope'), { code: 'ENOENT' }); };
+  try {
+    assert.throws(() => store.save({ messages: [] }), /nope/);
+  } finally {
+    fs.renameSync = real;
+  }
+});
