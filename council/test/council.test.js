@@ -1546,3 +1546,22 @@ test('MUSE の無料期間：MUSE_FREE_UNTIL を過ぎたら Meta のAPIを呼�
     for (const a of [before, after, broken]) a.server.close();
   }
 });
+
+test('指名し合う3人だけで回らないよう、しばらく話していないAIに番を回す', () => {
+  const c = new Council({ call: async () => ({ text: 'x' }), isConnected: ALL });
+  c.addMessage({ speaker: 'human', text: '始めよう' });
+  for (let i = 0; i < 3; i++) {
+    c.addMessage({ speaker: 'muse', text: '整理するね。@Grok @Manus' });
+    c.addMessage({ speaker: 'grok', text: '第一原理で考えると。@Manus' });
+    c.addMessage({ speaker: 'manus', text: '賛成です。@Grok' });
+  }
+  const next = c.nextSpeaker();
+  assert.ok(['chatgpt', 'gemini', 'claude'].includes(next.id), next.id);
+});
+
+test('会議の始めのうちは、指名どおりに話す（静かなAIの割り込みはまだ起きない）', () => {
+  const c = new Council({ call: async () => ({ text: 'x' }), isConnected: ALL });
+  c.addMessage({ speaker: 'human', text: '始めよう' });
+  c.addMessage({ speaker: 'muse', text: '整理するね。@Grok' });
+  assert.equal(c.nextSpeaker().id, 'grok');
+});

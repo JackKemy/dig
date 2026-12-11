@@ -6,6 +6,8 @@ import { AGENTS, HUMAN, getAgent, systemPrompt } from './agents.js';
 const HISTORY_FOR_PROMPT = 30;
 const MAX_CHARS_PER_MESSAGE = 2000;
 const MODERATOR_EVERY = 4;
+// この回数のあいだ一度も話していないAIは、指名より先に話す（参加しているAIの数＋1 か、これの大きい方）
+const QUIET_AFTER_MIN = 7;
 
 const today = () => new Date().toISOString().slice(0, 10);
 const shortId = () => randomUUID().slice(0, 8);
@@ -375,6 +377,16 @@ export class Council extends EventEmitter {
 
     // 人間の発言直後は司会が受ける
     if (lastId === 'human' && moderator) return moderator;
+
+    // しばらく話していないAIがいたら、指名より先に番を回す（指名し合う3人だけで会議が回るのを防ぐ）
+    const pool0 = connected.filter((a) => !a.moderator && a.id !== lastId);
+    if (pool0.length) {
+      const speakers = msgs.map((m) => m.speaker);
+      const quietAfter = Math.max(QUIET_AFTER_MIN, connected.length + 1);
+      const gap = (id) => speakers.length - 1 - speakers.lastIndexOf(id);
+      const quiet = pool0.filter((a) => gap(a.id) >= quietAfter).sort((x, y) => gap(y.id) - gap(x.id));
+      if (quiet.length) return quiet[0];
+    }
 
     // @名前 で指名された参加者
     if (last) {
