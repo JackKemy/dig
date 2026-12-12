@@ -855,3 +855,6 @@ if (Recognition) {
 }
 
 connect();
+
+// ホーム画面のアプリとして使う時、PCが寝ていたら「つながりません」の画面を出す見張り役
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});

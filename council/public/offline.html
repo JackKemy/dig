@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0b1120">
+  <title>KEMY AI井戸端会議（つながりません）</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #0b1120; color: #e2e8f0; font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; }
+    main { min-height: 100%; display: grid; place-items: center; padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom)); box-sizing: border-box; text-align: center; }
+    img { width: 96px; height: 96px; border-radius: 22px; }
+    h1 { font-size: 20px; margin: 18px 0 8px; }
+    p { color: #94a3b8; line-height: 1.7; margin: 6px 0; }
+    button { margin-top: 18px; font-size: 17px; padding: 12px 28px; border: 0; border-radius: 999px; background: #f59e0b; color: #0b1120; font-weight: 700; }
+    small { display: block; margin-top: 14px; color: #64748b; }
+  </style>
+</head>
+<body>
+  <main>
+    <div>
+      <img src="/icons/apple-touch-icon.png" alt="">
+      <h1>会議室につながりません</h1>
+      <p>PCが寝ているか、会議室が止まっているようです。</p>
+      <p>PCを起こすと、自動でつながり直します。</p>
+      <button type="button" id="retry">もう一度つなぐ</button>
+      <small id="status">15秒ごとに、つながるか確かめています…</small>
+    </div>
+  </main>
+  <script>
+    const back = async () => {
+      try {
+        const r = await fetch('/manifest.webmanifest', { cache: 'no-store' });
+        if (r.ok) location.replace('/');
+      } catch {}
+    };
+    document.getElementById('retry').onclick = () => { document.getElementById('status').textContent = '確かめています…'; back(); };
+    setInterval(back, 15000);
+  </script>
+</body>
+</html>

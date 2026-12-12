@@ -1435,7 +1435,18 @@ test('アプリアイコンとマニフェストは合言葉なしで正しい�
     assert.equal(png.headers.get('content-type'), 'image/png');
     const mf = await fetch(`${base}/manifest.webmanifest`);
     assert.equal(mf.headers.get('content-type'), 'application/manifest+json');
-    assert.equal((await mf.json()).short_name, '井戸端会議');
+    const manifest = await mf.json();
+    assert.equal(manifest.short_name, '井戸端会議');
+    assert.equal(manifest.display, 'standalone');
+    const sw = await fetch(`${base}/sw.js`);
+    assert.equal(sw.status, 200);
+    assert.match(sw.headers.get('content-type'), /javascript/);
+    assert.match(await sw.text(), /offline\.html/);
+    const off = await fetch(`${base}/offline.html`);
+    assert.equal(off.status, 200);
+    assert.match(await off.text(), /会議室につながりません/);
+    const login = await fetch(`${base}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: 't' }) });
+    assert.match(login.headers.get('set-cookie') || '', /Max-Age=31536000/);
   } finally {
     server.close();
   }

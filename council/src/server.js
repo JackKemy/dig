@@ -495,8 +495,9 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
       }
       loginFailures.delete(who);
       const secure = hostCheck.isRemote(req) || req.headers['x-forwarded-proto'] === 'https' || req.socket.encrypted ? '; Secure' : '';
+      // ホーム画面のアプリとして毎日使えるよう、一度入ったら1年間は合言葉を聞かない
       return send(res, 200, { ok: true }, {
-        'set-cookie': `council_token=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${secure}`,
+        'set-cookie': `council_token=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000${secure}`,
       });
     }
 
