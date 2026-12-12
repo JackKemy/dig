@@ -1441,10 +1441,9 @@ test('アプリアイコンとマニフェストは合言葉なしで正しい�
     const sw = await fetch(`${base}/sw.js`);
     assert.equal(sw.status, 200);
     assert.match(sw.headers.get('content-type'), /javascript/);
-    assert.match(await sw.text(), /offline\.html/);
-    const off = await fetch(`${base}/offline.html`);
-    assert.equal(off.status, 200);
-    assert.match(await off.text(), /会議室につながりません/);
+    const swText = await sw.text();
+    assert.match(swText, /'\/app\.js'/); // 画面の部品を覚えておく
+    assert.match(swText, /startsWith\('\/api\/'\)/); // 会議の中身は覚えない
     const login = await fetch(`${base}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: 't' }) });
     assert.match(login.headers.get('set-cookie') || '', /Max-Age=31536000/);
   } finally {

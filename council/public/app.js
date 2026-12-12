@@ -68,23 +68,126 @@ $('login-form').addEventListener('submit', async (e) => {
 });
 
 // ---------- リアルタイム受信 ----------
-async function connect() {
+// PCにつながらない時（PCが寝ている・電波が無い）も、画面は開いたまま前回の会議を見せ、
+// つながったら自動で続きを出す。「使えません」とは出さない。
+let online = false;
+let retryMs = 3000;
+let retryTimer = null;
+const SNAPSHOT_KEY = 'lastState';
+
+function saveSnapshot() {
+  if (!state) return;
   try {
-    state = await api('/api/state');
+    localStorage.setItem(SNAPSHOT_KEY, JSON.stringify({ ...state, messages: state.messages.slice(-150) }));
+  } catch {}
+}
+function loadSnapshot() {
+  try {
+    return JSON.parse(localStorage.getItem(SNAPSHOT_KEY) || 'null');
   } catch {
+    return null;
+  }
+}
+function showConnecting() {
+  online = false;
+  $('status').textContent = 'PCにつないでいます…';
+  $('status').className = 'status';
+}
+// 画面を開いている間だけ、少しずつ間をあけてつなぎ直す（アプリを閉じている間は何もしない）
+function retryLater() {
+  clearTimeout(retryTimer);
+  if (document.hidden) return;
+  retryTimer = setTimeout(connect, retryMs);
+  retryMs = Math.min(retryMs * 2, 30000);
+}
+
+async function connect() {
+  clearTimeout(retryTimer);
+  let fresh;
+  try {
+    fresh = await api('/api/state');
+  } catch (err) {
+    if (err.message === 'unauthorized') return; // 合言葉の画面を出している
+    if (!state) {
+      state = loadSnapshot();
+      if (state) {
+        state.messages.forEach((m) => spoken.add(m.id));
+        renderAll();
+      }
+    }
+    showConnecting();
+    retryLater();
     return;
   }
+  state = fresh;
+  online = true;
+  retryMs = 3000;
   // 起動前の発言は読み上げない
   state.messages.forEach((m) => spoken.add(m.id));
   renderAll();
   if (!selectedArtifact && state.artifacts.length) selectArtifact(state.artifacts.at(-1).id);
   es?.close();
   es = new EventSource('/api/events');
-  es.onmessage = (e) => handleEvent(JSON.parse(e.data));
-  es.onerror = () => {
-    $('status').textContent = '再接続中…';
-    $('status').className = 'status';
+  es.onmessage = (e) => {
+    online = true;
+    handleEvent(JSON.parse(e.data));
   };
+  es.onerror = () => showConnecting();
+  es.onopen = () => {
+    online = true;
+    flushOutbox();
+  };
+  flushOutbox();
+}
+
+// アプリを開き直した時・電波が戻った時は、すぐつなぎ直す
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && !online) {
+    retryMs = 3000;
+    connect();
+  }
+});
+window.addEventListener('online', () => {
+  if (!online) {
+    retryMs = 3000;
+    connect();
+  }
+});
+
+// つながっていない間に書いた発言は、つながったら順番に送る
+const OUTBOX_KEY = 'outbox';
+const outbox = () => {
+  try {
+    return JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]');
+  } catch {
+    return [];
+  }
+};
+function renderOutbox() {
+  const n = outbox().length;
+  const el = $('outbox');
+  if (!el) return;
+  el.hidden = n === 0;
+  el.textContent = `送信待ち ${n} 件（PCにつながったら送ります）`;
+}
+let flushing = false;
+async function flushOutbox() {
+  if (flushing) return;
+  flushing = true;
+  try {
+    let list = outbox();
+    while (list.length) {
+      await api('/api/message', { text: list[0] });
+      list = outbox().slice(1);
+      localStorage.setItem(OUTBOX_KEY, JSON.stringify(list));
+      renderOutbox();
+    }
+  } catch {
+    // まだつながらない：残しておいて、次につながった時に送る
+  } finally {
+    flushing = false;
+    renderOutbox();
+  }
 }
 
 function handleEvent(ev) {
@@ -100,6 +203,7 @@ function handleEvent(ev) {
       if (p) Object.assign(p, { lastReplyAt: ev.message.ts, lastError: undefined, verifiedAt: p.verifiedAt || ev.message.ts });
     }
     appendMessage(ev.message);
+    saveSnapshot();
     if (ev.message.speaker !== 'system') showLine(ev.message);
     if (state.thinking === ev.message.speaker) state.thinking = null; // 返事が来たら「考え中」は終わり
     else if (ev.message.forAi && PC_RESULT.test(ev.message.text)) {
@@ -207,6 +311,8 @@ function renderAll() {
   $('max-turns').value = state.settings.maxTurns;
   $('turn-delay').value = state.settings.turnDelayMs;
   renderUsage();
+  renderOutbox();
+  saveSnapshot();
 }
 
 function renderUsage() {
@@ -430,7 +536,15 @@ $('composer').addEventListener('submit', async (e) => {
   if (!text) return;
   input.value = '';
   autosize();
-  await api('/api/message', { text });
+  try {
+    if (!online) throw new Error('offline');
+    await api('/api/message', { text });
+  } catch (err) {
+    if (err.message === 'unauthorized') return;
+    localStorage.setItem(OUTBOX_KEY, JSON.stringify([...outbox(), text]));
+    renderOutbox();
+    connect();
+  }
 });
 input.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
