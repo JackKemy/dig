@@ -12,6 +12,7 @@ if errorlevel 1 (
 
 echo 保存するAIを選んでください:
 echo   openai / gemini / anthropic / manus / muse / xai
+echo   予備（無料枠）: groq / azure / elevenlabs
 set /p NAME=接続名: 
 if "%NAME%"=="" exit /b 0
 node src\vault.js set %NAME%

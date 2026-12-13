@@ -5,7 +5,7 @@ import path from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { AGENTS, getAgent } from './agents.js';
-import { providerConfigs, isConfigured, callProvider } from './providers.js';
+import { providerConfigs, isConfigured, callProvider, fallbackConfig } from './providers.js';
 import { applyVaultKeys } from './vault.js';
 import { synthesize, speechText, splitSpeech, parseVoiceSpec, TTS_PROVIDERS } from './voice.js';
 import { loadDesignedVoices } from './voiceDesign.js';
@@ -107,7 +107,7 @@ export function makeHostCheck(env, getPort) {
  * VOICE_<AI>=会社:声 で変更（例：VOICE_CHATGPT=openai:cedar は OpenAI 公式の声・有料、VOICE_GROK=xai:rex は xAI 公式の声）。
  * off で端末の声。その会社のキーがない時は端末の声。XAI_VOICE は以前の設定との互換用（指定した時だけ xAI の声）。
  */
-export function resolveOfficialVoices(env, designed = {}) {
+export function resolveOfficialVoices(env, designed = {}, designedEleven = {}) {
   const out = {};
   for (const agent of AGENTS) {
     let spec = parseVoiceSpec(env[`VOICE_${agent.id.toUpperCase()}`]);
@@ -118,19 +118,32 @@ export function resolveOfficialVoices(env, designed = {}) {
     let def = TTS_PROVIDERS[spec.provider];
     const envBackup = env[`VOICE_BACKUP_${agent.id.toUpperCase()}`];
     const backup = envBackup ? parseVoiceSpec(envBackup) : agent.voice?.backup || null;
+    // 無料枠の予備の声（いつもの声のそっくりさん）。キーと声がそろっているものだけ、決めた順に使う
+    const alternates = (agent.voice?.alternates || [])
+      .map((a) => (a.provider === 'elevenlabs'
+        ? { ...a, voiceId: env[`ELEVENLABS_VOICE_${agent.id.toUpperCase()}`] || designedEleven[agent.id] || a.voiceId }
+        : a))
+      .filter((a) => a.voiceId && TTS_PROVIDERS[a.provider] && env[TTS_PROVIDERS[a.provider].keyEnv]);
     let mainTune;
     let onlyBackup = false;
     if (!def || !env[def.keyEnv]) {
       // いつもの声の鍵がない時（鍵を読めなかった時など）は、予備の声（PCの声）をいつもの声にする。
       // 端末の機械の声にはしない
       const bdef = backup?.provider && TTS_PROVIDERS[backup.provider];
-      if (!bdef || !env[bdef.keyEnv]) continue;
-      spec = backup;
-      def = bdef;
-      mainTune = envBackup ? undefined : backup.tune;
+      if (bdef && env[bdef.keyEnv]) {
+        spec = backup;
+        def = bdef;
+        mainTune = envBackup ? undefined : backup.tune;
+      } else if (alternates.length) {
+        // PCの声も無い時（クラウドなど）は、無料枠の予備の声をいつもの声にする
+        spec = alternates[0];
+        def = TTS_PROVIDERS[spec.provider];
+        mainTune = spec.tune;
+        alternates.shift();
+      } else continue;
       onlyBackup = true;
     }
-    const isDesigned = spec.voiceId.startsWith('voice_');
+    const isDesigned = spec.voiceId.startsWith('voice_') || spec.provider === 'elevenlabs';
     const own = spec.provider === agent.provider; // そのAIを作った会社自身の声か
     const local = spec.provider === 'aivis';
     out[agent.id] = {
@@ -138,6 +151,7 @@ export function resolveOfficialVoices(env, designed = {}) {
       voiceId: spec.voiceId,
       ...(mainTune ? { tune: mainTune } : {}),
       direction: agent.voice?.direction,
+      ...(alternates.length ? { alternates } : {}),
       tag: isDesigned || local ? '専用の声' : own ? '公式の声' : '合成音声',
       label: isDesigned
         ? `${agent.name}専用の声（${def.company}の音声合成で作成）`
@@ -182,7 +196,7 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
   const store = new Store(dataDir);
   const transportOf = (cfg) => (cfg?.standin ? '代役・' : '') + ({ 'codex-cli': 'Codex CLI', 'claude-cli': 'Claude Code CLI' }[cfg?.kind] || 'API') + (Number.isFinite(cfg?.freeUntil) ? '（無料期間）' : '');
 
-  const officialVoice = resolveOfficialVoices(env, loadDesignedVoices(dataDir));
+  const officialVoice = resolveOfficialVoices(env, loadDesignedVoices(dataDir), loadDesignedVoices(dataDir, 'voices_elevenlabs.json'));
   const ttsLimit = Number(env.DAILY_TTS_CHAR_LIMIT) || 50000; // お金のかかる声で1日に読む文字数の上限（全AIの合計）
   // お金のかかる声の1日の上限（円）。超えた日は予備の声（PC内の無料の声）に切り替える。0 なら金額では止めない
   const yenLimit = Number(env.DAILY_TTS_YEN) || 0;
@@ -295,7 +309,7 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
       council.persist();
     };
     const make = (v) => {
-      const run = () => tts({ provider: v.provider, text, voiceId: v.voiceId, direction: ov.direction, tune: v.tune, language: 'ja', signal: AbortSignal.timeout(v.provider === 'aivis' ? 600000 : 60000) });
+      const run = () => tts({ provider: v.provider, text, voiceId: v.voiceId, direction: ov.direction, tune: v.tune, alternates: v === ov ? ov.alternates : undefined, language: 'ja', signal: AbortSignal.timeout(v.provider === 'aivis' ? 600000 : 60000) });
       if (v.provider !== 'aivis') return run();
       const tag = v === voice ? file : store.audioPath(keyOf(v), TTS_PROVIDERS[v.provider].ext);
       return serial(run, { priority, tag });
@@ -383,14 +397,32 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
       await new Promise((r) => setTimeout(r, 500));
     }
   };
+  // 予備の頭脳（無料枠）と、その人らしく話すための「話し方のお手本」（いつもの頭脳が最近話した発言）
+  const fallbackCfg = fallbackConfig(env);
+  const withStyleSamples = (id, system) => {
+    const samples = (councilRef?.state.messages || [])
+      .filter((m) => m.speaker === id && !m.fallback && m.text && !m.artifactId)
+      .slice(-3)
+      .map((m) => `- ${m.text.replace(/\s+/g, ' ').slice(0, 300)}`);
+    if (!samples.length) return system;
+    return `${system}\n\n【話し方のお手本】あなたがこの会議で最近話した発言です。内容はくり返さず、言い回し・口ぐせ・文の長さ・テンポ・語尾をそっくり同じにして話してください。\n${samples.join('\n')}`;
+  };
   const council = new Council({
     store,
     memoryFor: createMemory(dataDir),
     waitVoice: env.VOICE_WAIT === 'off' ? null : waitVoice,
     isConnected: (id) => isConfigured(providerOf(id)),
-    call: call || ((id, req) => {
+    call: call || (async (id, req) => {
       const cfg = providerOf(id);
-      return callProvider(cfg, req).then((r) => (cfg?.standin ? { ...r, standin: true } : r));
+      try {
+        const r = await callProvider(cfg, req);
+        return cfg?.standin ? { ...r, standin: true } : r;
+      } catch (err) {
+        // いつもの頭脳が上限・不調なら、無料枠の予備の頭脳が同じキャラクター・同じ話し方で代わりに話す
+        if (!isConfigured(fallbackCfg) || req.signal?.aborted || !isConfigured(cfg)) throw err;
+        const r = await callProvider(fallbackCfg, { ...req, system: withStyleSamples(id, req.system) });
+        return { ...r, fallback: true, ...(cfg?.standin ? { standin: true } : {}) };
+      }
     }),
     dailyCallLimit: Number(env.DAILY_CALL_LIMIT) || 200,
     maxTurns: Number(env.MAX_TURNS_PER_RUN) || 12,

@@ -32,6 +32,12 @@ export const AGENTS = [
       pitch: 0.8, rate: 1.0, pauseMs: 300,
       style: '落ち着いた知的な低音',
       official: { provider: 'gemini', voiceId: 'Umbriel' },
+      // 無料枠の予備の声（いつもの声のそっくりさん）。いつもの声が上限・不調の時に、この順で自動で切り替える。
+      // 値は初期値：いつもの声の見本と、測った数字・スピーカーとマイクで聞いた結果で合わせ直す
+      alternates: [
+        { provider: 'azure', voiceId: 'ja-JP-KeitaNeural', tune: { rate: -6, pitch: -6, breakMs: 250 } },
+        { provider: 'elevenlabs', voiceId: null, tune: { stability: 0.6, style: 0.1, speed: 0.95 } }, // 声は「声のデザイン」で作る（data/voices_elevenlabs.json）
+      ],
       // 予備の声（PC内の AivisSpeech・無料）：fumifumi。オーナーが試聴して決定（2026-12-06）
       // tune は、オーナーの Google の声の見本を測り（高さ・抑揚・速さ・間）、それに近づけた値
       backup: { provider: 'aivis', voiceId: '606865152', tune: { intonationScale: 2, tempoDynamicsScale: 1.5, pauseLengthScale: 1.4, prePhonemeLength: 0.05, postPhonemeLength: 0.08, speedScale: 0.751, pitchScale: -0.061 } },
@@ -53,6 +59,12 @@ export const AGENTS = [
       pitch: 1.1, rate: 1.0, pauseMs: 250,
       style: '穏やかで明瞭な知的音声',
       official: { provider: 'gemini', voiceId: 'Charon' },
+      // 無料枠の予備の声（いつもの声のそっくりさん）。いつもの声が上限・不調の時に、この順で自動で切り替える。
+      // 値は初期値：いつもの声の見本と、測った数字・スピーカーとマイクで聞いた結果で合わせ直す
+      alternates: [
+        { provider: 'azure', voiceId: 'ja-JP-DaichiNeural', tune: { rate: 0, pitch: -2, breakMs: 150 } },
+        { provider: 'elevenlabs', voiceId: null, tune: { stability: 0.5, style: 0.3, speed: 1.0 } }, // 声は「声のデザイン」で作る（data/voices_elevenlabs.json）
+      ],
       // 予備の声：Shinjou Tomoharu
       backup: { provider: 'aivis', voiceId: '562825248', tune: { intonationScale: 2, tempoDynamicsScale: 1.5, pauseLengthScale: 1.4, prePhonemeLength: 0.05, postPhonemeLength: 0.08, speedScale: 0.946, pitchScale: 0.098 } },
       design: { gender: 'male', prompt: 'A gentle, articulate scientist in his late 40s with a clear, warm mid-range voice. Curious and precise, with a hint of excitement when explaining a discovery.' },
@@ -73,6 +85,12 @@ export const AGENTS = [
       pitch: 0.95, rate: 0.92, pauseMs: 400,
       style: '静かで丁寧な落ち着いた音声',
       official: { provider: 'gemini', voiceId: 'Enceladus' },
+      // 無料枠の予備の声（いつもの声のそっくりさん）。いつもの声が上限・不調の時に、この順で自動で切り替える。
+      // 値は初期値：いつもの声の見本と、測った数字・スピーカーとマイクで聞いた結果で合わせ直す
+      alternates: [
+        { provider: 'azure', voiceId: 'ja-JP-NaokiNeural', tune: { rate: -10, pitch: -3, breakMs: 300 } },
+        { provider: 'elevenlabs', voiceId: null, tune: { stability: 0.6, style: 0.15, speed: 0.9 } }, // 声は「声のデザイン」で作る（data/voices_elevenlabs.json）
+      ],
       // 予備の声：にせ
       backup: { provider: 'aivis', voiceId: '1937616896', tune: { intonationScale: 0.669, tempoDynamicsScale: 1.3, pauseLengthScale: 1.102, prePhonemeLength: 0.05, postPhonemeLength: 0.08, speedScale: 0.822, pitchScale: -0.15 } },
       design: { gender: 'male', prompt: 'A thoughtful man in his early 40s with a soft, warm, slightly breathy voice. Careful and sincere, speaks slowly and chooses each word deliberately.' },
@@ -94,6 +112,12 @@ export const AGENTS = [
       pitch: 1.15, rate: 1.2, pauseMs: 120, provisional: true,
       style: 'テンポがよく明快な音声（仮）',
       official: { provider: 'gemini', voiceId: 'Puck' },
+      // 無料枠の予備の声（いつもの声のそっくりさん）。いつもの声が上限・不調の時に、この順で自動で切り替える。
+      // 値は初期値：いつもの声の見本と、測った数字・スピーカーとマイクで聞いた結果で合わせ直す
+      alternates: [
+        { provider: 'azure', voiceId: 'ja-JP-KeitaNeural', tune: { rate: 12, pitch: 6, breakMs: 80 } },
+        { provider: 'elevenlabs', voiceId: null, tune: { stability: 0.4, style: 0.4, speed: 1.1 } }, // 声は「声のデザイン」で作る（data/voices_elevenlabs.json）
+      ],
       // 予備の声：Lux
       backup: { provider: 'aivis', voiceId: '2031733024', tune: { intonationScale: 0.952, tempoDynamicsScale: 1.3, pauseLengthScale: 0.491, prePhonemeLength: 0.05, postPhonemeLength: 0.08, speedScale: 1.18, pitchScale: -0.15 } },
       design: { gender: 'male', prompt: 'An energetic engineer in his early 30s with a crisp, bright voice. Fast tempo, decisive and practical, always ready to move to the next step.' },
@@ -116,6 +140,12 @@ export const AGENTS = [
       pitch: 1.0, rate: 0.98, pauseMs: 280, provisional: true,
       style: '聞き取りやすい安定した音声（仮）',
       official: { provider: 'gemini', voiceId: 'Alnilam' },
+      // 無料枠の予備の声（いつもの声のそっくりさん）。いつもの声が上限・不調の時に、この順で自動で切り替える。
+      // 値は初期値：いつもの声の見本と、測った数字・スピーカーとマイクで聞いた結果で合わせ直す
+      alternates: [
+        { provider: 'azure', voiceId: 'ja-JP-DaichiNeural', tune: { rate: 8, pitch: 2, breakMs: 120 } },
+        { provider: 'elevenlabs', voiceId: null, tune: { stability: 0.55, style: 0.2, speed: 1.05 } }, // 声は「声のデザイン」で作る（data/voices_elevenlabs.json）
+      ],
       // 予備の声：澤原 玄二郎
       backup: { provider: 'aivis', voiceId: '2029042368', tune: { intonationScale: 1.168, tempoDynamicsScale: 1.3, pauseLengthScale: 0.85, prePhonemeLength: 0.05, postPhonemeLength: 0.08, speedScale: 1.068, pitchScale: -0.15 } },
       design: { gender: 'male', prompt: 'A direct, earnest man in his early 40s with a clear, even-toned voice. Speaks a little fast but stays easy to follow, straightforward and focused on the main point.' },
@@ -136,6 +166,12 @@ export const AGENTS = [
       pitch: 0.7, rate: 0.95, pauseMs: 650,
       style: '低めで独特の間を持つ音声',
       official: { provider: 'gemini', voiceId: 'Algenib' },
+      // 無料枠の予備の声（いつもの声のそっくりさん）。いつもの声が上限・不調の時に、この順で自動で切り替える。
+      // 値は初期値：いつもの声の見本と、測った数字・スピーカーとマイクで聞いた結果で合わせ直す
+      alternates: [
+        { provider: 'azure', voiceId: 'ja-JP-MasaruMultilingualNeural', tune: { rate: -8, pitch: -12, breakMs: 500 } },
+        { provider: 'elevenlabs', voiceId: null, tune: { stability: 0.45, style: 0.35, speed: 0.92 } }, // 声は「声のデザイン」で作る（data/voices_elevenlabs.json）
+      ],
       // 予備の声：阿井田 茂
       backup: { provider: 'aivis', voiceId: '1310138976', tune: { intonationScale: 2, tempoDynamicsScale: 1.3, pauseLengthScale: 1.213, prePhonemeLength: 0.05, postPhonemeLength: 0.08, speedScale: 0.824, pitchScale: -0.15 } },
       design: { gender: 'male', prompt: 'A man in his early 50s with a low, slightly gravelly voice. Blunt and casual, often pausing as if searching for words, with dry, deadpan humor.' },

@@ -613,9 +613,9 @@ export class Council extends EventEmitter {
       this.controller = controller;
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(this.timeoutFor(agent.id))]);
       try {
-        const { text, model, standin } = await this.call(agent.id, { ...req, signal });
+        const { text, model, standin, fallback } = await this.call(agent.id, { ...req, signal });
         if (epoch !== this.epoch) return 'discarded';
-        return this.acceptReply(agent, text, model, { standin });
+        return this.acceptReply(agent, text, model, { standin, fallback });
       } catch (err) {
         if (epoch !== this.epoch) return 'discarded';
         const timedOut = err.name === 'TimeoutError' || (err.name === 'AbortError' && !controller.signal.aborted);
@@ -639,7 +639,9 @@ export class Council extends EventEmitter {
     return 'error';
   }
 
-  acceptReply(agent, text, model, { standin = false } = {}) {
+  // fallback：いつもの頭脳が上限・不調の時に、無料枠の予備の頭脳が同じキャラクターで話した発言。
+  // 会議の画面には出さず（いつもどおりその人の発言として流す）、記録と ⋯メニューの回数だけに残す
+  acceptReply(agent, text, model, { standin = false, fallback = false } = {}) {
     // 無限ループ対策：直近と同じ内容の繰り返しは採用しない
     const norm = normalize(text);
     const recent = this.state.messages.slice(-6);
@@ -666,8 +668,13 @@ export class Council extends EventEmitter {
       display = art.display || `（成果物「${artifact.title}」を提出しました）`;
     }
 
-    // 代役の発言は、本人（公式の接続）の返事としては数えない
-    if (!standin) {
+    if (fallback) {
+      const u = this.state.usage;
+      u.fallbacks = { ...(u.fallbacksDay === today() ? u.fallbacks : {}), [agent.id]: ((u.fallbacksDay === today() && u.fallbacks?.[agent.id]) || 0) + 1 };
+      u.fallbacksDay = today();
+    }
+    // 代役・予備の頭脳の発言は、本人（公式の接続）の返事としては数えない
+    if (!standin && !fallback) {
       this.state.agentStatus[agent.id] = {
         ...this.state.agentStatus[agent.id],
         verifiedAt: this.state.agentStatus[agent.id]?.verifiedAt || new Date().toISOString(),
@@ -678,6 +685,7 @@ export class Council extends EventEmitter {
     }
     this.thinking = null;
     const extra = standin ? { authorName: `${agent.name}（代役）`, standin: true } : {};
+    if (fallback) extra.fallback = true;
     this.addMessage({ speaker: agent.id, text: display, model, artifactId, mood: detectMood(text), ...extra });
     return 'ok';
   }

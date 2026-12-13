@@ -1599,3 +1599,108 @@ test('保存：Windowsでファイルが一瞬つかまれて rename が失敗�
     fs.renameSync = real;
   }
 });
+
+test('予備の声：Azure は高さ・速さ・間を SSML で付け、WAV で受け取る', async () => {
+  const { azureSsml, azureTts } = await import('../src/voice.js');
+  const ssml = azureSsml({ text: 'こんにちは。<テスト>', voiceId: 'ja-JP-KeitaNeural', tune: { rate: -6, pitch: 4, breakMs: 250 } });
+  assert.match(ssml, /<voice name="ja-JP-KeitaNeural">/);
+  assert.match(ssml, /rate="-6%" pitch="\+4%"/);
+  assert.match(ssml, /こんにちは。<break time="250ms"\/>&lt;テスト&gt;/);
+  let seen;
+  const audio = await azureTts({
+    apiKey: 'k', region: 'japaneast', text: 'やあ', voiceId: 'ja-JP-DaichiNeural',
+    fetchImpl: async (url, init) => { seen = { url, init }; return new Response(Buffer.from('RIFFxxxx')); },
+  });
+  assert.equal(seen.url, 'https://japaneast.tts.speech.microsoft.com/cognitiveservices/v1');
+  assert.equal(seen.init.headers['Ocp-Apim-Subscription-Key'], 'k');
+  assert.equal(seen.init.headers['X-Microsoft-OutputFormat'], 'riff-24khz-16bit-mono-pcm');
+  assert.equal(audio.subarray(0, 4).toString('latin1'), 'RIFF');
+});
+
+test('予備の声：ElevenLabs は専用の声で作り、PCM を WAV に包む', async () => {
+  const { elevenlabsTts } = await import('../src/voice.js');
+  let seen;
+  const audio = await elevenlabsTts({
+    apiKey: 'e', text: 'やあ', voiceId: 'abcDEF123456', tune: { speed: 1.1 },
+    fetchImpl: async (url, init) => { seen = { url, body: JSON.parse(init.body), headers: init.headers }; return new Response(Buffer.alloc(100)); },
+  });
+  assert.match(seen.url, /text-to-speech\/abcDEF123456\?output_format=pcm_24000$/);
+  assert.equal(seen.headers['xi-api-key'], 'e');
+  assert.equal(seen.body.voice_settings.speed, 1.1);
+  assert.equal(audio.subarray(0, 4).toString('latin1'), 'RIFF');
+  assert.equal(audio.length, 144);
+});
+
+test('いつもの声（Google）が2つとも上限なら、そっくりさんの予備の声へ順番に切り替える', async () => {
+  const { synthesize } = await import('../src/voice.js');
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(String(url));
+    if (String(url).includes('googleapis')) return new Response('quota', { status: 429 });
+    if (String(url).includes('microsoft')) return new Response('down', { status: 503 });
+    return new Response(Buffer.alloc(10)); // ElevenLabs
+  };
+  const audio = await synthesize({
+    provider: 'gemini', env: { GEMINI_API_KEY: 'g', AZURE_SPEECH_KEY: 'a', ELEVENLABS_API_KEY: 'e' }, text: 'やあ', voiceId: 'Puck', fetchImpl,
+    alternates: [
+      { provider: 'azure', voiceId: 'ja-JP-KeitaNeural', tune: {} },
+      { provider: 'elevenlabs', voiceId: 'abcDEF123456', tune: {} },
+    ],
+  });
+  assert.equal(calls.filter((u) => u.includes('googleapis')).length, 2); // flash と flash-lite
+  assert.ok(calls.some((u) => u.includes('microsoft')));
+  assert.ok(calls.at(-1).includes('elevenlabs'));
+  assert.equal(audio.subarray(0, 4).toString('latin1'), 'RIFF');
+
+  // 予備が全部だめなら、元の上限のエラー（429）を返す＝PCの声などの次の予備に回せる
+  await assert.rejects(
+    synthesize({ provider: 'gemini', env: { GEMINI_API_KEY: 'g' }, text: 'やあ', voiceId: 'Puck', fetchImpl, alternates: [{ provider: 'azure', voiceId: 'x' }] }),
+    (e) => e.status === 429,
+  );
+});
+
+test('予備の声は、キーと声がそろったものだけを、決めた順に使う', () => {
+  const none = resolveOfficialVoices({ GEMINI_API_KEY: 'g' });
+  assert.equal(none.chatgpt.alternates, undefined);
+  const both = resolveOfficialVoices({ GEMINI_API_KEY: 'g', AZURE_SPEECH_KEY: 'a', ELEVENLABS_API_KEY: 'e' }, {}, { chatgpt: 'elevenVoice01' });
+  assert.deepEqual(both.chatgpt.alternates.map((a) => a.provider), ['azure', 'elevenlabs']);
+  assert.equal(both.chatgpt.alternates[1].voiceId, 'elevenVoice01');
+  assert.deepEqual(both.grok.alternates.map((a) => a.provider), ['azure']); // ElevenLabs の声がまだ無い
+  // Google のキーも PC の声も無い（クラウドなど）なら、予備の声がいつもの声になる
+  const cloud = resolveOfficialVoices({ AZURE_SPEECH_KEY: 'a' });
+  assert.equal(cloud.chatgpt.provider, 'azure');
+  assert.equal(cloud.chatgpt.voiceId, 'ja-JP-KeitaNeural');
+});
+
+test('予備の頭脳：いつもの頭脳が上限なら、Groq が同じキャラクターと「話し方のお手本」で代わりに話す', async () => {
+  const real = globalThis.fetch;
+  const seen = [];
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    seen.push({ url: String(url), body });
+    if (String(url).includes('api.x.ai')) return new Response('quota', { status: 429 });
+    return new Response(JSON.stringify({ choices: [{ message: { content: '常識を疑え。' } }] }), { status: 200 });
+  };
+  const { server, council } = createApp({ env: { COUNCIL_TOKEN: 't', XAI_API_KEY: 'x', GROQ_API_KEY: 'g' }, dataDir: tmpDir() });
+  try {
+    council.addMessage({ speaker: 'grok', text: '正直に言おう。……その常識、本当に必要か？' });
+    const r = await council.call('grok', { system: 'あなたはGrok', prompt: '続けて', signal: AbortSignal.timeout(5000) });
+    assert.equal(r.text, '常識を疑え。');
+    assert.equal(r.fallback, true);
+    const groq = seen.find((s) => s.url.includes('groq.com'));
+    assert.equal(groq.body.model, 'openai/gpt-oss-120b');
+    assert.equal(groq.body.reasoning_effort, 'low');
+    assert.match(groq.body.messages[0].content, /^あなたはGrok/);
+    assert.match(groq.body.messages[0].content, /話し方のお手本[\s\S]*その常識、本当に必要か/);
+
+    // 予備の頭脳の発言は、画面ではいつもどおりその人の発言。記録と ⋯メニューの回数だけに残す
+    council.acceptReply({ id: 'grok', name: 'Grok' }, r.text, r.model, { fallback: true });
+    const m = council.state.messages.at(-1);
+    assert.equal(m.fallback, true);
+    assert.equal(m.authorName, undefined);
+    assert.equal(council.state.usage.fallbacks.grok, 1);
+  } finally {
+    globalThis.fetch = real;
+    server.close();
+  }
+});
