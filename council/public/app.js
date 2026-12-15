@@ -565,7 +565,8 @@ let jaVoices = [];
 
 function loadVoices() {
   if (!synth) return;
-  jaVoices = synth.getVoices().filter((v) => v.lang?.toLowerCase().startsWith('ja'));
+  jaVoices = synth.getVoices().filter((v) => v.lang?.toLowerCase().startsWith('ja'))
+    .sort((a, b) => a.voiceURI.localeCompare(b.voiceURI, 'ja'));
 }
 if (synth) {
   loadVoices();
@@ -748,8 +749,46 @@ function voiceFor(p) {
   const saved = localStorage.getItem(`voice:${p.id}`);
   const found = jaVoices.find((v) => v.voiceURI === saved);
   if (found) return found;
-  const idx = state.participants.filter((x) => x.id !== 'human').findIndex((x) => x.id === p.id);
-  return jaVoices.length ? jaVoices[idx % jaVoices.length] : null;
+  // 端末側の一覧や会議の席順が変わっても、同じ声を優先する。
+  const male = jaVoices.filter((v) => /otoya|ichiro|keita|daichi|naoki|男声|男性|\bmale\b/i.test(v.name));
+  const pool = p.voice?.design?.gender === 'male' && male.length ? male : jaVoices;
+  const idx = state.participants.filter((x) => x.id !== 'human').map((x) => x.id).sort().indexOf(p.id);
+  return pool.length ? pool[Math.max(0, idx) % pool.length] : null;
+}
+
+function voiceSetting(p, key) {
+  const saved = Number(localStorage.getItem(`${key}:${p.id}`));
+  return saved >= 0.5 && saved <= 1.5 ? saved : (p.voice?.[key] ?? 1);
+}
+
+function addVoiceControls(row, p) {
+  for (const [key, title] of [['pitch', '高さ'], ['rate', '速さ']]) {
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    const value = document.createElement('span');
+    input.type = 'range';
+    input.min = '0.5';
+    input.max = '1.5';
+    input.step = '0.01';
+    input.value = voiceSetting(p, key);
+    input.setAttribute('aria-label', `${p.name}の声の${title}`);
+    const display = () => { value.textContent = `${title} ${Number(input.value).toFixed(2)}`; };
+    display();
+    input.oninput = () => {
+      localStorage.setItem(`${key}:${p.id}`, input.value);
+      display();
+    };
+    label.append(value, input);
+    row.append(label);
+  }
+  const reset = document.createElement('button');
+  reset.textContent = '初期値に戻す';
+  reset.className = 'voice-reset';
+  reset.onclick = () => {
+    for (const key of ['voice', 'pitch', 'rate']) localStorage.removeItem(`${key}:${p.id}`);
+    renderVoiceLab();
+  };
+  row.append(reset);
 }
 
 // 文ごとに区切り、AIごとの「間」と、問いかけの抑揚を付けて順番に読み上げる
@@ -856,8 +895,8 @@ function playNext() {
   const voice = voiceFor(p);
   if (voice) u.voice = voice;
   const question = /[？?]$/.test(sentence);
-  u.pitch = Math.min(2, (v.pitch ?? 1) + (question ? 0.12 : 0));
-  u.rate = v.rate ?? 1;
+  u.pitch = Math.min(2, voiceSetting(p, 'pitch') + (question ? 0.12 : 0));
+  u.rate = voiceSetting(p, 'rate');
   u.onstart = () => setSpeaking(p.id);
   u.onend = u.onerror = () => {
     const next = speechQueue[0];
@@ -892,10 +931,6 @@ function renderVoiceLab() {
   const box = $('voice-lab');
   if (!box || !state) return;
   box.innerHTML = '';
-  if (!synth) {
-    box.textContent = 'このブラウザは音声読み上げに対応していません';
-    return;
-  }
   for (const p of state.participants.filter((x) => x.id !== 'human')) {
     const row = document.createElement('div');
     row.className = 'voice-row';
@@ -907,6 +942,7 @@ function renderVoiceLab() {
     const select = document.createElement('select');
     select.setAttribute('aria-label', `${p.name}の声`);
     const current = voiceFor(p);
+    if (!jaVoices.length && !p.officialVoice) select.add(new Option('端末の標準音声（日本語）', ''));
     for (const v of jaVoices) {
       const o = document.createElement('option');
       o.value = v.voiceURI;
@@ -917,13 +953,30 @@ function renderVoiceLab() {
     if (!jaVoices.length || p.officialVoice) select.disabled = true;
     select.onchange = () => localStorage.setItem(`voice:${p.id}`, select.value);
     const play = document.createElement('button');
-    play.textContent = '▶ 試聴';
+    play.textContent = p.hasReference ? '▶ 今の声' : '▶ 試聴';
+    play.disabled = !p.officialVoice && !synth;
     play.onclick = () => {
       stopSpeech();
       if (p.officialVoice) enqueueAudio(p, `/api/tts?agent=${encodeURIComponent(p.id)}`);
       else enqueueSpeech(p, p.voice?.sample || `${p.name}です。`);
     };
-    row.append(label, select, play);
+    row.append(label, play);
+    // 「見本」：保存しておいた録音。「今の声」と聴き比べて、声がずれていないか耳で確かめる
+    if (p.hasReference) {
+      const reference = document.createElement('button');
+      reference.textContent = '▶ 見本';
+      reference.className = 'voice-reference';
+      reference.onclick = () => {
+        stopSpeech();
+        unlockAudio();
+        enqueueAudio(p, `/api/voice-reference?agent=${encodeURIComponent(p.id)}`);
+      };
+      row.append(reference);
+    }
+    if (!p.officialVoice && synth) {
+      row.append(select);
+      addVoiceControls(row, p);
+    }
     box.appendChild(row);
   }
 }

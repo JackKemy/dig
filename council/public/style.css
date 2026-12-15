@@ -61,10 +61,14 @@ input, textarea {
 .voice-lab-wrap summary { cursor: pointer; font-size: 13px; padding: 4px 0; }
 #voice-lab { display: grid; gap: 6px; }
 .voice-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 6px; align-items: center; padding: 6px; border-radius: 8px; background: var(--panel-2); border-left: 3px solid var(--c); }
+.voice-row label { grid-column: 1 / -1; grid-template-columns: 6em 1fr; align-items: center; }
+.voice-row input[type=range] { width: 100%; min-width: 0; margin: 0; padding: 0; }
+.voice-row button.voice-reset { grid-area: auto / 1 / auto / -1; font-size: 12px; }
 .voice-row b { color: var(--c); }
 .voice-row .style { font-size: 11px; color: var(--muted); }
 .voice-row select { grid-column: 1; min-width: 0; background: var(--bg); border: 1px solid #2c3342; border-radius: 6px; padding: 4px; font-size: 12px; }
-.voice-row button { grid-column: 2; grid-row: 1 / span 2; }
+.voice-row button { grid-column: 2; grid-row: 1; }
+.voice-row button.voice-reference { grid-row: 2; color: var(--c); }
 .build-wrap summary { cursor: pointer; font-size: 13px; padding: 4px 0; }
 .build-wrap textarea { width: 100%; resize: vertical; font-size: 14px; }
 .build-wrap button { margin-top: 6px; width: 100%; }
