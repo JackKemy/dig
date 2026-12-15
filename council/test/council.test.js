@@ -1704,3 +1704,50 @@ test('予備の頭脳：いつもの頭脳が上限なら、Groq が同じキャ
     server.close();
   }
 });
+
+test('見本は入室後だけ再生でき、未登録のIDでは取得できない', async () => {
+  const dataDir = tmpDir();
+  fs.mkdirSync(path.join(dataDir, 'references'));
+  fs.writeFileSync(path.join(dataDir, 'references', 'muse.wav'), 'sample');
+  const { server } = createApp({ env: { COUNCIL_TOKEN: 'test' }, dataDir });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}/api/`;
+    const auth = { headers: { authorization: 'Bearer test' } };
+    const url = `${base}voice-reference?agent=`;
+    assert.equal((await fetch(`${url}muse`)).status, 401);
+    const state = await (await fetch(`${base}state`, auth)).json();
+    assert.deepEqual(state.participants.filter((p) => p.hasReference).map((p) => p.id), ['muse']);
+    const res = await fetch(`${url}muse`, auth);
+    assert.equal(res.headers.get('content-type'), 'audio/wav');
+    assert.equal(await res.text(), 'sample');
+    assert.equal((await fetch(`${url}../muse`, auth)).status, 404);
+  } finally {
+    server.close();
+  }
+});
+
+test('前日の上限を表示に持ち越さず、記録は消さない', () => {
+  const c = new Council({ call: async () => {}, isConnected: () => false });
+  c.state.usage = { date: '2020-01-01', calls: 200 };
+  assert.equal(c.publicState().usage.calls, 0);
+  assert.equal(c.state.usage.calls, 200);
+  c.state.usage.date = c.publicUsage().date;
+  assert.equal(c.publicState().usage.calls, 200);
+});
+
+test('専用IDに一致する保存済みの試聴音声を生成なしで取得する', async () => {
+  const dataDir = tmpDir();
+  fs.mkdirSync(path.join(dataDir, 'audio'));
+  fs.writeFileSync(path.join(dataDir, 'voices.json'), JSON.stringify({ gemini: 'voice_ABC' }));
+  fs.writeFileSync(path.join(dataDir, 'audio', 'sample-gemini-gemini-voice-abc.wav'), 'saved');
+  const { server } = createApp({ env: { COUNCIL_TOKEN: 'test' }, dataDir });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const url = `http://127.0.0.1:${server.address().port}/api/voice-reference?agent=gemini`;
+    const res = await fetch(url, { headers: { authorization: 'Bearer test' } });
+    assert.equal(await res.text(), 'saved');
+  } finally {
+    server.close();
+  }
+});

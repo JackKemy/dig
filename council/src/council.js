@@ -166,6 +166,13 @@ export class Council extends EventEmitter {
     this.emit('event', { type, ...payload });
   }
 
+  // 日付が変わったら、前の日の呼び出し回数を表示に持ち越さない（記録そのものは消さない）
+  publicUsage() {
+    const date = today();
+    const u = this.state.usage;
+    return { ...u, date, calls: u.date === date ? u.calls : 0, limit: this.dailyCallLimit };
+  }
+
   publicState() {
     const s = this.state;
     return {
@@ -174,7 +181,7 @@ export class Council extends EventEmitter {
       status: s.status,
       thinking: this.thinking,
       settings: s.settings,
-      usage: { ...s.usage, limit: this.dailyCallLimit },
+      usage: this.publicUsage(),
       approval: { required: this.requireApproval, remaining: this.approvedCalls, continuous: Boolean(this.continuous) },
       building: this.building,
       messages: s.messages,
@@ -283,7 +290,7 @@ export class Council extends EventEmitter {
     this.persist();
     this.emitEvent('status', {
       status, thinking: this.thinking, building: this.building,
-      usage: { ...this.state.usage, limit: this.dailyCallLimit },
+      usage: this.publicUsage(),
       approval: { required: this.requireApproval, remaining: this.approvedCalls, continuous: Boolean(this.continuous) },
     });
   }

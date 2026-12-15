@@ -196,7 +196,17 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
   const store = new Store(dataDir);
   const transportOf = (cfg) => (cfg?.standin ? '代役・' : '') + ({ 'codex-cli': 'Codex CLI', 'claude-cli': 'Claude Code CLI' }[cfg?.kind] || 'API') + (Number.isFinite(cfg?.freeUntil) ? '（無料期間）' : '');
 
-  const officialVoice = resolveOfficialVoices(env, loadDesignedVoices(dataDir), loadDesignedVoices(dataDir, 'voices_elevenlabs.json'));
+  // 見本の録音（data/references/<AI>.wav など）：入室後の聴き比べ専用。新しい発言の声には使わない
+  const designed = loadDesignedVoices(dataDir);
+  const audioKey = (base, v) => `${base}-${v.provider}-${v.voiceId}`.toLowerCase().replace(/[^a-z0-9-]/g, '-');
+  const references = new Map();
+  for (const { id } of AGENTS) {
+    const saved = designed[id] && store.audioPath(audioKey(`sample-${id}`, { provider: 'gemini', voiceId: designed[id] }), 'wav');
+    const file = [path.join(dataDir, 'references', `${id}.wav`), saved, path.join(dataDir, 'audio', `voice-check-${id}.wav`)]
+      .find((f) => f && fs.existsSync(f));
+    if (file) references.set(id, file);
+  }
+  const officialVoice = resolveOfficialVoices(env, designed, loadDesignedVoices(dataDir, 'voices_elevenlabs.json'));
   const ttsLimit = Number(env.DAILY_TTS_CHAR_LIMIT) || 50000; // お金のかかる声で1日に読む文字数の上限（全AIの合計）
   // お金のかかる声の1日の上限（円）。超えた日は予備の声（PC内の無料の声）に切り替える。0 なら金額では止めない
   const yenLimit = Number(env.DAILY_TTS_YEN) || 0;
@@ -285,7 +295,7 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     // この発言でお金の上限を超えるなら、予備の声（無料）で作る
     if (voice === ov && ov.backup && yenPerChar(ov.provider) > 0 && overBudget(text.length, yenPerChar(ov.provider))) voice = ov.backup;
     // 声の設定を変えたら作り直すよう、会社と声の名前もファイル名に入れる
-    const keyOf = (v) => `${baseKey}-${v.provider}-${v.voiceId}`.toLowerCase().replace(/[^a-z0-9-]/g, '-');
+    const keyOf = (v) => audioKey(baseKey, v);
     const key = keyOf(voice);
     const { ext, mime } = TTS_PROVIDERS[voice.provider];
     let file;
@@ -432,8 +442,9 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     requireApproval: env.COUNCIL_REQUIRE_APPROVAL !== 'false',
     describe: (id) => {
       const cfg = providerOf(id);
-      if (officialVoice[id]) return { model: cfg?.model, transport: transportOf(cfg), officialVoice: officialVoice[id].label, voiceTag: officialVoice[id].tag };
-      return { model: cfg?.model, transport: transportOf(cfg) };
+      const info = { model: cfg?.model, transport: transportOf(cfg), hasReference: references.has(id) };
+      if (officialVoice[id]) return { ...info, officialVoice: officialVoice[id].label, voiceTag: officialVoice[id].tag };
+      return info;
     },
   });
 
@@ -587,6 +598,16 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     if (req.method === 'GET' && p === '/api/state') return send(res, 200, council.publicState());
     if (req.method === 'GET' && p === '/api/device-check') return send(res, 200, store.loadDeviceChecks());
     if (req.method === 'GET' && p === '/api/pc-actions') return send(res, 200, { enabled: pcEnabled, actions: pcList() });
+
+    if (req.method === 'GET' && p === '/api/voice-reference') {
+      const file = references.get(url.searchParams.get('agent'));
+      if (!file) return send(res, 404, 'not found');
+      return fs.readFile(file, (err, buf) => {
+        if (err) return send(res, 404, 'not found');
+        res.writeHead(200, { 'content-type': 'audio/wav', 'cache-control': 'private, no-store' });
+        res.end(buf);
+      });
+    }
 
     // 発言の声をどう流すか：まとめて1つ（whole）か、1文ずつ（parts）か
     if (req.method === 'GET' && p === '/api/tts-plan') {
