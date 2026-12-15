@@ -1,0 +1,101 @@
+{
+  "_about": "作図領域を白（紙と同じ）にする設定用。UIの色は tokens.json と同じ。",
+  "color": {
+    "bg": "#ffffff",
+    "surface": "#f4f5f7",
+    "surface-2": "#e8ebef",
+    "border": "#d3d8de",
+    "border-input": "#7a838f",
+    "text": "#16191d",
+    "text-muted": "#535c67",
+    "accent": "#2459c2",
+    "accent-weak": "#e5edfb",
+    "on-accent": "#ffffff",
+    "danger": "#b42318",
+    "danger-weak": "#fdecea",
+    "success": "#1b7343",
+    "success-weak": "#e6f4ec",
+    "warning": "#8a5300",
+    "warning-weak": "#fff3d6",
+    "canvas": {
+      "bg": "#ffffff",
+      "grid": "#eceff3",
+      "line": "#1a1d22",
+      "underlay": "#767f8a",
+      "select": "#b25e00",
+      "snap": "#0b7a4b",
+      "preview": "#1f5fd1",
+      "error": "#c0261b",
+      "sys-supply": "#1c64d1",
+      "sys-hot": "#c62828",
+      "sys-drain": "#8a5a00",
+      "sys-vent": "#7a3fd1",
+      "sys-rain": "#0f7a72"
+    }
+  },
+  "pairs": [
+    [
+      "canvas-line",
+      "canvas-bg",
+      "ui"
+    ],
+    [
+      "canvas-underlay",
+      "canvas-bg",
+      "ui"
+    ],
+    [
+      "canvas-select",
+      "canvas-bg",
+      "ui"
+    ],
+    [
+      "canvas-snap",
+      "canvas-bg",
+      "ui"
+    ],
+    [
+      "canvas-preview",
+      "canvas-bg",
+      "ui"
+    ],
+    [
+      "canvas-error",
+      "canvas-bg",
+      "ui"
+    ],
+    [
+      "canvas-sys-supply",
+      "canvas-bg",
+      "ui"
+    ],
+    [
+      "canvas-sys-hot",
+      "canvas-bg",
+      "ui"
+    ],
+    [
+      "canvas-sys-drain",
+      "canvas-bg",
+      "ui"
+    ],
+    [
+      "canvas-sys-vent",
+      "canvas-bg",
+      "ui"
+    ],
+    [
+      "canvas-sys-rain",
+      "canvas-bg",
+      "ui"
+    ],
+    [
+      "canvas-line",
+      "canvas-bg"
+    ],
+    [
+      "canvas-select",
+      "canvas-bg"
+    ]
+  ]
+}
