@@ -5,3 +5,7 @@
 - 正式仕様 V3: [council/docs/SPEC_V3.md](council/docs/SPEC_V3.md)
 - 会議システム本体（起動方法・iPhone接続）: [council/README.md](council/README.md)
 - 進捗・完成条件（機械可読）: [council/docs/council_status.json](council/docs/council_status.json)
+
+## CAD MIX（開発名称：KEMY MEP STUDIO）
+- プロジェクト全体仕様: [cadmix/docs/SPEC.md](cadmix/docs/SPEC.md)
+- 進捗・完成条件（機械可読）: [cadmix/docs/cadmix_status.json](cadmix/docs/cadmix_status.json)
