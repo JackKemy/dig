@@ -16,7 +16,13 @@ export const TTS_PROVIDERS = {
   xai: { company: 'xAI', keyEnv: 'XAI_API_KEY', modelEnv: null, model: null, mime: 'audio/mpeg', ext: 'mp3' },
   // キーの代わりに、PCで動いている AivisSpeech の場所（例 http://127.0.0.1:10101）がある時だけ使う
   aivis: { company: 'AivisSpeech', keyEnv: 'AIVIS_URL', modelEnv: null, model: null, mime: 'audio/wav', ext: 'wav' },
+  // 無料枠の予備の声（クラウドでも使える）。どちらも WAV で受け取り、いつもの声と同じ形で保存する
+  azure: { company: 'Microsoft', keyEnv: 'AZURE_SPEECH_KEY', modelEnv: null, model: null, mime: 'audio/wav', ext: 'wav' },
+  elevenlabs: { company: 'ElevenLabs', keyEnv: 'ELEVENLABS_API_KEY', modelEnv: 'ELEVENLABS_MODEL', model: 'eleven_multilingual_v2', mime: 'audio/wav', ext: 'wav' },
 };
+
+export const ELEVENLABS_TTS_URL = 'https://api.elevenlabs.io/v1/text-to-speech';
+export const azureTtsUrl = (region) => `https://${region}.tts.speech.microsoft.com/cognitiveservices/v1`;
 
 /**
  * 1文ずつ声にするための区切り。短すぎる文は次とまとめ、長すぎる文は読点で分ける。
@@ -98,6 +104,65 @@ export async function openaiTts({ apiKey, text, voiceId = 'cedar', direction, mo
   });
   await failIfBad(res, 'OpenAI');
   return Buffer.from(await res.arrayBuffer());
+}
+
+const xmlEscape = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+const signedPct = (v) => `${Number(v) >= 0 ? '+' : ''}${Number(v) || 0}%`;
+
+/**
+ * Microsoft Azure の音声（無料枠 F0：毎月50万文字）で WAV を作る。
+ * tune：rate（速さ％）・pitch（高さ％）・style（話し方。対応する声だけ）・breakMs（文の間の長さ）で、いつもの声に似せる
+ */
+export function azureSsml({ text, voiceId, tune = {} }) {
+  const pause = tune.breakMs ? `<break time="${Number(tune.breakMs)}ms"/>` : '';
+  const body = xmlEscape(text).replace(/([。！？])/g, `$1${pause}`);
+  let inner = `<prosody rate="${signedPct(tune.rate)}" pitch="${signedPct(tune.pitch)}">${body}</prosody>`;
+  if (tune.style) inner = `<mstts:express-as style="${xmlEscape(tune.style)}">${inner}</mstts:express-as>`;
+  return `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xmlns:mstts="https://www.w3.org/2001/mstts" xml:lang="ja-JP"><voice name="${xmlEscape(voiceId)}">${inner}</voice></speak>`;
+}
+
+export async function azureTts({ apiKey, region = 'japaneast', text, voiceId = 'ja-JP-KeitaNeural', tune, fetchImpl = fetch, signal }) {
+  if (!apiKey) throw new ProviderError('未接続（Azure音声のキーが未設定）');
+  const res = await fetchImpl(azureTtsUrl(region), {
+    method: 'POST',
+    headers: {
+      'Ocp-Apim-Subscription-Key': apiKey,
+      'content-type': 'application/ssml+xml',
+      'X-Microsoft-OutputFormat': 'riff-24khz-16bit-mono-pcm',
+      'user-agent': 'kemy-council',
+    },
+    body: azureSsml({ text, voiceId, tune }),
+    signal,
+  });
+  await failIfBad(res, 'Azure');
+  return Buffer.from(await res.arrayBuffer());
+}
+
+/**
+ * ElevenLabs（無料枠：毎月1万文字）で WAV を作る。声は「声のデザイン」で作った専用の声（voiceId）。
+ * tune：stability・similarity・style・speed で、いつもの声の話し方に似せる
+ */
+export async function elevenlabsTts({ apiKey, text, voiceId, tune = {}, model = 'eleven_multilingual_v2', fetchImpl = fetch, signal }) {
+  if (!apiKey) throw new ProviderError('未接続（ElevenLabsのキーが未設定）');
+  if (!voiceId) throw new ProviderError('ElevenLabsの専用の声がまだ作られていません');
+  const res = await fetchImpl(`${ELEVENLABS_TTS_URL}/${encodeURIComponent(voiceId)}?output_format=pcm_24000`, {
+    method: 'POST',
+    headers: { 'xi-api-key': apiKey, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      text,
+      model_id: model,
+      language_code: 'ja',
+      voice_settings: {
+        stability: tune.stability ?? 0.5,
+        similarity_boost: tune.similarity ?? 0.8,
+        style: tune.style ?? 0.2,
+        speed: tune.speed ?? 1,
+      },
+    }),
+    signal,
+  });
+  await failIfBad(res, 'ElevenLabs');
+  return pcmToWav(Buffer.from(await res.arrayBuffer()));
 }
 
 /** Gemini TTS（Interactions API）で WAV を作る。style で読み方を指示できる */
@@ -187,20 +252,43 @@ export async function aivisTts({ baseUrl, text, voiceId, speed, tune, fetchImpl 
 }
 
 /** 会社ごとの音声合成を呼ぶ。返り値は音声のバイト列 */
-export function synthesize({ provider, env, text, voiceId, direction, tune, language = 'ja', fetchImpl, signal }) {
+/**
+ * いつもの声（Google）がその日の上限・不調の時に、無料枠の予備の声へ順番に切り替える。
+ * 予備の声は、いつもの声のそっくりさん（声の種類・高さ・速さ・間を合わせてある）。全部だめなら元のエラーを返す
+ */
+async function viaAlternates(err, { env, text, alternates = [], fetchImpl, signal }) {
+  const recoverable = err.status === 429 || (err.status >= 500 && err.status < 600) || !err.status;
+  if (!recoverable || err.name === 'AbortError') throw err;
+  for (const alt of alternates) {
+    const def = TTS_PROVIDERS[alt.provider];
+    if (!def || !env[def.keyEnv] || !alt.voiceId) continue;
+    try {
+      return await synthesize({ provider: alt.provider, env, text, voiceId: alt.voiceId, tune: alt.tune, fetchImpl, signal });
+    } catch {
+      // 次の予備へ
+    }
+  }
+  throw err;
+}
+
+export function synthesize({ provider, env, text, voiceId, direction, tune, alternates, language = 'ja', fetchImpl, signal }) {
   const def = TTS_PROVIDERS[provider];
   if (!def) throw new ProviderError(`未対応の音声：${provider}`);
   const apiKey = env[def.keyEnv];
   const model = (def.modelEnv && env[def.modelEnv]) || def.model;
   if (provider === 'openai') return openaiTts({ apiKey, text, voiceId, direction, model, fetchImpl, signal });
   if (provider === 'aivis') return aivisTts({ baseUrl: apiKey, text, voiceId, tune, speed: Number(env.AIVIS_SPEED) || undefined, fetchImpl, signal });
+  if (provider === 'azure') return azureTts({ apiKey, region: env.AZURE_SPEECH_REGION || 'japaneast', text, voiceId, tune, fetchImpl, signal });
+  if (provider === 'elevenlabs') return elevenlabsTts({ apiKey, text, voiceId, tune, model, fetchImpl, signal });
   if (provider === 'gemini') {
     // 無料枠はモデルごとに1日の回数が決まっている。上限（429）なら、もう一方のモデルで同じ声を作る
     const fallback = env.GEMINI_TTS_FALLBACK_MODEL ?? 'gemini-3.8-flash-lite-tts';
-    return geminiTts({ apiKey, text, voiceId, direction, model, fetchImpl, signal }).catch((err) => {
-      if (err.status !== 429 || !fallback || fallback === model) throw err;
-      return geminiTts({ apiKey, text, voiceId, direction, model: fallback, fetchImpl, signal });
-    });
+    return geminiTts({ apiKey, text, voiceId, direction, model, fetchImpl, signal })
+      .catch((err) => {
+        if (err.status !== 429 || !fallback || fallback === model) throw err;
+        return geminiTts({ apiKey, text, voiceId, direction, model: fallback, fetchImpl, signal });
+      })
+      .catch((err) => viaAlternates(err, { env, text, alternates, fetchImpl, signal }));
   }
   return xaiTts({ apiKey, text, voiceId, language, fetchImpl, signal });
 }

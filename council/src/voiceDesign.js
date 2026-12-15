@@ -19,12 +19,15 @@ export function voicesFile(dataDir) {
 }
 
 /** 作った専用の声の記録 { chatgpt: 'voice_…', … } を読む。なければ空 */
-export function loadDesignedVoices(dataDir) {
+// name：Google の専用の声は voices.json、ElevenLabs で作った専用の声は voices_elevenlabs.json
+export function loadDesignedVoices(dataDir, name = 'voices.json') {
   try {
-    const data = JSON.parse(fs.readFileSync(voicesFile(dataDir), 'utf8'));
+    const file = name === 'voices.json' ? voicesFile(dataDir) : path.join(dataDir, name);
+    const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const pattern = name === 'voices.json' ? /^voice_[A-Za-z0-9_-]{1,80}$/ : /^[A-Za-z0-9_-]{8,80}$/;
     const out = {};
     for (const [id, v] of Object.entries(data || {})) {
-      if (typeof v === 'string' && /^voice_[A-Za-z0-9_-]{1,80}$/.test(v)) out[id] = v;
+      if (typeof v === 'string' && pattern.test(v)) out[id] = v;
     }
     return out;
   } catch {

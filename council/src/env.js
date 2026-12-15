@@ -19,4 +19,6 @@ export function loadDotEnv(file = path.join(ROOT, '.env')) {
 export const KEY_ENV = {
   openai: 'OPENAI_API_KEY', gemini: 'GEMINI_API_KEY', anthropic: 'ANTHROPIC_API_KEY',
   xai: 'XAI_API_KEY', manus: 'MANUS_API_KEY', muse: 'MUSE_API_KEY',
+  // 無料枠の予備：頭脳（Groq）と声（Microsoft Azure の音声・ElevenLabs）
+  groq: 'GROQ_API_KEY', azure: 'AZURE_SPEECH_KEY', elevenlabs: 'ELEVENLABS_API_KEY',
 };

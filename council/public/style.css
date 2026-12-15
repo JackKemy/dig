@@ -320,3 +320,6 @@ button.primary { background: #14532d; border-color: #166534; }
 @keyframes st-well { 0%,100% { opacity: .75; } 50% { opacity: 1; } }
 @keyframes st-making { from { opacity: .8; } to { opacity: 1; } }
 @keyframes st-rise { 0% { transform: translateY(0); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(-70px); opacity: 0; } }
+
+/* つながっていない間に書いた発言（送信待ち） */
+.outbox { margin: 4px 12px 0; padding: 4px 10px; border-radius: 8px; background: rgba(245, 158, 11, 0.15); color: #fbbf24; font-size: 13px; }

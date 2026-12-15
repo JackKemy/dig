@@ -114,6 +114,22 @@ export function providerConfigs(env = process.env, { exists = fs.existsSync } = 
   };
 }
 
+/**
+ * 無料枠の予備の頭脳：いつもの頭脳が上限・不調の時だけ、同じキャラクター設定と「話し方のお手本」で話す。
+ * Groq の無料枠（OpenAI が公開しているモデル gpt-oss・1日1,000回ほど）。GROQ_API_KEY がある時だけ使う
+ */
+export function fallbackConfig(env) {
+  return {
+    kind: 'openai-chat',
+    baseUrl: env.FALLBACK_BASE_URL || 'https://api.groq.com/openai/v1',
+    apiKey: env.FALLBACK_API_KEY || env.GROQ_API_KEY,
+    model: env.FALLBACK_MODEL || 'openai/gpt-oss-120b',
+    // gpt-oss は考える分も返事の文字数に入るので、考えすぎて返事が空にならないよう軽く考えさせる
+    extraBody: { reasoning_effort: env.FALLBACK_REASONING || 'low' },
+    fallback: true,
+  };
+}
+
 export function isConfigured(cfg) {
   if (cfg?.kind === 'codex-cli' || cfg?.kind === 'claude-cli') return Boolean(cfg.cliPath && cfg.model);
   return Boolean(cfg && cfg.apiKey && cfg.baseUrl && cfg.model);
@@ -330,6 +346,7 @@ export async function callProvider(cfg, { system, prompt, maxTokens = 800, signa
           { role: 'system', content: system },
           { role: 'user', content: prompt },
         ],
+        ...(cfg.extraBody || {}),
       },
       signal,
     );

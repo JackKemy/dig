@@ -1,7 +1,10 @@
 {
   "name": "KEMY AI井戸端会議",
   "short_name": "井戸端会議",
+  "id": "/",
   "start_url": "/",
+  "scope": "/",
+  "lang": "ja",
   "display": "standalone",
   "background_color": "#0b1120",
   "theme_color": "#0b1120",

@@ -23,6 +23,9 @@ export const VAULT_NAMES = Object.freeze({
   manus: 'manus',
   muse: 'muse',
   xai: 'grok',
+  groq: 'groq',
+  azure: 'azure-speech',
+  elevenlabs: 'elevenlabs',
 });
 
 function fileFor(provider, dir = VAULT_DIR) {
