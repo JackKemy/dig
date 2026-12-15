@@ -10,3 +10,4 @@
 - プロジェクト全体仕様: [cadmix/docs/SPEC.md](cadmix/docs/SPEC.md)
 - 進捗・完成条件（機械可読）: [cadmix/docs/cadmix_status.json](cadmix/docs/cadmix_status.json)
 - 7つのCADの調査地図（レプリカ）: [cadmix/replica/recon.md](cadmix/replica/recon.md) ／ 機能一覧: [cadmix/replica/features.csv](cadmix/replica/features.csv)
+- 作りの設計（レプリカ）: [cadmix/replica/architecture.md](cadmix/replica/architecture.md) ／ 販売段階のデータベース: [cadmix/replica/schema.sql](cadmix/replica/schema.sql)
