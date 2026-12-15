@@ -31,4 +31,12 @@
 | 新しいスキルを作る・直す | writing-skills |
 | Superpowersの動きがおかしかった理由を調べる | diagnosing-superpowers |
 | アプリをまねて自分版を作る（調査→設計→作成→テスト→公開） | replica-recon → replica-architect → replica-design → replica-build → replica-backend → replica-test → replica-diff → replica-entrepreneur → replica-brand → replica-launch → replica-deploy |
+| ウェブサイトを開いて操作する（あなたのChromeで） | chrome-browser（Claude in Chrome。PCのChromeに入っている時だけ） |
+| 会議の記録・メモを探す、読む | Meeting.ai コネクタ |
+| アプリやサイトを作って公開する | Floot コネクタ |
+| PCのファイルを見る・PCで命令を動かす | Remote Desktop Commander / desktop-commander |
+| メール・予定・Googleドライブ・Notion など | そのコネクタがつながっていれば使う。つながっていなければ、つなぎ方を伝える |
 | 上にないもの（グラフ、Word・Excel・PDF・スライド、PCの操作など） | その時に使える一覧の中から一番合うものを選ぶ |
+
+- コネクタ（ほかのサービスとの接続）や Claude in Chrome も、スキルと同じように場面で選び、返事の最初の1行で知らせる。
+- 新しいコネクタは、オーナーが claude.ai の設定（https://claude.ai/customize/connectors）で許可しないとつながらない。役に立ちそうなものがあれば、名前とつなぎ方を伝える。
