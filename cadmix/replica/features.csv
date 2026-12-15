@@ -1,0 +1,69 @@
+feature,area,priority,original,clone,notes
+線・円・円弧・文字を描く,基本作図,must,全7種,no,v0.1 に一部あり（ソースはリポジトリ未登録）
+寸法線を入れる,基本作図,must,全7種,no,
+縮尺と用紙を決める,基本作図,must,全7種,no,
+数値・座標で正確に描く（命令入力欄・スナップ）,基本作図,must,AutoCAD/Jw_cad/Tfas/Rebro,no,
+移動・複写・回転・伸縮・トリミング,図面編集,must,全7種,no,
+元に戻す・やり直す,図面編集,must,全7種,no,
+レイヤー（画層）の表示・ロック・色,図面編集,must,全7種,no,
+平面図の作図,2D CAD,must,全7種,no,
+DXF・JWW・PDFの建築図を下図として読み込む,ファイル変換,must,Rebro/Tfas/FILDER,no,FILDERはPDF建築図・紙図面からの起こしが売り
+給水・給湯・排水・通気の配管を描く,配管,must,Rebro/Tfas/Linx/FILDER/Revit,no,v0.1 に簡易版あり
+管径・材質・系統・高さを属性として持つ,部材管理,must,Rebro/Tfas/Linx/FILDER/Revit,no,
+複数の部材を選んで属性を一括変更,部材管理,must,Rebro/Tfas/Linx/Revit,no,
+継手（エルボ・チーズ・レジューサ）を自動で入れる,自動接続,must,Rebro/Tfas/Linx/FILDER/Revit,no,Tfas 15 はルート時の継手切替
+異径の接続,自動接続,must,Rebro/Tfas/Linx/Revit,no,
+接続口（ポート）で部材同士のつながりを持つ,部材管理,must,Revit/Rebro/Linx,no,IFC の IfcDistributionPort に相当
+排水勾配と管底高の計算,勾配管理,must,Rebro/Tfas/FILDER,no,
+配管長・継手数の材料拾い,材料拾い,must,Rebro/Tfas/Linx/FILDER,no,v0.1 に簡易版あり
+材料表をCSV・Excelで出す,材料拾い,must,Rebro/Tfas/Linx/FILDER,no,v0.1 はCSVのみ
+DXFで保存（相手のCADで開ける）,ファイル変換,must,Rebro/AutoCAD/Revit/Jw_cad,no,配管は線になる→属性の扱いを決める
+DXFを開いて編集を続ける,ファイル変換,must,Rebro/Tfas/AutoCAD/Revit/Jw_cad,no,
+JWWで保存・JWWを開く,ファイル変換,must,Rebro/Jw_cad/Tfas,no,JWWの公式な形式説明を要確認
+IFC（2x3・4）で配管・継手・属性を保存,ファイル変換,must,Rebro/Revit,no,Revitの公開プログラム revit-ifc を参考に読める
+IFCを開いて配管として編集を続ける,ファイル変換,must,Rebro/Revit,no,
+変換で欠ける情報を一覧で知らせる,ファイル変換,must,なし（CAD MIX独自）,no,仕様書3-1の合格条件
+相手のCAD固有の情報を消さずに保管する,ファイル変換,must,なし（CAD MIX独自）,no,ForeignData
+印刷・PDF出力（施工図）,成果物出力,must,全7種,no,
+図面の保存・読み込み・自動保存,図面管理,must,全7種,no,v0.1 は保存・読み込みあり
+ブラウザで動く,基本システム,must,AutoCAD Web のみ一部,no,他の6種はWindows専用→CAD MIXの違いになる
+3Dで立体表示・回転,3D CAD,should,Rebro/Linx/Revit/FILDER/Tfas,no,v0.1 に簡易版あり
+平面から断面図・立面図を自動で作る,2D CAD,should,Rebro/Revit/Linx/FILDER,no,
+干渉チェック（配管・ダクト・梁・壁）,干渉検査,should,Rebro/Revit/Linx/FILDER,no,
+ダクトを描く（角・丸）,空調,should,Rebro/Tfas/Linx/FILDER/Revit,no,
+空調機器の配置,空調,should,Rebro/FILDER/Tfas/Revit,no,
+冷媒配管と自動サイズ決め,空調,should,FILDER,no,ダイキンの強み
+消火配管・スプリンクラー,消火設備,should,Rebro/Tfas/Linx,no,
+電気の配線・電線管・照明,電気,should,Rebro/Tfas/FILDER/Revit,no,
+部品ライブラリ（バルブ・器具・機器）,部材管理,should,全設備CAD,no,
+Stem準拠のメーカー部品を読み込む,部材管理,should,Rebro/Tfas/FILDER,no,配布条件の確認が必要
+BE-Bridge（.ceq）で保存・読み込み,ファイル変換,should,Rebro,no,仕様書の入手先を要確認
+DWGで保存・読み込み,ファイル変換,should,AutoCAD/Rebro/Revit/Tfas,no,正規部品はODA会員（年額）→費用の許可が必要
+操作モード切替（統合・Jw_cad風・AutoCAD風・Rebro風…）,操作モード,should,なし（CAD MIX独自）,no,v0.1 に4種類あり。中身のデザインは写さない
+キー操作の割り当てをモードで変える,操作モード,should,AutoCAD/Jw_cad,no,
+変更履歴と版の復元,図面管理,should,Linx/Revit,no,
+発注用の材料表（数量の手直し）,発注管理,should,Tfas/FILDER,no,
+AIに日本語で頼んで図面を直す（確認してから適用）,AI操作,should,なし（CAD MIX独自）,no,7種どれにもない→最大の違い
+AIで干渉・勾配・材料を自動で再確認,AI操作,should,なし（CAD MIX独自）,no,
+画像を書き出す（PNG・SVG）,成果物出力,should,Jw_cad/AutoCAD,no,v0.1 にあり
+JSONで完全に保存・復元,図面管理,should,なし（CAD MIX独自）,no,v0.1 にあり
+PDFの建築図をCADの線に起こす,ファイル変換,should,FILDER/AutoCAD,no,
+相手のCADで直された図面との差分を表示,ファイル変換,should,なし（CAD MIX独自）,no,双方向の帰り道（F06）
+複数人で同時に作業,図面管理,could,Linx/Revit,no,
+配管ルートの候補を自動で出す,自動作図,could,Rebro/Tfas（一部）,no,
+器具の自動配置,自動作図,could,FILDER/Tfas（一部）,no,
+音声で操作,音声操作,could,なし（CAD MIX独自）,no,
+機器表の自動作成,成果物出力,could,FILDER,no,
+クラウド保存（Box・Googleドライブ）,図面管理,could,Tfas（Box）,no,
+竣工図の出力,成果物出力,could,全設備CAD,no,
+建築の梁・壁・柱をIFCから読み込む,BIM,could,Rebro/Revit/Linx,no,干渉チェックの前提
+Revitと直接つなぐアドイン,ファイル変換,could,Tfas/Linx,no,Revit APIで正規に作れる
+スマホ・タブレットで図面を見る,基本システム,could,Rebro（ビューア）,no,
+REB（Rebro専用形式）を直接読み書き,ファイル変換,could,Rebro,skip,解読は不可。NYKの正規の連携（提携・SDK）がある場合のみ
+TFS（Tfas専用形式）を直接読み書き,ファイル変換,could,Tfas,skip,同上。ダイテックの正規の手段がある場合のみ
+RVT（Revit専用形式）を直接読み書き,ファイル変換,could,Revit,skip,Revit本体＋公式APIでのみ扱える
+LINX専用形式を直接読み書き,ファイル変換,could,Linx,skip,同上
+FILDER専用形式を直接読み書き,ファイル変換,could,FILDER,skip,同上。ダイキンとNYKの提携のような正規の連携を探る
+各社の画面デザイン・アイコンをそのまま使う,操作モード,could,全7種,skip,権利があるので写さない。操作の考え方だけ参考
+メーカー部品カタログを丸ごと取り込む,部材管理,could,各メーカー,skip,配布条件の範囲だけ
+各社の販売網・サポート網,事業,could,全7種,skip,製品の機能ではない
