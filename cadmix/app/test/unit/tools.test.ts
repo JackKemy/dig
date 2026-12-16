@@ -110,3 +110,32 @@ describe('勾配の道具', () => {
     expect(r.doc).toBeUndefined();
   });
 });
+
+describe('トリミング・伸ばすの道具', () => {
+  const twoLines = () => {
+    let d = createDocument('a');
+    const L = drawLayerId(d);
+    const h = addEntity(d, { kind: 'line', a: P(0, 0), b: P(1000, 0), layerId: L }); d = h.doc;
+    d = addEntity(d, { kind: 'line', a: P(500, -200), b: P(500, 200), layerId: L }).doc;
+    d = addEntity(d, { kind: 'line', a: P(1500, -200), b: P(1500, 200), layerId: L }).doc;
+    return { d, h: h.id };
+  };
+  test('トリミング：クリックした線を切り、道具はそのまま続く', () => {
+    const { d, h } = twoLines();
+    const r = clickPoint('trim', [], P(800, 5), { ...ctx(d), pickTol: 20 });
+    expect(r.label).toBe('トリミング');
+    expect(r.finished).toBeFalsy();
+    expect((r.doc!.entities[h] as Extract<Entity, { kind: 'line' }>).b).toEqual(P(500, 0));
+  });
+  test('伸ばす：クリックした線を伸ばす', () => {
+    const { d, h } = twoLines();
+    const r = clickPoint('extend', [], P(950, 3), { ...ctx(d), pickTol: 20 });
+    expect((r.doc!.entities[h] as Extract<Entity, { kind: 'line' }>).b).toEqual(P(1500, 0));
+  });
+  test('線の無い所をクリックすると理由を出す', () => {
+    const { d } = twoLines();
+    const r = clickPoint('trim', [], P(800, 500), { ...ctx(d), pickTol: 20 });
+    expect(r.error).toBe(true);
+    expect(r.message).toBe('切る線をクリックしてください（今は線だけ）');
+  });
+});

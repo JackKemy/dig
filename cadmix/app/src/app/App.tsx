@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import {
   Circle, Copy, FileInput, FileOutput, FilePlus, FolderOpen, Maximize, Minus, MousePointer2, Move, Printer, Redo2,
-  RotateCw, Ruler, Save, Trash2, TrendingDown, Type, Undo2, Waypoints,
+  ArrowRightToLine, RotateCw, Ruler, Save, Scissors, Trash2, TrendingDown, Type, Undo2, Waypoints,
 } from 'lucide-preact';
 import { IconButton, Button } from '../ui/components/Button';
 import { NumberField, Select, TextField } from '../ui/components/Field';
@@ -46,7 +46,7 @@ const materialOptions = MATERIALS.map((m) => ({ value: m.code, label: m.name }))
 const systemOptions = (Object.keys(SYSTEM_DEFS) as SystemKind[]).map((k) => ({ value: k, label: SYSTEM_DEFS[k].name }));
 const fmt = (n: number) => n.toLocaleString('ja-JP', { maximumFractionDigits: 1 });
 const ENTITY_NAMES: Record<Entity['kind'], string> = { line: '線', circle: '円', arc: '円弧', polyline: '折れ線', text: '文字', dim: '寸法' };
-const DRAW_TOOLS: Tool[] = ['pipe', 'line', 'circle', 'text', 'dim', 'slope'];
+const DRAW_TOOLS: Tool[] = ['pipe', 'line', 'circle', 'text', 'dim', 'slope', 'trim', 'extend'];
 const EDIT_TOOLS: Tool[] = ['move', 'copy', 'rotate'];
 
 function docBounds(d: CadmixDocument): Bounds | null {
@@ -381,7 +381,7 @@ export function App() {
       if (e.key === 'F8') { e.preventDefault(); setSnapAngle((x) => !x); return; }
       if (e.key === 'F9') { e.preventDefault(); setSnapGrid((x) => !x); return; }
       if (isTyping(e.target) || ctrl || e.altKey || document.querySelector('dialog[open]')) return;
-      const keys: Record<string, Tool> = { p: 'pipe', s: 'select', l: 'line', c: 'circle', t: 'text', d: 'dim', m: 'move', k: 'copy', r: 'rotate', g: 'slope' };
+      const keys: Record<string, Tool> = { p: 'pipe', s: 'select', l: 'line', c: 'circle', t: 'text', d: 'dim', m: 'move', k: 'copy', r: 'rotate', g: 'slope', x: 'trim', e: 'extend' };
       const k = e.key.toLowerCase();
       if (keys[k]) switchTool(keys[k]!);
       else if (k === 'f') fit();
@@ -443,12 +443,13 @@ export function App() {
       return;
     }
     if (tool === 'pipe') addPipePoint(snapAt(s));
+    else if (tool === 'trim' || tool === 'extend') apply(clickPoint(tool, pts, screenToWorld(view, s), ctx)); // 切る・伸ばすはクリックした所そのまま
     else if (!(tool === 'text' && waitingText)) apply(clickPoint(tool, pts, snapAt(s), ctx));
   };
   const onMouseMove = (e: MouseEvent) => {
     if (!view || panFrom.current || rect) return; // ドラッグ中は下の window のほうで受ける
     const p = local(e);
-    setCursor(tool === 'select' ? screenToWorld(view, p) : snapAt(p));
+    setCursor(tool === 'select' || tool === 'trim' || tool === 'extend' ? screenToWorld(view, p) : snapAt(p));
   };
   // ドラッグ（画面の移動・四角で選ぶ）の途中は、作図領域の外（お知らせや右の箱の上）で
   // マウスを動かしたり離したりしても受け取れるよう、window で聞く
@@ -636,6 +637,8 @@ export function App() {
           <IconButton label="移動" shortcut="M" pressed={tool === 'move'} onClick={() => switchTool('move')}><Move size={18} /></IconButton>
           <IconButton label="複写" shortcut="K" pressed={tool === 'copy'} onClick={() => switchTool('copy')}><Copy size={18} /></IconButton>
           <IconButton label="回転" shortcut="R" pressed={tool === 'rotate'} onClick={() => switchTool('rotate')}><RotateCw size={18} /></IconButton>
+          <IconButton label="トリミング" shortcut="X" pressed={tool === 'trim'} onClick={() => switchTool('trim')}><Scissors size={18} /></IconButton>
+          <IconButton label="伸ばす" shortcut="E" pressed={tool === 'extend'} onClick={() => switchTool('extend')}><ArrowRightToLine size={18} /></IconButton>
           <IconButton label="勾配をつける" shortcut="G" pressed={tool === 'slope'} onClick={() => switchTool('slope')}><TrendingDown size={18} /></IconButton>
           <IconButton label="消す" shortcut="Del" disabled={!selection.size} onClick={deleteSelected}><Trash2 size={18} /></IconButton>
         </ToolGroup>

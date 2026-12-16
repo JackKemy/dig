@@ -5,8 +5,11 @@ import { addEntity, entitySegments } from '../core/entities';
 import { copyElements, moveElements, previewSegments, rotateElements } from '../core/edit';
 import { rotatePoint } from '../core/geom';
 import { applySlope, findOutlet } from '../core/slope';
+import { extendAt, trimAt } from '../core/trim';
+import { distToEntity } from '../core/entities';
+import { isEditable } from '../core/layers';
 
-export type Tool = 'select' | 'pipe' | 'line' | 'circle' | 'text' | 'dim' | 'move' | 'copy' | 'rotate' | 'slope';
+export type Tool = 'select' | 'pipe' | 'line' | 'circle' | 'text' | 'dim' | 'move' | 'copy' | 'rotate' | 'slope' | 'trim' | 'extend';
 /** pickTol：クリックで物を探す範囲（mm）。画面の拡大率から決める */
 export type ToolCtx = { doc: CadmixDocument; selection: string[]; layerId: string; textHeight: number; pickTol?: number };
 export type StepResult = {
@@ -21,7 +24,7 @@ export type StepResult = {
 };
 
 export const TOOL_NAMES: Record<Tool, string> = {
-  select: '選ぶ', pipe: '配管', line: '線', circle: '円', text: '文字', dim: '寸法', move: '移動', copy: '複写', rotate: '回転', slope: '勾配',
+  select: '選ぶ', pipe: '配管', line: '線', circle: '円', text: '文字', dim: '寸法', move: '移動', copy: '複写', rotate: '回転', slope: '勾配', trim: 'トリミング', extend: '伸ばす',
 };
 
 /** 命令入力欄の左に出す案内 */
@@ -36,6 +39,8 @@ export function promptFor(tool: Tool, n: number, waitingText: boolean): string {
     case 'move': return n === 0 ? '移動：基準の点' : '移動：行き先の点（@1000,0 のような入力も可）';
     case 'copy': return n === 0 ? '複写：基準の点' : '複写：行き先の点（@1000,0 のような入力も可）';
     case 'rotate': return n === 0 ? '回転：中心の点' : '回転：角度を数字で（反時計回り・度）、またはクリック';
+    case 'trim': return 'トリミング：消したい部分をクリック（交わる線・円の間を消します）';
+    case 'extend': return '伸ばす：伸ばしたい端の近くをクリック（次の線・円まで伸ばします）';
     case 'slope': return n === 0 ? '勾配：出口（いちばん下流の、何もつながっていない管の端）をクリック' : '勾配：出口の管底高を数字で（FL からの mm、例：-300）';
   }
 }
@@ -88,6 +93,21 @@ export function clickPoint(tool: Tool, pts: Vec2[], p: Vec2, ctx: ToolCtx): Step
       if (!pts.length) return { pts: [p] };
       const ang = Math.atan2(p.y - pts[0]!.y, p.x - pts[0]!.x);
       return { pts: [], doc: rotateElements(ctx.doc, ctx.selection, pts[0]!, ang), label: '回転', message: `回しました（${Math.round((ang * 180) / Math.PI)}°）`, finished: true };
+    }
+    case 'trim': case 'extend': {
+      let best: { id: string; d: number } | null = null;
+      for (const e of Object.values(ctx.doc.entities)) {
+        if (e.kind !== 'line' || !isEditable(ctx.doc, e.id)) continue;
+        const d = distToEntity(p, e);
+        if (d <= (ctx.pickTol ?? 100) && (!best || d < best.d)) best = { id: e.id, d };
+      }
+      if (!best) return { pts: [], message: `${tool === 'trim' ? '切る' : '伸ばす'}線をクリックしてください（今は線だけ）`, error: true };
+      try {
+        const r = (tool === 'trim' ? trimAt : extendAt)(ctx.doc, best.id, p);
+        return { pts: [], doc: r.doc, label: TOOL_NAMES[tool], message: r.message };
+      } catch (e) {
+        return { pts: [], message: (e as Error).message, error: true };
+      }
     }
     case 'slope': {
       const o = findOutlet(ctx.doc, p, ctx.pickTol ?? 100);

@@ -119,3 +119,30 @@ test('確認タブの項目を押すと、その管が選ばれる（axe も）'
   await page.getByRole('tab', { name: '属性' }).click();
   await expect(page.getByText('属性（管 1 本を選択中）')).toBeVisible();
 });
+
+test('X でトリミング、E で伸ばす（元に戻せる）', async ({ page }) => {
+  await key(page, 'l');
+  await enter(page, '0,0', '@4000,0');
+  await cmd(page).press('Escape');
+  await key(page, 'l');
+  await enter(page, '2000,-1000', '@0,2000');
+  await cmd(page).press('Escape');
+  await key(page, 'l');
+  await enter(page, '6000,-1000', '@0,2000');
+  await cmd(page).press('Escape');
+  await key(page, 'f');
+  // 図の範囲 x:0〜6000、y:-1000〜1000。横の線の x=3000 あたり（右側）をクリック → 右の部分が消える
+  const box = (await canvas(page).boundingBox())!;
+  const scale = Math.min(box.width / 6000, box.height / 2000) * 0.92; // 全体表示の倍率（fitView と同じ）
+  const W = (x: number) => box.x + box.width / 2 + (x - 3000) * scale;
+  await key(page, 'x');
+  await expect(page.locator('.cmdline__prompt')).toContainText('トリミング');
+  await page.mouse.click(W(3000), box.y + box.height / 2);
+  await expect(page.locator('.statusbar')).toContainText('線を切りました');
+  await key(page, 'e');
+  await page.mouse.click(W(1900), box.y + box.height / 2);
+  await expect(page.locator('.statusbar')).toContainText('線を伸ばしました');
+  await page.getByRole('button', { name: /元に戻す/ }).click();
+  await page.getByRole('button', { name: /元に戻す/ }).click();
+  await expect(page.getByRole('button', { name: /やり直す/ })).toBeEnabled();
+});
