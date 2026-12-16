@@ -5,7 +5,7 @@
 // （2DのCADで高さが入った線が扱いにくくなるのを避けるため）。
 import Encoding from 'encoding-japanese';
 import type { CadmixDocument, Fitting, PipeSegment } from '../core/types';
-import { SYSTEM_DEFS } from '../core/catalog';
+import { LINE_TYPES, SYSTEM_DEFS } from '../core/catalog';
 import { dimLabel, dimLine } from '../core/entities';
 
 const PAPER_TEXT_MM = 2.5; // 用紙の上での文字の高さ
@@ -25,12 +25,7 @@ class Writer {
   toString() { return this.out.join('\r\n') + '\r\n'; }
 }
 
-const LTYPES: { name: string; desc: string; pattern: number[] }[] = [
-  { name: 'CONTINUOUS', desc: 'Solid line', pattern: [] },
-  { name: 'DASHED', desc: '__ __ __', pattern: [4, -2] },
-  { name: 'DOT', desc: '. . . .', pattern: [0, -1.5] },
-  { name: 'DASHDOT', desc: '__ . __ .', pattern: [6, -1.5, 0, -1.5] },
-];
+const LTYPES = LINE_TYPES;
 
 export function exportDxf(doc: CadmixDocument): string {
   const sheet = doc.sheets[0]!;

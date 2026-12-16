@@ -22,3 +22,11 @@ export const FITTING_NAMES = { elbow90: 'エルボ 90°', elbow45: 'エルボ 45
 
 /** 長さ・位置の許容差（mm）。比較はすべてこれを使う */
 export const TOL = 0.001;
+
+/** 線の種類（用紙の上の mm。正＝線、負＝すき間、0＝点）。DXF の LTYPE と印刷で同じものを使う */
+export const LINE_TYPES: { name: string; desc: string; pattern: number[] }[] = [
+  { name: 'CONTINUOUS', desc: 'Solid line', pattern: [] },
+  { name: 'DASHED', desc: '__ __ __', pattern: [4, -2] },
+  { name: 'DOT', desc: '. . . .', pattern: [0, -1.5] },
+  { name: 'DASHDOT', desc: '__ . __ .', pattern: [6, -1.5, 0, -1.5] },
+];
