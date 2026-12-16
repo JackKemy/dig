@@ -6,12 +6,13 @@ import { sjis } from './jww';
 export type ExportFormat = 'dxf-r12' | 'dxf-r2018' | 'jww' | 'ifc4' | 'ifc2x3';
 export type LossItem = { level: 'warning' | 'info'; text: string; count?: number };
 
-/** Shift_JIS にない文字の数（DXF R12・JWW で ? になる）。名前と文字の全部を数える */
-function nonSjis(doc: CadmixDocument, withNames: boolean): number {
+/** Shift_JIS にない文字の数（DXF R12・JWW で ? になる）。そのファイルに書く名前と文字だけを数える。
+ *  JWW：レイヤーは 256 枚まで、図面の名前は1枚目だけ、物件名はメモに入る */
+function nonSjis(doc: CadmixDocument, jww: boolean): number {
   const c = { replaced: 0 };
-  for (const l of doc.layers) sjis(l.name, c);
+  for (const l of jww ? doc.layers.slice(0, 256) : doc.layers) sjis(l.name, c);
   for (const e of Object.values(doc.entities)) if (e.kind === 'text') sjis(e.text, c);
-  if (withNames) { sjis(doc.project.name, c); for (const s of doc.sheets) sjis(s.name, c); }
+  if (jww) { sjis(doc.project.name, c); if (doc.sheets[0]) sjis(doc.sheets[0].name, c); }
   return c.replaced;
 }
 

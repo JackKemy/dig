@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { createDocument } from '../../src/core/doc';
 import { addEntity, drawLayerId } from '../../src/core/entities';
 import { addLayer } from '../../src/core/layers';
+import { exportJww } from '../../src/formats/jww';
 import { exportLosses, type ExportFormat } from '../../src/formats/losses';
 import type { CadmixDocument } from '../../src/core/types';
 import { toiletDrain } from './helpers/sites';
@@ -69,5 +70,13 @@ describe('欠ける情報の報告', () => {
   test('IFC2x3 は管の型つきで出すことを知らせる', () => {
     expect(texts(full(), 'ifc2x3')).toContain('IFC2x3 では、管と継手を IfcFlowSegment・IfcFlowFitting（管の型つき）として出します');
     expect(texts(full(), 'ifc4').some((x) => x.includes('IFC2x3'))).toBe(false);
+  });
+  test('JWW の「?」の数は、書き出す時に本当に置き換える数と同じ（書かないレイヤー・2枚目の図面の名前は数えない）', () => {
+    let d = full();
+    for (let i = d.layers.length; i < 258; i++) d = addLayer(d, `L${i}`).doc;
+    d = addLayer(d, '🚽').doc; // 257 枚目より後：JWW には書かない
+    d = { ...d, sheets: [...d.sheets, { ...d.sheets[0]!, id: 'sheet2', name: '二枚目🚽' }] };
+    const item = exportLosses(d, 'jww').find((x) => x.text.startsWith('Shift_JIS'))!;
+    expect(item.count).toBe(exportJww(d).replaced);
   });
 });
