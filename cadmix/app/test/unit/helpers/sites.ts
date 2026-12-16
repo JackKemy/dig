@@ -14,3 +14,12 @@ export function toiletDrain(): CadmixDocument {
   d = applySlope(d, findOutlet(d, P(0, 0), 1)!, -500).doc;
   return d;
 }
+
+/** 便所の排水に、Y 管・レジューサ・給水（エルボ）を足した図面（継手の種類が全部そろう） */
+export function mixedSite(): CadmixDocument {
+  let d = toiletDrain();
+  d = routePipe(d, { systemKind: 'drain', size: '75A', material: 'VP', z: 0, points: [P(1000, 0), P(2000, 1000)] }).doc; // Y 管
+  d = routePipe(d, { systemKind: 'supply', size: '20A', material: 'HIVP', z: 2700, points: [P(0, 1000), P(1000, 1000), P(1000, 2500)] }).doc;
+  d = routePipe(d, { systemKind: 'supply', size: '25A', material: 'HIVP', z: 2700, points: [P(1000, 2500), P(1000, 3500)] }).doc; // レジューサ
+  return d;
+}

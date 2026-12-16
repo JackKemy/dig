@@ -1,0 +1,5 @@
+# 書き出したファイルを検査する道具（試験の時だけ使う。製品には入らない）
+# 入れ方：pip install -r test/requirements.txt
+ezdxf
+openpyxl
+ifcopenshell
