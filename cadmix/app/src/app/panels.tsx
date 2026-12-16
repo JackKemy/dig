@@ -1,0 +1,132 @@
+// 作図画面の右の箱「レイヤー」（S04）と、下図の読み込み・印刷の画面
+import { useMemo, useState } from 'preact/hooks';
+import { Button } from '../ui/components/Button';
+import { Checkbox, Select, TextField } from '../ui/components/Field';
+import { Panel } from '../ui/components/Layout';
+import { LayerList, type LayerItem } from '../ui/components/Data';
+import { Dialog } from '../ui/components/Overlay';
+import type { CadmixDocument, Sheet } from '../core/types';
+import { PAPERS, SCALES } from '../core/sheets';
+import type { ImportReport } from '../formats/dxf-import';
+import { PAPER_MM, sheetToSvg } from '../formats/print';
+
+const SYS_TOKEN: Record<string, string> = {
+  supply: 'var(--color-canvas-sys-supply)', hot: 'var(--color-canvas-sys-hot)', drain: 'var(--color-canvas-sys-drain)',
+  vent: 'var(--color-canvas-sys-vent)', rain: 'var(--color-canvas-sys-rain)',
+};
+const isUnderlay = (name: string) => name === '下図' || name.startsWith('下図_');
+
+export function LayersPanel({ doc, current, onToggle, onCurrent, onAdd }: {
+  doc: CadmixDocument;
+  current: string;
+  onToggle: (id: string, what: 'visible' | 'locked') => void;
+  onCurrent: (id: string) => void;
+  onAdd: (name: string) => boolean;
+}) {
+  const [name, setName] = useState('');
+  const items: LayerItem[] = useMemo(() => {
+    const count = new Map<string, number>();
+    for (const e of Object.values(doc.entities)) count.set(e.layerId, (count.get(e.layerId) ?? 0) + 1);
+    for (const e of Object.values(doc.mep)) {
+      const l = doc.systems.find((s) => s.id === e.systemId)?.layerId;
+      if (l) count.set(l, (count.get(l) ?? 0) + 1);
+    }
+    return doc.layers.map((l) => {
+      const sys = doc.systems.find((s) => s.layerId === l.id);
+      const color = sys ? SYS_TOKEN[sys.kind]! : isUnderlay(l.name) ? 'var(--color-canvas-underlay)' : 'var(--color-canvas-line)';
+      return { id: l.id, name: l.name, color, visible: l.visible, locked: l.locked, count: count.get(l.id) ?? 0 };
+    });
+  }, [doc]);
+  const cur = doc.layers.find((l) => l.id === current);
+  return (
+    <Panel title="レイヤー">
+      <LayerList layers={items} current={current} onToggle={onToggle} onSelect={onCurrent} />
+      <p class="panel-note">線・円・文字・寸法は「今のレイヤー」（{cur?.name ?? '—'}）に描きます。名前を押すと切り替わります。配管は系統のレイヤーに自動で入ります。</p>
+      <div class="panel-actions">
+        <TextField label="新しいレイヤーの名前" value={name} placeholder="例：衛生器具" onInput={setName} />
+        <Button size="sm" disabled={!name.trim()} onClick={() => { if (onAdd(name)) setName(''); }}>レイヤーを足す</Button>
+      </div>
+    </Panel>
+  );
+}
+
+const UNIT_OPTIONS = [
+  { value: 'auto', label: 'ファイルの設定どおり' },
+  { value: '1', label: 'mm（1単位 = 1mm）' },
+  { value: '10', label: 'cm（1単位 = 10mm）' },
+  { value: '1000', label: 'm（1単位 = 1000mm）' },
+];
+const ENC_NAME = { 'utf-8': 'UTF-8', shift_jis: 'Shift_JIS' } as const;
+const SKIP_NAME: Record<string, string> = { HATCH: 'ハッチ（塗りつぶし）', POINT: '点', IMAGE: '画像', MTEXT: '複数行の文字', VIEWPORT: 'ビューポート', '3DFACE': '3D の面', REGION: '領域', WIPEOUT: 'ワイプアウト' };
+
+export function ImportDialog({ open, fileName, report, units, onUnits, onCancel, onConfirm }: {
+  open: boolean; fileName: string; report: ImportReport | null; units: string;
+  onUnits: (v: string) => void; onCancel: () => void; onConfirm: () => void;
+}) {
+  const skipped = report ? Object.entries(report.skipped) : [];
+  return (
+    <Dialog open={open} title="下図を読み込む（DXF）" onClose={onCancel} footer={
+      <>
+        <Button onClick={onCancel}>キャンセル</Button>
+        <Button variant="primary" disabled={!report?.added} onClick={onConfirm}>読み込む</Button>
+      </>
+    }>
+      {report && (
+        <>
+          <p>ファイル：{fileName}</p>
+          <ul class="panel-note">
+            <li>文字コード：{ENC_NAME[report.encoding]}（DXF の版 {report.version}）</li>
+            <li>読み込む図形：{report.added.toLocaleString('ja-JP')} 個（レイヤー {report.layers.length} 枚を新しく作ります）</li>
+          </ul>
+          <Select label="単位" value={units} options={UNIT_OPTIONS} onChange={onUnits} />
+          <p class="panel-note">いまは 1単位 = {report.unitsMm} mm として読みます。建物の大きさがおかしい時は、ここを変えてください。</p>
+          <p class="panel-note">読み込んだ図形は「下図_元のレイヤー名」に入り、ロックされます（配管を描く時に誤って動かさないため）。</p>
+          {(skipped.length > 0 || report.truncated) && (
+            <div class="notice notice--warning" role="note">
+              <div>
+                次の物は読み込みません（形が CAD MIX にまだ無いため）。
+                <ul>
+                  {skipped.map(([k, n]) => <li key={k}>{SKIP_NAME[k] ?? k}：{n} 個</li>)}
+                  {report.truncated && <li>図形が多すぎるため、途中までにしました</li>}
+                </ul>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </Dialog>
+  );
+}
+
+export function PrintDialog({ open, doc, onClose, onSheet, onPrint, onSaveSvg }: {
+  open: boolean; doc: CadmixDocument;
+  onClose: () => void;
+  onSheet: (change: Partial<Pick<Sheet, 'scale' | 'paper'>>) => void;
+  onPrint: (svg: string, w: number, h: number) => void;
+  onSaveSvg: (svg: string) => void;
+}) {
+  const [color, setColor] = useState(true);
+  const sheet = doc.sheets[0]!;
+  const r = useMemo(() => (open ? sheetToSvg(doc, { color }) : null), [open, doc, color]);
+  const [pw, ph] = PAPER_MM[sheet.paper];
+  return (
+    <Dialog open={open} title="印刷" onClose={onClose} footer={
+      <>
+        <Button onClick={onClose}>閉じる</Button>
+        <Button disabled={!r} onClick={() => r && onSaveSvg(r.svg)}>SVG で保存</Button>
+        <Button variant="primary" disabled={!r} onClick={() => r && onPrint(r.svg, pw, ph)}>印刷する</Button>
+      </>
+    }>
+      <div class="print-opts">
+        <Select label="用紙" value={sheet.paper} options={PAPERS.map((p) => ({ value: p, label: `${p} 横（${PAPER_MM[p][0]}×${PAPER_MM[p][1]}mm）` }))} onChange={(v) => onSheet({ paper: v as Sheet['paper'] })} />
+        <Select label="縮尺" value={String(sheet.scale)} options={SCALES.map((s) => ({ value: String(s), label: `1/${s}` }))} onChange={(v) => onSheet({ scale: Number(v) })} />
+        <Checkbox label="色をつける（外すと白黒）" checked={color} onChange={setColor} />
+      </div>
+      {r && <img class="print-preview" src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(r.svg)}`} alt={`印刷のプレビュー（${sheet.paper}・1/${sheet.scale}）`} />}
+      {r && !r.fits && (
+        <div class="notice notice--warning" role="note">図面が用紙の枠に入りきりません。縮尺を小さく（1/100 など）するか、大きな用紙にしてください。</div>
+      )}
+      <p class="panel-note">縮尺どおりに印刷するには、印刷画面で「実際のサイズ（100%）」と「余白なし」を選んでください。縮尺や用紙を変えると、DXF の文字の大きさも合わせて変わります。</p>
+    </Dialog>
+  );
+}

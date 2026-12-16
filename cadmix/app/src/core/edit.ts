@@ -3,6 +3,7 @@ import { rotatePoint } from './geom';
 import { newId } from './ids';
 import { isEditable, layerOf } from './layers';
 import { connectedRun } from './pipe';
+import { entitySegments } from './entities';
 
 const touch = (d: CadmixDocument) => { d.project.updatedAt = new Date().toISOString(); };
 
@@ -112,4 +113,13 @@ export function copyElements(doc: CadmixDocument, ids: string[], d: Vec2): { doc
   }
   touch(out);
   return { doc: out, ids: newIds };
+}
+
+/** 動かす・複写・回転の途中に見せる「影」の線（つながり全体に広げた後の形） */
+export function previewSegments(doc: CadmixDocument, ids: string[]): [Vec2, Vec2][] {
+  const sel = expandSelection(doc, ids);
+  const out: [Vec2, Vec2][] = [];
+  for (const id of sel.ent) out.push(...entitySegments(doc.entities[id]!));
+  for (const id of sel.mep) { const e = doc.mep[id]!; if (e.kind === 'segment') out.push([e.start, e.end]); }
+  return out;
 }

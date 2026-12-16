@@ -1,0 +1,136 @@
+// 道具ごとの動き（画面から切り離して、テストできるようにしてある）。
+// クリック・数字・文字を受け取り、「次の点の並び」と「変わった図面」を返す。配管（pipe）は App 側で扱う。
+import type { CadmixDocument, Vec2 } from '../core/types';
+import { addEntity, entitySegments } from '../core/entities';
+import { copyElements, moveElements, previewSegments, rotateElements } from '../core/edit';
+import { rotatePoint } from '../core/geom';
+
+export type Tool = 'select' | 'pipe' | 'line' | 'circle' | 'text' | 'dim' | 'move' | 'copy' | 'rotate';
+export type ToolCtx = { doc: CadmixDocument; selection: string[]; layerId: string; textHeight: number };
+export type StepResult = {
+  pts: Vec2[];
+  doc?: CadmixDocument;   // 変わった図面（あれば履歴に入れる）
+  label?: string;         // 履歴の名前
+  message?: string;       // 知らせる文
+  error?: boolean;        // message が失敗の知らせか
+  finished?: boolean;     // 道具を終えて「選ぶ」に戻る
+  needText?: boolean;     // 次は文字の入力を待つ
+  newSelection?: string[];
+};
+
+export const TOOL_NAMES: Record<Tool, string> = {
+  select: '選ぶ', pipe: '配管', line: '線', circle: '円', text: '文字', dim: '寸法', move: '移動', copy: '複写', rotate: '回転',
+};
+
+/** 命令入力欄の左に出す案内 */
+export function promptFor(tool: Tool, n: number, waitingText: boolean): string {
+  switch (tool) {
+    case 'select': return '選ぶ：クリック（Shift で追加）、ドラッグで四角（右へ＝囲んだ物、左へ＝触れた物）';
+    case 'pipe': return n === 0 ? '配管：始まりの点' : '配管：次の点（Enter で終わり）';
+    case 'line': return n === 0 ? '線：始まりの点' : '線：次の点（Enter・Esc で終わり）';
+    case 'circle': return n === 0 ? '円：中心の点' : '円：円周の点、または半径を数字で';
+    case 'text': return waitingText ? '文字：入れたい文字を打って Enter' : '文字：置く場所をクリック';
+    case 'dim': return n === 0 ? '寸法：測る始まりの点' : n === 1 ? '寸法：測る終わりの点' : '寸法：寸法線を置く位置';
+    case 'move': return n === 0 ? '移動：基準の点' : '移動：行き先の点（@1000,0 のような入力も可）';
+    case 'copy': return n === 0 ? '複写：基準の点' : '複写：行き先の点（@1000,0 のような入力も可）';
+    case 'rotate': return n === 0 ? '回転：中心の点' : '回転：角度を数字で（反時計回り・度）、またはクリック';
+  }
+}
+
+/** 最後の点からカーソルまで線を引いて見せるか */
+export const usesRubber = (tool: Tool, n: number) =>
+  n > 0 && (tool === 'pipe' || tool === 'line' || tool === 'move' || tool === 'copy' || tool === 'rotate' || (tool === 'dim' && n === 1));
+
+const needsSelection = (t: Tool) => t === 'move' || t === 'copy' || t === 'rotate';
+
+function tryAdd(ctx: ToolCtx, input: Parameters<typeof addEntity>[1], label: string, pts: Vec2[], message: string): StepResult {
+  try {
+    const r = addEntity(ctx.doc, input);
+    return { pts, doc: r.doc, label, message };
+  } catch (e) {
+    return { pts, message: (e as Error).message, error: true };
+  }
+}
+
+const dimOffset = (a: Vec2, b: Vec2, p: Vec2) => {
+  const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  return ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / L;
+};
+
+export function clickPoint(tool: Tool, pts: Vec2[], p: Vec2, ctx: ToolCtx): StepResult {
+  if (needsSelection(tool) && !ctx.selection.length) {
+    return { pts: [], message: `先に「選ぶ」（S）で、${TOOL_NAMES[tool]}する物を選んでください`, error: true, finished: true };
+  }
+  const L = ctx.layerId;
+  switch (tool) {
+    case 'line':
+      if (!pts.length) return { pts: [p] };
+      return tryAdd(ctx, { kind: 'line', a: pts[0]!, b: p, layerId: L }, '線を描く', [p], '線を描きました');
+    case 'circle':
+      if (!pts.length) return { pts: [p] };
+      return tryAdd(ctx, { kind: 'circle', c: pts[0]!, r: Math.hypot(p.x - pts[0]!.x, p.y - pts[0]!.y), layerId: L }, '円を描く', [], '円を描きました');
+    case 'text':
+      return { pts: [p], needText: true };
+    case 'dim':
+      if (pts.length < 2) return { pts: [...pts, p] };
+      return tryAdd(ctx, { kind: 'dim', a: pts[0]!, b: pts[1]!, offset: dimOffset(pts[0]!, pts[1]!, p), layerId: L }, '寸法を入れる', [], '寸法を入れました');
+    case 'move': case 'copy': {
+      if (!pts.length) return { pts: [p] };
+      const d = { x: p.x - pts[0]!.x, y: p.y - pts[0]!.y };
+      if (tool === 'move') return { pts: [], doc: moveElements(ctx.doc, ctx.selection, d), label: '移動', message: '動かしました', finished: true };
+      const r = copyElements(ctx.doc, ctx.selection, d);
+      return { pts: [], doc: r.doc, label: '複写', message: `複写しました（${r.ids.length} 個）`, finished: true, newSelection: r.ids };
+    }
+    case 'rotate': {
+      if (!pts.length) return { pts: [p] };
+      const ang = Math.atan2(p.y - pts[0]!.y, p.x - pts[0]!.x);
+      return { pts: [], doc: rotateElements(ctx.doc, ctx.selection, pts[0]!, ang), label: '回転', message: `回しました（${Math.round((ang * 180) / Math.PI)}°）`, finished: true };
+    }
+    default:
+      return { pts };
+  }
+}
+
+/** 数字だけを打った時（円の半径・回転の角度） */
+export function enterNumber(tool: Tool, pts: Vec2[], n: number, ctx: ToolCtx): StepResult | null {
+  if (tool === 'circle' && pts.length === 1) {
+    if (!(n > 0)) return { pts, message: '半径は0より大きい数にしてください', error: true };
+    return tryAdd(ctx, { kind: 'circle', c: pts[0]!, r: n, layerId: ctx.layerId }, '円を描く', [], '円を描きました');
+  }
+  if (tool === 'rotate' && pts.length === 1) {
+    if (!ctx.selection.length) return { pts: [], message: '回転する物を選んでください', error: true, finished: true };
+    return { pts: [], doc: rotateElements(ctx.doc, ctx.selection, pts[0]!, (n * Math.PI) / 180), label: '回転', message: `回しました（${n}°）`, finished: true };
+  }
+  return null;
+}
+
+export function enterText(pts: Vec2[], text: string, ctx: ToolCtx): StepResult {
+  if (!pts.length) return { pts, message: '先に文字を置く場所をクリックしてください', error: true };
+  return tryAdd(ctx, { kind: 'text', at: pts[0]!, text, height: ctx.textHeight, angle: 0, layerId: ctx.layerId }, '文字を書く', [], '文字を書きました');
+}
+
+/** 途中の影（円・寸法・移動・複写・回転） */
+export function ghostFor(tool: Tool, pts: Vec2[], cursor: Vec2 | null, ctx: ToolCtx): [Vec2, Vec2][] {
+  if (!cursor || !pts.length) return [];
+  const base = pts[0]!;
+  const tmp = (e: Parameters<typeof entitySegments>[0]) => entitySegments(e);
+  const stub = { id: '', layerId: '', sheetId: '' };
+  switch (tool) {
+    case 'circle': {
+      const r = Math.hypot(cursor.x - base.x, cursor.y - base.y);
+      return r > 0 ? tmp({ ...stub, kind: 'circle', c: base, r }) : [];
+    }
+    case 'dim':
+      if (pts.length < 2) return [];
+      return tmp({ ...stub, kind: 'dim', a: pts[0]!, b: pts[1]!, offset: dimOffset(pts[0]!, pts[1]!, cursor) });
+    case 'move': case 'copy': {
+      const dx = cursor.x - base.x, dy = cursor.y - base.y;
+      return previewSegments(ctx.doc, ctx.selection).map(([a, b]) => [{ x: a.x + dx, y: a.y + dy }, { x: b.x + dx, y: b.y + dy }]);
+    }
+    case 'rotate': {
+      const ang = Math.atan2(cursor.y - base.y, cursor.x - base.x);
+      return previewSegments(ctx.doc, ctx.selection).map(([a, b]) => [rotatePoint({ x: a.x, y: a.y }, base, ang), rotatePoint({ x: b.x, y: b.y }, base, ang)]);
+    }
+    default: return [];
+  }
+}

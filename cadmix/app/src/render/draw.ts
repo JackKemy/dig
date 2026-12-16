@@ -1,35 +1,41 @@
 // 作図領域を Canvas 2D に描く。色はすべて tokens（CSS の変数）から受け取る。
-import type { CadmixDocument, SystemKind, Vec2 } from '../core/types';
+// 動かない物（方眼・図形・配管）は drawStatic で別の Canvas に描いておき、
+// マウスで動く物（カーソル・描いている途中の線・選択の四角）だけ drawOverlay で毎回描く。
+import type { CadmixDocument, Entity, SystemKind, Vec2 } from '../core/types';
 import { SYSTEM_DEFS } from '../core/catalog';
+import { dimLabel, dimLine, entityBox } from '../core/entities';
+import { boxOverlap, type Box } from '../core/geom';
 import { SYSTEM_STYLE } from '../ui/components/CanvasPreview';
-import { worldToScreen, type View } from './view';
+import { screenToWorld, worldToScreen, type View } from './view';
 
 export type CanvasColors = {
-  bg: string; grid: string; line: string; select: string; snap: string; preview: string; error: string;
+  bg: string; grid: string; line: string; underlay: string; select: string; snap: string; preview: string; error: string;
   sys: Record<SystemKind, string>;
-  fontMono: string;
+  fontMono: string; fontSans: string;
 };
 
 export function readColors(el: Element): CanvasColors {
   const css = getComputedStyle(el);
   const v = (n: string) => css.getPropertyValue(n).trim();
   return {
-    bg: v('--color-canvas-bg'), grid: v('--color-canvas-grid'), line: v('--color-canvas-line'),
+    bg: v('--color-canvas-bg'), grid: v('--color-canvas-grid'), line: v('--color-canvas-line'), underlay: v('--color-canvas-underlay'),
     select: v('--color-canvas-select'), snap: v('--color-canvas-snap'), preview: v('--color-canvas-preview'), error: v('--color-canvas-error'),
     sys: {
       supply: v('--color-canvas-sys-supply'), hot: v('--color-canvas-sys-hot'), drain: v('--color-canvas-sys-drain'),
       vent: v('--color-canvas-sys-vent'), rain: v('--color-canvas-sys-rain'),
     },
-    fontMono: v('--font-mono'),
+    fontMono: v('--font-mono'), fontSans: v('--font-sans'),
   };
 }
 
+/** 描いている途中・動かしている途中に見せる物 */
 export type Overlay = {
-  selection: Set<string>;
-  route: Vec2[];            // 描いている途中の点
-  cursor: Vec2 | null;      // スナップ後のカーソル（図面の座標）
-  routeKind: SystemKind;
-  routeError: boolean;      // 次の点が使えない角度
+  pts: Vec2[];                    // クリックした点（配管・線など）
+  cursor: Vec2 | null;            // スナップ後のカーソル（図面の座標）
+  cursorError: boolean;           // 次の点が使えない（角度など）
+  rubber: boolean;                // 最後の点からカーソルまで線を引くか
+  ghost: [Vec2, Vec2][];          // 影の線（動かす・複写・回転・寸法・円の途中）
+  rect: { a: Vec2; b: Vec2 } | null; // 四角で選ぶ（図面の座標。b.x < a.x なら交差選択）
 };
 
 /** 画面で 12px 以上になる、きりのよい方眼の間隔（mm） */
@@ -38,7 +44,13 @@ export function gridStep(scale: number): number {
   return 500000;
 }
 
-export function drawScene(g: CanvasRenderingContext2D, w: number, h: number, c: CanvasColors, doc: CadmixDocument, v: View, o: Overlay) {
+const isUnderlay = (name: string) => name === '下図' || name.startsWith('下図_');
+
+// 図形の囲みは計算が重いので、図形ごとに覚えておく（図形は変えずに作り直す決まりなので安全）
+const boxCache = new WeakMap<Entity, Box>();
+const boxOfCached = (e: Entity) => { let b = boxCache.get(e); if (!b) { b = entityBox(e); boxCache.set(e, b); } return b; };
+
+export function drawStatic(g: CanvasRenderingContext2D, w: number, h: number, c: CanvasColors, doc: CadmixDocument, v: View, selection: Set<string>) {
   g.fillStyle = c.bg;
   g.fillRect(0, 0, w, h);
 
@@ -64,10 +76,41 @@ export function drawScene(g: CanvasRenderingContext2D, w: number, h: number, c: 
   g.beginPath(); g.moveTo(o0.x - 8, o0.y); g.lineTo(o0.x + 8, o0.y); g.moveTo(o0.x, o0.y - 8); g.lineTo(o0.x, o0.y + 8); g.stroke();
   g.globalAlpha = 1;
 
+  // 画面に入っている範囲（図面の座標）
+  const tl = screenToWorld(v, { x: 0, y: 0 }), br = screenToWorld(v, { x: w, y: h });
+  const viewBox: Box = { minX: tl.x, minY: br.y, maxX: br.x, maxY: tl.y };
+
+  // 一般の図形：下図を先に、その上に作図した物
+  const layerById = new Map(doc.layers.map((l) => [l.id, l]));
+  const dimH = 2.5 * (doc.sheets[0]?.scale ?? 50);
+  const groups: [Entity[], Entity[]] = [[], []];
+  for (const e of Object.values(doc.entities)) {
+    const l = layerById.get(e.layerId);
+    if (!l?.visible || !boxOverlap(boxOfCached(e), viewBox)) continue;
+    groups[isUnderlay(l.name) ? 0 : 1].push(e);
+  }
+  for (const [i, list] of groups.entries()) {
+    // 線・円などは1本の道（path）にまとめて、1回で描く（図形が多い下図でも速く描くため）
+    const color = i === 0 ? c.underlay : c.line;
+    g.strokeStyle = color; g.fillStyle = color; g.lineWidth = 1;
+    g.beginPath();
+    const rest: Entity[] = [];
+    for (const e of list) {
+      if (selection.has(e.id)) continue;
+      if (!addToPath(g, e, v)) rest.push(e);
+    }
+    g.stroke();
+    for (const e of rest) drawEntity(g, e, v, dimH, c.fontSans);
+    // 選ばれている物は、上から目立つ色で
+    g.strokeStyle = c.select; g.fillStyle = c.select; g.lineWidth = 2;
+    for (const e of list) if (selection.has(e.id)) drawEntity(g, e, v, dimH, c.fontSans);
+  }
+  g.lineWidth = 1;
+
   const kindOf = (systemId: string) => doc.systems.find((s) => s.id === systemId)!.kind;
   const visible = (systemId: string) => {
     const sys = doc.systems.find((s) => s.id === systemId)!;
-    return doc.layers.find((l) => l.id === sys.layerId)?.visible !== false;
+    return layerById.get(sys.layerId)?.visible !== false;
   };
 
   // 管
@@ -76,7 +119,7 @@ export function drawScene(g: CanvasRenderingContext2D, w: number, h: number, c: 
     if (e.kind !== 'segment' || !visible(e.systemId)) continue;
     const k = kindOf(e.systemId), st = SYSTEM_STYLE[k];
     const a = worldToScreen(v, e.start), b = worldToScreen(v, e.end);
-    const sel = o.selection.has(e.id);
+    const sel = selection.has(e.id);
     g.strokeStyle = sel ? c.select : c.sys[k];
     g.lineWidth = sel ? st.width + 2 : st.width;
     g.setLineDash(st.dash);
@@ -103,27 +146,102 @@ export function drawScene(g: CanvasRenderingContext2D, w: number, h: number, c: 
   for (const e of Object.values(doc.mep)) {
     if (e.kind !== 'fitting' || !visible(e.systemId)) continue;
     const p = worldToScreen(v, e.at);
-    const sel = o.selection.has(e.id);
+    const sel = selection.has(e.id);
     g.fillStyle = sel ? c.select : c.sys[kindOf(e.systemId)];
     g.beginPath(); g.arc(p.x, p.y, sel ? 5 : 3.5, 0, Math.PI * 2); g.fill();
   }
+}
 
-  // 描いている途中の配管
-  if (o.route.length) {
-    const pts = o.cursor ? [...o.route, o.cursor] : o.route;
+/** 線・折れ線・円・円弧を、今の道（path）に足す。足せない物（文字・寸法）は false */
+function addToPath(g: CanvasRenderingContext2D, e: Entity, v: View): boolean {
+  const S = (p: Vec2) => worldToScreen(v, p);
+  switch (e.kind) {
+    case 'line': { const a = S(e.a), b = S(e.b); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); return true; }
+    case 'polyline': {
+      e.pts.forEach((p, i) => { const s = S(p); if (i) g.lineTo(s.x, s.y); else g.moveTo(s.x, s.y); });
+      if (e.closed && e.pts.length > 2) { const s = S(e.pts[0]!); g.lineTo(s.x, s.y); }
+      return true;
+    }
+    case 'circle': { const c = S(e.c), r = e.r * v.scale; g.moveTo(c.x + r, c.y); g.arc(c.x, c.y, r, 0, Math.PI * 2); return true; }
+    case 'arc': {
+      const c = S(e.c), r = e.r * v.scale;
+      g.moveTo(c.x + r * Math.cos(-e.start), c.y + r * Math.sin(-e.start));
+      g.arc(c.x, c.y, r, -e.start, -e.end, true);
+      return true;
+    }
+    default: return false;
+  }
+}
+
+/** 図形1つを描く（色と太さは呼ぶ側で決める） */
+function drawEntity(g: CanvasRenderingContext2D, e: Entity, v: View, dimH: number, font: string) {
+  const S = (p: Vec2) => worldToScreen(v, p);
+  const text = (at: Vec2, t: string, hWorld: number, angle: number, align: CanvasTextAlign) => {
+    const px = hWorld * v.scale;
+    const p = S(at);
+    if (px < 3) { // 小さすぎる文字は、場所が分かる短い線だけ
+      const len = Math.max(px * t.length, 2);
+      g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x + Math.cos(angle) * len, p.y - Math.sin(angle) * len); g.stroke();
+      return;
+    }
+    g.save(); g.translate(p.x, p.y); g.rotate(-angle);
+    g.font = `${px}px ${font}`; g.textAlign = align; g.textBaseline = 'alphabetic';
+    g.fillText(t, 0, 0);
+    g.restore();
+  };
+  switch (e.kind) {
+    case 'line': case 'polyline': case 'circle': case 'arc': g.beginPath(); addToPath(g, e, v); g.stroke(); return;
+    case 'text': text(e.at, e.text, e.height, e.angle, 'left'); return;
+    case 'dim': {
+      const [p, q] = dimLine(e);
+      const a = S(e.a), b = S(e.b), P = S(p), Q = S(q);
+      g.beginPath(); g.moveTo(P.x, P.y); g.lineTo(Q.x, Q.y); g.moveTo(a.x, a.y); g.lineTo(P.x, P.y); g.moveTo(b.x, b.y); g.lineTo(Q.x, Q.y); g.stroke();
+      for (const s of [P, Q]) { g.beginPath(); g.arc(s.x, s.y, 2.5, 0, Math.PI * 2); g.fill(); }
+      const lab = dimLabel(e, dimH);
+      text(lab.at, lab.text, dimH, lab.angle, 'center');
+      return;
+    }
+  }
+}
+
+export function drawOverlay(g: CanvasRenderingContext2D, c: CanvasColors, v: View, o: Overlay) {
+  const S = (p: Vec2) => worldToScreen(v, p);
+
+  // 影の線
+  if (o.ghost.length) {
+    g.strokeStyle = c.preview; g.lineWidth = 1.5; g.setLineDash([4, 3]);
+    g.beginPath();
+    for (const [p, q] of o.ghost) { const a = S(p), b = S(q); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); }
+    g.stroke(); g.setLineDash([]);
+  }
+
+  // クリックした点と、そこからカーソルまでの線
+  if (o.pts.length) {
+    const pts = o.rubber && o.cursor ? [...o.pts, o.cursor] : o.pts;
     g.strokeStyle = c.preview; g.lineWidth = 2; g.setLineDash([6, 4]);
     g.beginPath();
-    pts.forEach((p, i) => { const s = worldToScreen(v, p); if (i) g.lineTo(s.x, s.y); else g.moveTo(s.x, s.y); });
+    pts.forEach((p, i) => { const s = S(p); if (i) g.lineTo(s.x, s.y); else g.moveTo(s.x, s.y); });
     g.stroke(); g.setLineDash([]);
     g.fillStyle = c.preview;
-    for (const p of o.route) { const s = worldToScreen(v, p); g.fillRect(s.x - 3, s.y - 3, 6, 6); }
+    for (const p of o.pts) { const s = S(p); g.fillRect(s.x - 3, s.y - 3, 6, 6); }
+  }
+
+  // 四角で選ぶ：窓選択は実線、交差選択は点線（色だけで分けない）
+  if (o.rect) {
+    const a = S(o.rect.a), b = S(o.rect.b);
+    const crossing = o.rect.b.x < o.rect.a.x;
+    const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y), rw = Math.abs(b.x - a.x), rh = Math.abs(b.y - a.y);
+    g.globalAlpha = 0.12; g.fillStyle = c.select; g.fillRect(x, y, rw, rh); g.globalAlpha = 1;
+    g.strokeStyle = c.select; g.lineWidth = 1; g.setLineDash(crossing ? [5, 4] : []);
+    g.strokeRect(x + 0.5, y + 0.5, rw, rh);
+    g.setLineDash([]);
   }
 
   // カーソル（スナップ位置）
   if (o.cursor) {
-    const s = worldToScreen(v, o.cursor);
-    g.strokeStyle = o.routeError ? c.error : c.snap; g.lineWidth = 1.5;
+    const s = S(o.cursor);
+    g.strokeStyle = o.cursorError ? c.error : c.snap; g.lineWidth = 1.5;
     g.strokeRect(s.x - 6, s.y - 6, 12, 12);
-    if (o.routeError) { g.beginPath(); g.moveTo(s.x - 6, s.y - 6); g.lineTo(s.x + 6, s.y + 6); g.moveTo(s.x + 6, s.y - 6); g.lineTo(s.x - 6, s.y + 6); g.stroke(); }
+    if (o.cursorError) { g.beginPath(); g.moveTo(s.x - 6, s.y - 6); g.lineTo(s.x + 6, s.y + 6); g.moveTo(s.x + 6, s.y - 6); g.lineTo(s.x - 6, s.y + 6); g.stroke(); }
   }
 }

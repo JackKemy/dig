@@ -1,0 +1,795 @@
+{
+ "format": "cadmix",
+ "formatVersion": 2,
+ "id": "1b1472b6-e693-47f9-86fd-f713a09b3cdf",
+ "project": {
+  "name": "M2見本（下図つき）",
+  "createdAt": "2026-12-16T06:48:01.452Z",
+  "updatedAt": "2026-12-16T06:48:01.462Z"
+ },
+ "levels": [
+  {
+   "id": "e200157a-9c23-4f0c-bb69-d5cc50723e08",
+   "name": "1FL",
+   "elevation": 0
+  }
+ ],
+ "sheets": [
+  {
+   "id": "ce49cb24-2d99-4c14-bb07-4fcce02cd9e9",
+   "name": "1階 平面図",
+   "kind": "plan",
+   "levelId": "e200157a-9c23-4f0c-bb69-d5cc50723e08",
+   "scale": 50,
+   "paper": "A3"
+  }
+ ],
+ "layers": [
+  {
+   "id": "414c30e9-7340-4bf2-a30f-fc96168f9dbc",
+   "name": "下図",
+   "color": 8,
+   "lineType": "CONTINUOUS",
+   "visible": true,
+   "locked": true
+  },
+  {
+   "id": "11447c49-29c5-4386-b7e5-5be78e52e02b",
+   "name": "作図",
+   "color": 7,
+   "lineType": "CONTINUOUS",
+   "visible": true,
+   "locked": false
+  },
+  {
+   "id": "6c1e989d-1a3d-4e38-a5e2-0423daf95be7",
+   "name": "給水",
+   "color": 5,
+   "lineType": "CONTINUOUS",
+   "visible": true,
+   "locked": false
+  },
+  {
+   "id": "ba4a0892-4a0a-4c09-8e6d-9765266ba06e",
+   "name": "給湯",
+   "color": 1,
+   "lineType": "DASHED",
+   "visible": true,
+   "locked": false
+  },
+  {
+   "id": "bbb44baf-1343-4d7c-8fc0-9a8417876396",
+   "name": "排水",
+   "color": 30,
+   "lineType": "CONTINUOUS",
+   "visible": true,
+   "locked": false
+  },
+  {
+   "id": "01b36639-7ba9-47a9-9ea7-19e0eec7ebe6",
+   "name": "通気",
+   "color": 6,
+   "lineType": "DOT",
+   "visible": true,
+   "locked": false
+  },
+  {
+   "id": "db32ca43-6a9d-45b0-9498-93497dc66a28",
+   "name": "雨水",
+   "color": 4,
+   "lineType": "DASHDOT",
+   "visible": true,
+   "locked": false
+  },
+  {
+   "id": "dfcc2556-c301-4b84-9195-51df2020270a",
+   "name": "下図_壁",
+   "color": 7,
+   "lineType": "CONTINUOUS",
+   "visible": true,
+   "locked": true
+  },
+  {
+   "id": "71fb5905-b281-41e8-b1ba-aa12c868933c",
+   "name": "下図_通り芯",
+   "color": 1,
+   "lineType": "CONTINUOUS",
+   "visible": true,
+   "locked": true
+  },
+  {
+   "id": "5cc22497-fca1-4ed3-905f-50e3601a33b9",
+   "name": "下図_建具",
+   "color": 3,
+   "lineType": "CONTINUOUS",
+   "visible": true,
+   "locked": true
+  },
+  {
+   "id": "109fe4ff-97f4-4b90-850b-370519f45298",
+   "name": "下図_文字",
+   "color": 2,
+   "lineType": "CONTINUOUS",
+   "visible": true,
+   "locked": true
+  }
+ ],
+ "systems": [
+  {
+   "id": "98a2f391-9d8a-45e7-a93e-5d54dfdaa755",
+   "kind": "supply",
+   "name": "給水",
+   "layerId": "6c1e989d-1a3d-4e38-a5e2-0423daf95be7"
+  },
+  {
+   "id": "8ad333fe-30ff-49f2-8a52-79046b2fc566",
+   "kind": "hot",
+   "name": "給湯",
+   "layerId": "ba4a0892-4a0a-4c09-8e6d-9765266ba06e"
+  },
+  {
+   "id": "4f9b5a74-be08-4636-8977-fc493dd32349",
+   "kind": "drain",
+   "name": "排水",
+   "layerId": "bbb44baf-1343-4d7c-8fc0-9a8417876396"
+  },
+  {
+   "id": "21c60c4a-f24c-48a2-a09d-d6ea39cdac53",
+   "kind": "vent",
+   "name": "通気",
+   "layerId": "01b36639-7ba9-47a9-9ea7-19e0eec7ebe6"
+  },
+  {
+   "id": "cccf5994-a2b9-49b4-971a-75e615ac2a62",
+   "kind": "rain",
+   "name": "雨水",
+   "layerId": "db32ca43-6a9d-45b0-9498-93497dc66a28"
+  }
+ ],
+ "entities": {
+  "90f7024e-e753-4630-918e-55ab8a74e7d5": {
+   "kind": "polyline",
+   "pts": [
+    {
+     "x": 0,
+     "y": 0
+    },
+    {
+     "x": 10000,
+     "y": 0
+    },
+    {
+     "x": 10000,
+     "y": 6000
+    },
+    {
+     "x": 0,
+     "y": 6000
+    }
+   ],
+   "closed": true,
+   "id": "90f7024e-e753-4630-918e-55ab8a74e7d5",
+   "layerId": "dfcc2556-c301-4b84-9195-51df2020270a",
+   "sheetId": "ce49cb24-2d99-4c14-bb07-4fcce02cd9e9"
+  },
+  "92f08f49-68cc-4ad0-bce8-0a88caa93445": {
+   "kind": "line",
+   "a": {
+    "x": 0,
+    "y": -1000
+   },
+   "b": {
+    "x": 0,
+    "y": 7000
+   },
+   "id": "92f08f49-68cc-4ad0-bce8-0a88caa93445",
+   "layerId": "71fb5905-b281-41e8-b1ba-aa12c868933c",
+   "sheetId": "ce49cb24-2d99-4c14-bb07-4fcce02cd9e9"
+  },
+  "880a5f23-73f7-46c0-94a6-55f35415dad9": {
+   "kind": "line",
+   "a": {
+    "x": 5000,
+    "y": -1000
+   },
+   "b": {
+    "x": 5000,
+    "y": 7000
+   },
+   "id": "880a5f23-73f7-46c0-94a6-55f35415dad9",
+   "layerId": "71fb5905-b281-41e8-b1ba-aa12c868933c",
+   "sheetId": "ce49cb24-2d99-4c14-bb07-4fcce02cd9e9"
+  },
+  "17d0df9b-8731-4f97-a939-4eb64eb24a55": {
+   "kind": "polyline",
+   "pts": [
+    {
+     "x": 2000,
+     "y": 3000
+    },
+    {
+     "x": 2002.4076366639015,
+     "y": 2950.9914298352196
+    },
+    {
+     "x": 2009.6073597983848,
+     "y": 2902.454838991936
+    },
+    {
+     "x": 2021.5298321338955,
+     "y": 2854.857661372769
+    },
+    {
+     "x": 2038.0602337443565,
+     "y": 2808.658283817455
+    },
+    {
+     "x": 2059.0393678258224,
+     "y": 2764.3016315870013
+    },
+    {
+     "x": 2084.2651938487274,
+     "y": 2722.214883490199
+    },
+    {
+     "x": 2113.4947733186314,
+     "y": 2682.8033579181774
+    },
+    {
+     "x": 2146.446609406726,
+     "y": 2646.446609406726
+    },
+    {
+     "x": 2182.803357918177,
+     "y": 2613.494773318632
+    },
+    {
+     "x": 2222.214883490199,
+     "y": 2584.2651938487274
+    },
+    {
+     "x": 2264.301631587001,
+     "y": 2559.0393678258224
+    },
+    {
+     "x": 2308.658283817455,
+     "y": 2538.060233744357
+    },
+    {
+     "x": 2354.8576613727687,
+     "y": 2521.5298321338955
+    },
+    {
+     "x": 2402.4548389919355,
+     "y": 2509.607359798385
+    },
+    {
+     "x": 2450.9914298352196,
+     "y": 2502.4076366639015
+    },
+    {
+     "x": 2500,
+     "y": 2500
+    },
+    {
+     "x": 2549.00857016478,
+     "y": 2502.4076366639015
+    },
+    {
+     "x": 2597.545161008064,
+     "y": 2509.607359798385
+    },
+    {
+     "x": 2645.142338627231,
+     "y": 2521.5298321338955
+    },
+    {
+     "x": 2691.341716182545,
+     "y": 2538.0602337443565
+    },
+    {
+     "x": 2735.6983684129987,
+     "y": 2559.0393678258224
+    },
+    {
+     "x": 2777.785116509801,
+     "y": 2584.2651938487274
+    },
+    {
+     "x": 2817.1966420818226,
+     "y": 2613.4947733186314
+    },
+    {
+     "x": 2853.5533905932734,
+     "y": 2646.446609406726
+    },
+    {
+     "x": 2886.5052266813686,
+     "y": 2682.8033579181774
+    },
+    {
+     "x": 2915.7348061512726,
+     "y": 2722.214883490199
+    },
+    {
+     "x": 2940.9606321741776,
+     "y": 2764.301631587001
+    },
+    {
+     "x": 2961.939766255643,
+     "y": 2808.658283817455
+    },
+    {
+     "x": 2978.4701678661045,
+     "y": 2854.8576613727687
+    },
+    {
+     "x": 2990.392640201615,
+     "y": 2902.4548389919355
+    },
+    {
+     "x": 2997.5923633360985,
+     "y": 2950.9914298352196
+    },
+    {
+     "x": 3000,
+     "y": 3000
+    }
+   ],
+   "closed": false,
+   "id": "17d0df9b-8731-4f97-a939-4eb64eb24a55",
+   "layerId": "dfcc2556-c301-4b84-9195-51df2020270a",
+   "sheetId": "ce49cb24-2d99-4c14-bb07-4fcce02cd9e9"
+  },
+  "4800490f-cff9-45b3-8ca6-ab9f63e47bb1": {
+   "kind": "line",
+   "a": {
+    "x": 1000,
+    "y": 0
+   },
+   "b": {
+    "x": 1800,
+    "y": 0
+   },
+   "id": "4800490f-cff9-45b3-8ca6-ab9f63e47bb1",
+   "layerId": "5cc22497-fca1-4ed3-905f-50e3601a33b9",
+   "sheetId": "ce49cb24-2d99-4c14-bb07-4fcce02cd9e9"
+  },
+  "ab21cd3b-3e5f-4b70-a26a-e1afdfd14388": {
+   "kind": "arc",
+   "c": {
+    "x": 1000,
+    "y": 0
+   },
+   "r": 800,
+   "start": 0,
+   "end": 1.5707963267948966,
+   "id": "ab21cd3b-3e5f-4b70-a26a-e1afdfd14388",
+   "layerId": "5cc22497-fca1-4ed3-905f-50e3601a33b9",
+   "sheetId": "ce49cb24-2d99-4c14-bb07-4fcce02cd9e9"
+  },
+  "811298d5-5e4c-4e9d-b052-a3237e1edfd3": {
+   "kind": "circle",
+   "c": {
+    "x": 1700,
+    "y": 50
+   },
+   "r": 20,
+   "id": "811298d5-5e4c-4e9d-b052-a3237e1edfd3",
+   "layerId": "5cc22497-fca1-4ed3-905f-50e3601a33b9",
+   "sheetId": "ce49cb24-2d99-4c14-bb07-4fcce02cd9e9"
+  },
+  "c9d906cc-874b-4da7-b63a-4322d31c821d": {
+   "kind": "line",
+   "a": {
+    "x": 8000,
+    "y": 6000
+   },
+   "b": {
+    "x": 7000,
+    "y": 6000
+   },
+   "id": "c9d906cc-874b-4da7-b63a-4322d31c821d",
+   "layerId": "5cc22497-fca1-4ed3-905f-50e3601a33b9",
+   "sheetId": "ce49cb24-2d99-4c14-bb07-4fcce02cd9e9"
+  },
+  "661c0a25-1406-4184-ac0b-e54e83dd1183": {
+   "kind": "arc",
+   "c": {
+    "x": 8000,
+    "y": 6000
+   },
+   "r": 1000,
+   "start": 3.141592653589793,
+   "end": -1.5707963267948966,
+   "id": "661c0a25-1406-4184-ac0b-e54e83dd1183",
+   "layerId": "5cc22497-fca1-4ed3-905f-50e3601a33b9",
+   "sheetId": "ce49cb24-2d99-4c14-bb07-4fcce02cd9e9"
+  },
+  "11b4c6b3-7a67-49f6-aeb1-1d2d4e054bcd": {
+   "kind": "circle",
+   "c": {
+    "x": 7125,
+    "y": 5937.5
+   },
+   "r": 25,
+   "id": "11b4c6b3-7a67-49f6-aeb1-1d2d4e054bcd",
+   "layerId": "5cc22497-fca1-4ed3-905f-50e3601a33b9",
+   "sheetId": "ce49cb24-2d99-4c14-bb07-4fcce02cd9e9"
+  },
+  "84fa23f6-575c-488a-a038-645f893dcfbb": {
+   "kind": "text",
+   "at": {
+    "x": 1500,
+    "y": 1500
+   },
+   "text": "便所",
+   "height": 250,
+   "angle": 0,
+   "id": "84fa23f6-575c-488a-a038-645f893dcfbb",
+   "layerId": "109fe4ff-97f4-4b90-850b-370519f45298",
+   "sheetId": "ce49cb24-2d99-4c14-bb07-4fcce02cd9e9"
+  },
+  "745db18d-b228-4fa3-95d6-1b1c1031364e": {
+   "kind": "circle",
+   "c": {
+    "x": 7000,
+    "y": 2000
+   },
+   "r": 300,
+   "id": "745db18d-b228-4fa3-95d6-1b1c1031364e",
+   "layerId": "5cc22497-fca1-4ed3-905f-50e3601a33b9",
+   "sheetId": "ce49cb24-2d99-4c14-bb07-4fcce02cd9e9"
+  },
+  "2ba76497-0caf-45c0-993d-64c946d68630": {
+   "kind": "text",
+   "at": {
+    "x": 6000,
+    "y": 3800
+   },
+   "text": "機械室",
+   "height": 200,
+   "angle": 0,
+   "id": "2ba76497-0caf-45c0-993d-64c946d68630",
+   "layerId": "109fe4ff-97f4-4b90-850b-370519f45298",
+   "sheetId": "ce49cb24-2d99-4c14-bb07-4fcce02cd9e9"
+  },
+  "32137e6e-af94-4bb5-98ad-5d7c86ccded8": {
+   "kind": "text",
+   "at": {
+    "x": 6000,
+    "y": 3466.6
+   },
+   "text": "天井高 2700",
+   "height": 200,
+   "angle": 0,
+   "id": "32137e6e-af94-4bb5-98ad-5d7c86ccded8",
+   "layerId": "109fe4ff-97f4-4b90-850b-370519f45298",
+   "sheetId": "ce49cb24-2d99-4c14-bb07-4fcce02cd9e9"
+  },
+  "dd0c6b2b-5e16-4d25-8d36-50f75d233572": {
+   "kind": "line",
+   "a": {
+    "x": 0,
+    "y": 0
+   },
+   "b": {
+    "x": 0,
+    "y": -500
+   },
+   "id": "dd0c6b2b-5e16-4d25-8d36-50f75d233572",
+   "layerId": "109fe4ff-97f4-4b90-850b-370519f45298",
+   "sheetId": "ce49cb24-2d99-4c14-bb07-4fcce02cd9e9"
+  },
+  "ce626b26-646a-44f8-9cc4-f12b9d36c066": {
+   "kind": "line",
+   "a": {
+    "x": 10000,
+    "y": 0
+   },
+   "b": {
+    "x": 10000,
+    "y": -500
+   },
+   "id": "ce626b26-646a-44f8-9cc4-f12b9d36c066",
+   "layerId": "109fe4ff-97f4-4b90-850b-370519f45298",
+   "sheetId": "ce49cb24-2d99-4c14-bb07-4fcce02cd9e9"
+  },
+  "efbbbf94-0e40-4951-9785-63bc2c626d79": {
+   "kind": "polyline",
+   "pts": [
+    {
+     "x": 0.25,
+     "y": -500.041099745931
+    },
+    {
+     "x": 0,
+     "y": -500
+    },
+    {
+     "x": 0.25,
+     "y": -499.958900254069
+    }
+   ],
+   "closed": true,
+   "id": "efbbbf94-0e40-4951-9785-63bc2c626d79",
+   "layerId": "109fe4ff-97f4-4b90-850b-370519f45298",
+   "sheetId": "ce49cb24-2d99-4c14-bb07-4fcce02cd9e9"
+  },
+  "fb454fbd-00d0-400e-b13c-8f6c8303441e": {
+   "kind": "polyline",
+   "pts": [
+    {
+     "x": 9999.75,
+     "y": -499.958900254069
+    },
+    {
+     "x": 10000,
+     "y": -500
+    },
+    {
+     "x": 9999.75,
+     "y": -500.041099745931
+    }
+   ],
+   "closed": true,
+   "id": "fb454fbd-00d0-400e-b13c-8f6c8303441e",
+   "layerId": "109fe4ff-97f4-4b90-850b-370519f45298",
+   "sheetId": "ce49cb24-2d99-4c14-bb07-4fcce02cd9e9"
+  },
+  "d39ceaac-4f43-4011-9665-73d2938efff7": {
+   "kind": "line",
+   "a": {
+    "x": 0.25,
+    "y": -500
+   },
+   "b": {
+    "x": 4997.5,
+    "y": -500
+   },
+   "id": "d39ceaac-4f43-4011-9665-73d2938efff7",
+   "layerId": "109fe4ff-97f4-4b90-850b-370519f45298",
+   "sheetId": "ce49cb24-2d99-4c14-bb07-4fcce02cd9e9"
+  },
+  "a56accb5-a5dc-4b7c-8d4e-2856103228ac": {
+   "kind": "line",
+   "a": {
+    "x": 5002.5,
+    "y": -500
+   },
+   "b": {
+    "x": 9999.75,
+    "y": -500
+   },
+   "id": "a56accb5-a5dc-4b7c-8d4e-2856103228ac",
+   "layerId": "109fe4ff-97f4-4b90-850b-370519f45298",
+   "sheetId": "ce49cb24-2d99-4c14-bb07-4fcce02cd9e9"
+  },
+  "5b5ed9c7-ca94-49ac-b201-eb4b593ece3f": {
+   "kind": "text",
+   "at": {
+    "x": 4998.5,
+    "y": -500.5
+   },
+   "text": "10000",
+   "height": 1,
+   "angle": 0,
+   "id": "5b5ed9c7-ca94-49ac-b201-eb4b593ece3f",
+   "layerId": "109fe4ff-97f4-4b90-850b-370519f45298",
+   "sheetId": "ce49cb24-2d99-4c14-bb07-4fcce02cd9e9"
+  },
+  "8ad10851-3606-452b-9ea9-c680eafe1d88": {
+   "kind": "circle",
+   "c": {
+    "x": 7000,
+    "y": 4200
+   },
+   "r": 300,
+   "layerId": "11447c49-29c5-4386-b7e5-5be78e52e02b",
+   "id": "8ad10851-3606-452b-9ea9-c680eafe1d88",
+   "sheetId": "ce49cb24-2d99-4c14-bb07-4fcce02cd9e9"
+  },
+  "fbfbc906-ba36-4bce-a246-7949ac336bbb": {
+   "kind": "text",
+   "at": {
+    "x": 7450,
+    "y": 4100
+   },
+   "text": "給湯器",
+   "height": 125,
+   "angle": 0,
+   "layerId": "11447c49-29c5-4386-b7e5-5be78e52e02b",
+   "id": "fbfbc906-ba36-4bce-a246-7949ac336bbb",
+   "sheetId": "ce49cb24-2d99-4c14-bb07-4fcce02cd9e9"
+  },
+  "f2a7a01d-b83e-4f65-aab9-4fafe21d7ee0": {
+   "kind": "dim",
+   "a": {
+    "x": 500,
+    "y": 5000
+   },
+   "b": {
+    "x": 4500,
+    "y": 5000
+   },
+   "offset": 600,
+   "layerId": "11447c49-29c5-4386-b7e5-5be78e52e02b",
+   "id": "f2a7a01d-b83e-4f65-aab9-4fafe21d7ee0",
+   "sheetId": "ce49cb24-2d99-4c14-bb07-4fcce02cd9e9"
+  }
+ },
+ "mep": {
+  "83fe5998-4fd2-461f-b0af-ebe51a676e48": {
+   "id": "83fe5998-4fd2-461f-b0af-ebe51a676e48",
+   "kind": "segment",
+   "systemId": "4f9b5a74-be08-4636-8977-fc493dd32349",
+   "sheetId": "ce49cb24-2d99-4c14-bb07-4fcce02cd9e9",
+   "start": {
+    "x": 500,
+    "y": 5000,
+    "z": -300
+   },
+   "end": {
+    "x": 4500,
+    "y": 5000,
+    "z": -300
+   },
+   "size": "75A",
+   "material": "VP",
+   "portIds": [
+    "e9c6c2db-e2fe-4c6e-8675-7c52f3d5b7ea",
+    "c1904e94-8021-4fc2-b01c-2e05ee36f5eb"
+   ]
+  },
+  "c737b85f-7f13-43e2-8eb8-ad34eeb97890": {
+   "id": "c737b85f-7f13-43e2-8eb8-ad34eeb97890",
+   "kind": "segment",
+   "systemId": "4f9b5a74-be08-4636-8977-fc493dd32349",
+   "sheetId": "ce49cb24-2d99-4c14-bb07-4fcce02cd9e9",
+   "start": {
+    "x": 4500,
+    "y": 5000,
+    "z": -300
+   },
+   "end": {
+    "x": 4500,
+    "y": 2000,
+    "z": -300
+   },
+   "size": "75A",
+   "material": "VP",
+   "portIds": [
+    "da6a5a8b-5cbe-4a71-adb5-e61d3799de01",
+    "f448e65b-b8bb-4175-96e2-efad20cc735b"
+   ]
+  },
+  "475c0021-4cd0-4d76-a41b-2662b5e1a04f": {
+   "id": "475c0021-4cd0-4d76-a41b-2662b5e1a04f",
+   "kind": "fitting",
+   "systemId": "4f9b5a74-be08-4636-8977-fc493dd32349",
+   "sheetId": "ce49cb24-2d99-4c14-bb07-4fcce02cd9e9",
+   "type": "elbow90",
+   "at": {
+    "x": 4500,
+    "y": 5000,
+    "z": -300
+   },
+   "sizes": [
+    "75A"
+   ],
+   "material": "VP",
+   "portIds": [
+    "c61f8748-3a25-40fd-83c5-9b40ee9c04aa",
+    "a96afe90-2ca7-46f1-ac05-c5d7e89cf3aa"
+   ]
+  },
+  "372fba58-c788-4a88-9460-22038480a708": {
+   "id": "372fba58-c788-4a88-9460-22038480a708",
+   "kind": "segment",
+   "systemId": "98a2f391-9d8a-45e7-a93e-5d54dfdaa755",
+   "sheetId": "ce49cb24-2d99-4c14-bb07-4fcce02cd9e9",
+   "start": {
+    "x": 5500,
+    "y": 5500,
+    "z": 2500
+   },
+   "end": {
+    "x": 9000,
+    "y": 5500,
+    "z": 2500
+   },
+   "size": "20A",
+   "material": "HIVP",
+   "portIds": [
+    "22e10a17-d7dd-4bbe-a848-ec404c149203",
+    "90ec1d86-2fb1-43d5-a5bb-09ebefad010b"
+   ]
+  }
+ },
+ "ports": {
+  "e9c6c2db-e2fe-4c6e-8675-7c52f3d5b7ea": {
+   "id": "e9c6c2db-e2fe-4c6e-8675-7c52f3d5b7ea",
+   "ownerId": "83fe5998-4fd2-461f-b0af-ebe51a676e48",
+   "at": {
+    "x": 500,
+    "y": 5000,
+    "z": -300
+   },
+   "size": "75A"
+  },
+  "c1904e94-8021-4fc2-b01c-2e05ee36f5eb": {
+   "id": "c1904e94-8021-4fc2-b01c-2e05ee36f5eb",
+   "ownerId": "83fe5998-4fd2-461f-b0af-ebe51a676e48",
+   "at": {
+    "x": 4500,
+    "y": 5000,
+    "z": -300
+   },
+   "size": "75A",
+   "connectedTo": "c61f8748-3a25-40fd-83c5-9b40ee9c04aa"
+  },
+  "da6a5a8b-5cbe-4a71-adb5-e61d3799de01": {
+   "id": "da6a5a8b-5cbe-4a71-adb5-e61d3799de01",
+   "ownerId": "c737b85f-7f13-43e2-8eb8-ad34eeb97890",
+   "at": {
+    "x": 4500,
+    "y": 5000,
+    "z": -300
+   },
+   "size": "75A",
+   "connectedTo": "a96afe90-2ca7-46f1-ac05-c5d7e89cf3aa"
+  },
+  "f448e65b-b8bb-4175-96e2-efad20cc735b": {
+   "id": "f448e65b-b8bb-4175-96e2-efad20cc735b",
+   "ownerId": "c737b85f-7f13-43e2-8eb8-ad34eeb97890",
+   "at": {
+    "x": 4500,
+    "y": 2000,
+    "z": -300
+   },
+   "size": "75A"
+  },
+  "c61f8748-3a25-40fd-83c5-9b40ee9c04aa": {
+   "id": "c61f8748-3a25-40fd-83c5-9b40ee9c04aa",
+   "ownerId": "475c0021-4cd0-4d76-a41b-2662b5e1a04f",
+   "at": {
+    "x": 4500,
+    "y": 5000,
+    "z": -300
+   },
+   "size": "75A",
+   "connectedTo": "c1904e94-8021-4fc2-b01c-2e05ee36f5eb"
+  },
+  "a96afe90-2ca7-46f1-ac05-c5d7e89cf3aa": {
+   "id": "a96afe90-2ca7-46f1-ac05-c5d7e89cf3aa",
+   "ownerId": "475c0021-4cd0-4d76-a41b-2662b5e1a04f",
+   "at": {
+    "x": 4500,
+    "y": 5000,
+    "z": -300
+   },
+   "size": "75A",
+   "connectedTo": "da6a5a8b-5cbe-4a71-adb5-e61d3799de01"
+  },
+  "22e10a17-d7dd-4bbe-a848-ec404c149203": {
+   "id": "22e10a17-d7dd-4bbe-a848-ec404c149203",
+   "ownerId": "372fba58-c788-4a88-9460-22038480a708",
+   "at": {
+    "x": 5500,
+    "y": 5500,
+    "z": 2500
+   },
+   "size": "20A"
+  },
+  "90ec1d86-2fb1-43d5-a5bb-09ebefad010b": {
+   "id": "90ec1d86-2fb1-43d5-a5bb-09ebefad010b",
+   "ownerId": "372fba58-c788-4a88-9460-22038480a708",
+   "at": {
+    "x": 9000,
+    "y": 5500,
+    "z": 2500
+   },
+   "size": "20A"
+  }
+ }
+}

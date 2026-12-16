@@ -113,3 +113,24 @@ export function dimLabel(e: Extract<Entity, { kind: 'dim' }>, height: number): {
     angle: ang,
   };
 }
+
+/** 図形を別のレイヤーへ移す（配管は系統のレイヤーのまま） */
+export function changeLayer(doc: CadmixDocument, ids: string[], layerId: string): CadmixDocument {
+  const layer = doc.layers.find((l) => l.id === layerId);
+  if (!layer) throw new Error('レイヤーがありません');
+  if (layer.locked) throw new Error(`レイヤー「${layer.name}」はロックされています`);
+  const out = structuredClone(doc);
+  for (const id of ids) { const e = out.entities[id]; if (e) e.layerId = layerId; }
+  out.project.updatedAt = new Date().toISOString();
+  return out;
+}
+
+export function setText(doc: CadmixDocument, id: string, text: string): CadmixDocument {
+  if (!text.trim()) throw new Error('文字が空です');
+  const out = structuredClone(doc);
+  const e = out.entities[id];
+  if (!e || e.kind !== 'text') throw new Error('文字ではありません');
+  e.text = text;
+  out.project.updatedAt = new Date().toISOString();
+  return out;
+}

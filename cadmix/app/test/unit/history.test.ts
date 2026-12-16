@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { createDocument } from '../../src/core/doc';
 import { routePipe } from '../../src/core/pipe';
 import { History } from '../../src/core/history';
@@ -41,4 +41,13 @@ test('保存した時点から変わったかがわかる', () => {
   expect(h.dirty).toBe(false);
   h.undo();
   expect(h.dirty).toBe(true);
+});
+
+describe('下書きから戻した図面', () => {
+  test('unsaved を付けて作ると、最初から「未保存」になる', () => {
+    const h = new History(createDocument('a'), { unsaved: true });
+    expect(h.dirty).toBe(true);
+    h.markSaved();
+    expect(h.dirty).toBe(false);
+  });
 });

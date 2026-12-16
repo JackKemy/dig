@@ -4,10 +4,11 @@ import type { CadmixDocument } from './types';
 export class History {
   private past: { label: string; doc: CadmixDocument }[] = [];
   private future: { label: string; doc: CadmixDocument }[] = [];
-  private savedDoc: CadmixDocument;
+  private savedDoc: CadmixDocument | null;
   current: CadmixDocument;
 
-  constructor(doc: CadmixDocument) { this.current = doc; this.savedDoc = doc; }
+  /** unsaved：ファイルに保存されていない図面（自動保存の下書きから戻した時など） */
+  constructor(doc: CadmixDocument, opts: { unsaved?: boolean } = {}) { this.current = doc; this.savedDoc = opts.unsaved ? null : doc; }
 
   push(label: string, next: CadmixDocument) {
     this.past.push({ label, doc: this.current });
