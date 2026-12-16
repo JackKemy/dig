@@ -33,7 +33,7 @@ export function exportLosses(doc: CadmixDocument, format: ExportFormat): LossIte
     if (dims) add('warning', `寸法は線と文字に分けて書きます（${dims} 個）。相手の CAD では寸法として直せません`, dims);
     if (format === 'dxf-r12') {
       const n = nonSjis(doc, false);
-      if (n) add('warning', `Shift_JIS にない文字を「?」にします（${n} 文字）`, n);
+      if (n) add('warning', `Shift_JIS にない文字を「?」（レイヤー名では「_」）にします（${n} 文字）`, n);
     }
     return out;
   }

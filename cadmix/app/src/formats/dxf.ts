@@ -106,7 +106,22 @@ const xdataTo = (w: Writer) => (items: string[]) => {
 };
 
 export function exportDxf(doc: CadmixDocument, opts: { version?: DxfVersion } = {}): string {
-  return opts.version === 'R2018' ? exportR2018(doc) : exportR12(doc);
+  const version = opts.version ?? 'R12';
+  // レイヤー名は、相手の CAD が名前に使えない文字を「_」にしてから書く
+  const d = { ...doc, layers: doc.layers.map((l) => ({ ...l, name: dxfLayerName(l.name, version) })) };
+  return version === 'R2018' ? exportR2018(d) : exportR12(d);
+}
+
+/** AutoCAD が名前に使えない記号 */
+const BAD_NAME_CHARS = /[<>/\\":;?*|,=`]/g;
+/** DXF のレイヤー名にする。使えない記号は「_」、R12 では Shift_JIS にない文字も「_」（「?」は名前に使えないため） */
+export function dxfLayerName(name: string, version: DxfVersion): string {
+  let out = '';
+  for (const ch of name) {
+    const bad = version === 'R12' && ch !== '?' && (() => { const b = Encoding.convert(Encoding.stringToCode(ch), { to: 'SJIS', from: 'UNICODE' }) as number[]; return b.length === 1 && b[0] === 0x3f; })();
+    out += bad ? '_' : ch;
+  }
+  return out.replace(BAD_NAME_CHARS, '_');
 }
 
 // ================= R12 =================

@@ -31,7 +31,7 @@ describe('欠ける情報の報告', () => {
     const t = texts(full(), 'dxf-r12');
     expect(t).toContain('管・継手は線・点と文字になります。管径・材料・高さはおまけ情報に入れるので、CAD MIX で開けば配管に戻せます（管 5 本・継手 3 個）');
     expect(t).toContain('寸法は線と文字に分けて書きます（1 個）。相手の CAD では寸法として直せません');
-    expect(t).toContain('Shift_JIS にない文字を「?」にします（2 文字）');
+    expect(t).toContain('Shift_JIS にない文字を「?」（レイヤー名では「_」）にします（2 文字）');
     expect(t).toContain('立て管は平面の丸で書きます（1 本）。高さはおまけ情報だけに入ります');
   });
 
