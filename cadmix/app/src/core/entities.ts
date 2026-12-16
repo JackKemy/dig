@@ -100,3 +100,16 @@ export function distToEntity(p: Vec2, e: Entity): number {
   }
   return Math.min(...entitySegments(e).map(([a, b]) => distToSegment(p, a, b)));
 }
+
+/** 寸法の文字：長さ（mm、整数）と置く位置・向き（逆さにならない向き） */
+export function dimLabel(e: Extract<Entity, { kind: 'dim' }>, height: number): { text: string; at: Vec2; angle: number } {
+  const [p, q] = dimLine(e);
+  let ang = Math.atan2(q.y - p.y, q.x - p.x);
+  if (ang > Math.PI / 2 + 1e-9 || ang <= -Math.PI / 2 + 1e-9) ang += Math.PI;
+  const gap = height * 0.4;
+  return {
+    text: String(Math.round(Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y))),
+    at: { x: (p.x + q.x) / 2 - Math.sin(ang) * gap, y: (p.y + q.y) / 2 + Math.cos(ang) * gap },
+    angle: ang,
+  };
+}

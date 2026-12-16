@@ -6,6 +6,7 @@
 import Encoding from 'encoding-japanese';
 import type { CadmixDocument, Fitting, PipeSegment } from '../core/types';
 import { SYSTEM_DEFS } from '../core/catalog';
+import { dimLabel, dimLine } from '../core/entities';
 
 const PAPER_TEXT_MM = 2.5; // 用紙の上での文字の高さ
 
@@ -100,6 +101,36 @@ export function exportDxf(doc: CadmixDocument): string {
   for (const f of fits) {
     w.g(0, 'POINT').g(8, layerOf(f.systemId).name).g(10, f.at.x).g(20, f.at.y).g(30, 0);
     xdata([`kind=fitting`, `id=${f.id}`, `type=${f.type}`, `system=${sysOf(f.systemId).kind}`, `size=${f.sizes.join('x')}`, `material=${f.material}`, `z=${n(f.at.z)}`]);
+  }
+  // 一般の図形（線・円・文字・寸法）。寸法は、ほかのCADで崩れないよう線と文字に分けて書く
+  const deg = (r: number) => (r * 180) / Math.PI;
+  const layerName = (id: string) => doc.layers.find((l) => l.id === id)?.name ?? '0';
+  const text = (layer: string, at: { x: number; y: number }, h: number, value: string, ang: number, center = false) => {
+    w.g(0, 'TEXT').g(8, layer).g(10, at.x).g(20, at.y).g(30, 0).g(40, h).g(1, value).g(50, deg(ang)).g(7, 'STANDARD');
+    if (center) w.g(72, 1).g(11, at.x).g(21, at.y).g(31, 0);
+  };
+  const line = (layer: string, a: { x: number; y: number }, b: { x: number; y: number }) =>
+    w.g(0, 'LINE').g(8, layer).g(10, a.x).g(20, a.y).g(30, 0).g(11, b.x).g(21, b.y).g(31, 0);
+  for (const e of Object.values(doc.entities)) {
+    const layer = layerName(e.layerId);
+    switch (e.kind) {
+      case 'line': line(layer, e.a, e.b); break;
+      case 'circle': w.g(0, 'CIRCLE').g(8, layer).g(10, e.c.x).g(20, e.c.y).g(30, 0).g(40, e.r); break;
+      case 'arc': w.g(0, 'ARC').g(8, layer).g(10, e.c.x).g(20, e.c.y).g(30, 0).g(40, e.r).g(50, deg(e.start)).g(51, deg(e.end)); break;
+      case 'polyline':
+        w.g(0, 'POLYLINE').g(8, layer).g(66, 1).g(10, 0).g(20, 0).g(30, 0).g(70, e.closed ? 1 : 0);
+        for (const p of e.pts) w.g(0, 'VERTEX').g(8, layer).g(10, p.x).g(20, p.y).g(30, 0);
+        w.g(0, 'SEQEND').g(8, layer);
+        break;
+      case 'text': text(layer, e.at, e.height, e.text, e.angle); break;
+      case 'dim': {
+        const [p, q] = dimLine(e);
+        line(layer, p, q); line(layer, e.a, p); line(layer, e.b, q);
+        const lab = dimLabel(e, PAPER_TEXT_MM * scale);
+        text(layer, lab.at, PAPER_TEXT_MM * scale, lab.text, lab.angle, true);
+        break;
+      }
+    }
   }
   w.g(0, 'ENDSEC');
   w.g(0, 'EOF');

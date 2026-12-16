@@ -6,6 +6,23 @@ import { join } from 'node:path';
 import { createDocument } from '../../src/core/doc';
 import { routePipe } from '../../src/core/pipe';
 import { encodeDxf, exportDxf } from '../../src/formats/dxf';
+import { addEntity, drawLayerId } from '../../src/core/entities';
+import type { CadmixDocument } from '../../src/core/types';
+
+/** 線・円・円弧・折れ線・文字・寸法を1つずつ足した図面 */
+const withShapes = (): CadmixDocument => {
+  let d = sample();
+  const L = drawLayerId(d);
+  for (const e of [
+    { kind: 'line' as const, a: { x: 0, y: -1000 }, b: { x: 4000, y: -1000 }, layerId: L },
+    { kind: 'circle' as const, c: { x: 500, y: 500 }, r: 250, layerId: L },
+    { kind: 'arc' as const, c: { x: 0, y: 0 }, r: 900, start: 0, end: Math.PI / 2, layerId: L },
+    { kind: 'polyline' as const, pts: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }], closed: true, layerId: L },
+    { kind: 'text' as const, at: { x: 10, y: 20 }, text: '便所', height: 150, angle: Math.PI / 2, layerId: L },
+    { kind: 'dim' as const, a: { x: 0, y: 0 }, b: { x: 3000, y: 0 }, offset: -500, layerId: L },
+  ]) d = addEntity(d, e).doc;
+  return d;
+};
 
 const sample = () => {
   let d = createDocument('DXF試験');
@@ -81,6 +98,39 @@ describe('DXF 書き出し（R12・Shift_JIS）', () => {
   });
 });
 
+describe('DXF 書き出し：一般の図形', () => {
+  test('線は「作図」レイヤーの LINE（おまけ情報なし）', () => {
+    const lines = entities(exportDxf(withShapes()), 'LINE').filter((e) => val(e, 8) === '作図');
+    // 線1本＋寸法の線3本（寸法線・引出線2本）
+    expect(lines).toHaveLength(4);
+    expect(lines.every((e) => val(e, 1001) === undefined)).toBe(true);
+  });
+
+  test('円は CIRCLE、円弧は ARC（角度は度）', () => {
+    const dxf = exportDxf(withShapes());
+    const c = entities(dxf, 'CIRCLE')[0]!;
+    expect([val(c, 10), val(c, 20), val(c, 40)]).toEqual(['500', '500', '250']);
+    const a = entities(dxf, 'ARC')[0]!;
+    expect([val(a, 40), val(a, 50), val(a, 51)]).toEqual(['900', '0', '90']);
+  });
+
+  test('折れ線は R12 の POLYLINE＋VERTEX＋SEQEND（閉じた形は 70=1）', () => {
+    const dxf = exportDxf(withShapes());
+    const pl = entities(dxf, 'POLYLINE')[0]!;
+    expect(val(pl, 66)).toBe('1');
+    expect(val(pl, 70)).toBe('1');
+    expect(entities(dxf, 'VERTEX')).toHaveLength(3);
+    expect(entities(dxf, 'SEQEND')).toHaveLength(1);
+  });
+
+  test('文字は TEXT（高さと角度つき）、寸法は長さの文字が入る', () => {
+    const texts = entities(exportDxf(withShapes()), 'TEXT');
+    const t = texts.find((e) => val(e, 1) === '便所')!;
+    expect([val(t, 40), val(t, 50)]).toEqual(['150', '90']);
+    expect(texts.map((e) => val(e, 1))).toContain('3000');
+  });
+});
+
 const hasEzdxf = spawnSync('python3', ['-c', 'import ezdxf'], { encoding: 'utf8' }).status === 0;
 
 describe.skipIf(!hasEzdxf)('ほかのソフト（ezdxf）で開いて検査する', () => {
@@ -97,5 +147,16 @@ describe.skipIf(!hasEzdxf)('ほかのソフト（ezdxf）で開いて検査す�
     expect(r.lines).toBe(4);
     expect(r.lines_with_xdata).toBe(4);
     expect(r.drain_sizes).toEqual(['75A', '75A']);
+  });
+
+  test('一般の図形が入っても、エラーなしで開け、数が合う', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cadmix-'));
+    const file = join(dir, 'shapes.dxf');
+    writeFileSync(file, encodeDxf(exportDxf(withShapes())));
+    const r = JSON.parse(execFileSync('python3', ['-I', join(__dirname, '..', 'check_dxf.py'), file], { encoding: 'utf8' }));
+    expect(r.errors).toEqual([]);
+    expect(r.fixes).toEqual([]);
+    expect(r.counts).toMatchObject({ LINE: 8, CIRCLE: 1, ARC: 1, POLYLINE: 1 });
+    expect(r.texts).toEqual(expect.arrayContaining(['便所', '3000']));
   });
 });
