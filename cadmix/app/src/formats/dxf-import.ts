@@ -14,7 +14,7 @@ import { Draft } from '../core/draft';
 
 export type DxfEncoding = 'utf-8' | 'shift_jis';
 export type ImportReport = {
-  encoding: DxfEncoding; version: string; unitsMm: number;
+  encoding: DxfEncoding | 'utf-16'; version: string; unitsMm: number;
   added: number; layers: string[]; skipped: Record<string, number>; truncated: boolean;
 };
 
