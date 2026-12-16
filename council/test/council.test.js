@@ -1751,3 +1751,54 @@ test('専用IDに一致する保存済みの試聴音声を生成なしで取得
     server.close();
   }
 });
+
+test('ノリを呼ぶ：会議室を開いたら1回だけ呼び、来ている間と少し前に呼んだ後は呼ばない', async () => {
+  const { createMuseCall, museCallMessage } = await import('../src/museCall.js');
+  let t = 1000;
+  let present = false;
+  let launched = 0;
+  const call = createMuseCall({ enabled: true, isPresent: () => present, launch: () => launched++, cooldownMs: 60000, now: () => t });
+  assert.equal(call.ownerOpened(), 'called');
+  t += 30000;
+  assert.equal(call.ownerOpened(), 'cooldown'); // 開き直しただけでは送らない
+  t += 60000;
+  present = true;
+  assert.equal(call.ownerOpened(), 'present'); // ノリがもう来ている
+  present = false;
+  assert.equal(call.ownerOpened(), 'called');
+  assert.equal(launched, 2);
+  assert.equal(createMuseCall({ enabled: false, isPresent: () => false, launch: () => launched++ }).ownerOpened(), 'off');
+  const msg = museCallMessage({ RELAY_URL: 'https://relay.example/_api', MUSE_CALL_ROOM_URL: 'https://pc.example.ts.net' });
+  assert.match(msg, /ノリへ/);
+  assert.match(msg, /https:\/\/relay\.example（|https:\/\/relay\.example）/);
+  assert.match(msg, /https:\/\/pc\.example\.ts\.net/);
+  assert.doesNotMatch(msg, /_api/);
+});
+
+test('ノリを呼ぶ：オーナーが会議室を開くと呼び、合言葉なしでは呼ばない（設定がoffなら呼ばない）', async () => {
+  for (const on of ['on', undefined]) {
+    let launched = 0;
+    const { server, council } = createApp({
+      env: { COUNCIL_TOKEN: 'admin', MUSE_CALL_ON_OPEN: on },
+      dataDir: tmpDir(),
+      museLaunch: () => launched++,
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    try {
+      assert.equal((await fetch(`${base}/api/events`)).status, 401);
+      assert.equal(launched, 0);
+      for (let i = 0; i < 2; i++) {
+        const ac = new AbortController();
+        const res = await fetch(`${base}/api/events`, { headers: { authorization: 'Bearer admin' }, signal: ac.signal });
+        assert.equal(res.status, 200);
+        ac.abort();
+      }
+      assert.equal(launched, on ? 1 : 0);
+      assert.equal(council.state.messages.some((m) => m.speaker === 'system' && /ノリに声をかけました/.test(m.text)), Boolean(on));
+    } finally {
+      server.closeAllConnections?.();
+      server.close();
+    }
+  }
+});
