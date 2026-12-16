@@ -2,6 +2,7 @@ import type { CadmixDocument, Entity, Vec2 } from './types';
 import { TOL } from './catalog';
 import { angleInArc, boxOf, distToSegment, type Box } from './geom';
 import { newId } from './ids';
+import { Draft } from './draft';
 
 type DistOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 /** 足す時の形：id は自動、sheetId は省くと1枚目の図面 */
@@ -35,10 +36,9 @@ export function addEntity(doc: CadmixDocument, input: EntityInput): { doc: Cadmi
   const e = { ...structuredClone(input), id: newId(), sheetId: input.sheetId ?? doc.sheets[0]!.id } as Entity;
   const bad = entityProblem(e);
   if (bad) throw new Error(bad);
-  const out = structuredClone(doc);
-  out.entities[e.id] = e;
-  out.project.updatedAt = new Date().toISOString();
-  return { doc: out, id: e.id };
+  const d = new Draft(doc);
+  d.addEnt(e);
+  return { doc: d.done(), id: e.id };
 }
 
 /** 寸法の線の位置（寸法線の両端）。a→b の左側に offset 離す */
@@ -119,18 +119,16 @@ export function changeLayer(doc: CadmixDocument, ids: string[], layerId: string)
   const layer = doc.layers.find((l) => l.id === layerId);
   if (!layer) throw new Error('レイヤーがありません');
   if (layer.locked) throw new Error(`レイヤー「${layer.name}」はロックされています`);
-  const out = structuredClone(doc);
-  for (const id of ids) { const e = out.entities[id]; if (e) e.layerId = layerId; }
-  out.project.updatedAt = new Date().toISOString();
-  return out;
+  const d = new Draft(doc);
+  for (const id of ids) { const e = d.ent(id); if (e) e.layerId = layerId; }
+  return d.done();
 }
 
 export function setText(doc: CadmixDocument, id: string, text: string): CadmixDocument {
   if (!text.trim()) throw new Error('文字が空です');
-  const out = structuredClone(doc);
-  const e = out.entities[id];
-  if (!e || e.kind !== 'text') throw new Error('文字ではありません');
+  if (doc.entities[id]?.kind !== 'text') throw new Error('文字ではありません');
+  const d = new Draft(doc);
+  const e = d.ent(id) as Extract<Entity, { kind: 'text' }>;
   e.text = text;
-  out.project.updatedAt = new Date().toISOString();
-  return out;
+  return d.done();
 }

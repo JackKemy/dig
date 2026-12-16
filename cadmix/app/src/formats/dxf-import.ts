@@ -10,6 +10,7 @@
 import type { CadmixDocument, Entity, Layer, Vec2 } from '../core/types';
 import { entityProblem } from '../core/entities';
 import { newId } from '../core/ids';
+import { Draft } from '../core/draft';
 
 export type DxfEncoding = 'utf-8' | 'shift_jis';
 export type ImportReport = {
@@ -366,7 +367,8 @@ export function importDxf(doc: CadmixDocument, bytes: Uint8Array, opts: { unitsM
   walk(ctx, groupSeq(sections.get('ENTITIES')!), scale(unitsMm, unitsMm), null, 0, []);
 
   // レイヤーを作り、図形を入れる
-  const out = structuredClone(doc);
+  const d = new Draft(doc);
+  const out = d.doc;
   const prefix = opts.prefix ?? '下図_';
   const layerIds = new Map<string, string>();
   const created: string[] = [];
@@ -384,7 +386,7 @@ export function importDxf(doc: CadmixDocument, bytes: Uint8Array, opts: { unitsM
         lineType: s && KNOWN_LTYPES.has(s.ltype) ? s.ltype : 'CONTINUOUS',
         visible: !(s && (s.color < 0 || s.frozen)), locked: true,
       };
-      out.layers.push(layer);
+      d.addLayer(layer);
       created.push(name);
       id = layer.id;
     }
@@ -397,9 +399,8 @@ export function importDxf(doc: CadmixDocument, bytes: Uint8Array, opts: { unitsM
     const ent = { ...e, id: newId(), layerId: '', sheetId } as Entity;
     if (entityProblem(ent)) { skip(ctx, '長さ0などの形'); continue; }
     ent.layerId = layerFor(layer);
-    out.entities[ent.id] = ent;
+    d.addEnt(ent);
     added++;
   }
-  out.project.updatedAt = new Date().toISOString();
-  return { doc: out, report: { encoding, version, unitsMm, added, layers: created, skipped: ctx.skipped, truncated: ctx.truncated } };
+  return { doc: d.done(), report: { encoding, version, unitsMm, added, layers: created, skipped: ctx.skipped, truncated: ctx.truncated } };
 }

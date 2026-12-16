@@ -2,6 +2,7 @@ import type { CadmixDocument, Fitting, FittingType, MaterialCode, NominalSize, P
 import { MATERIALS, SIZES } from './catalog';
 import { samePoint2, turnAngleDeg } from './geom';
 import { newId } from './ids';
+import { Draft } from './draft';
 
 export class RouteError extends Error {
   constructor(message: string) { super(message); this.name = 'RouteError'; }
@@ -53,12 +54,12 @@ export function routePipe(doc: CadmixDocument, input: RouteInput): { doc: Cadmix
   }
   path.push(pts[pts.length - 1]!);
 
-  const out = structuredClone(doc);
+  const d = new Draft(doc);
   const ids: string[] = [];
   const v3 = (p: Vec2): Vec3 => ({ x: p.x, y: p.y, z: input.z });
   const port = (ownerId: string, at: Vec3): Port => {
     const p: Port = { id: newId(), ownerId, at, size: input.size };
-    out.ports[p.id] = p;
+    d.addPort(p);
     return p;
   };
   const link = (a: Port, b: Port) => { a.connectedTo = b.id; b.connectedTo = a.id; };
@@ -72,7 +73,7 @@ export function routePipe(doc: CadmixDocument, input: RouteInput): { doc: Cadmix
       id: segId, kind: 'segment', systemId: system.id, sheetId,
       start: v3(path[i]!), end: v3(path[i + 1]!), size: input.size, material: input.material, portIds: [ps.id, pe.id],
     };
-    out.mep[segId] = seg;
+    d.addMep(seg);
     ids.push(segId);
     if (prevEnd) {
       const c = corners[i - 1]!;
@@ -82,15 +83,14 @@ export function routePipe(doc: CadmixDocument, input: RouteInput): { doc: Cadmix
         id: fid, kind: 'fitting', systemId: system.id, sheetId, type: c.type, at: v3(c.at),
         sizes: [input.size], material: input.material, portIds: [f0.id, f1.id],
       };
-      out.mep[fid] = fit;
+      d.addMep(fit);
       ids.push(fid);
       link(prevEnd, f0);
       link(f1, ps);
     }
     prevEnd = pe;
   }
-  out.project.updatedAt = new Date().toISOString();
-  return { doc: out, ids };
+  return { doc: d.done(), ids };
 }
 
 /** 部材からつながりをたどって、つながっている部材の id を全部集める */
@@ -121,36 +121,36 @@ export type PropChange = { size?: NominalSize; material?: MaterialCode; z?: numb
 export function setProps(doc: CadmixDocument, ids: string[], change: PropChange): CadmixDocument {
   if (change.size !== undefined && !SIZES.includes(change.size as (typeof SIZES)[number])) throw new Error(`使えない管径です：${change.size}`);
   if (change.material !== undefined && !MATERIALS.some((m) => m.code === change.material)) throw new Error(`使えない材質です：${change.material}`);
-  const out = structuredClone(doc);
-  const segIds = ids.filter((id) => out.mep[id]?.kind === 'segment');
+  const d = new Draft(doc);
+  const segIds = ids.filter((id) => doc.mep[id]?.kind === 'segment');
 
   for (const id of segIds) {
-    const s = out.mep[id] as PipeSegment;
-    if (change.size) { s.size = change.size; for (const pid of s.portIds) out.ports[pid]!.size = change.size; }
+    const s = d.mep(id) as PipeSegment;
+    if (change.size) { s.size = change.size; for (const pid of s.portIds) d.port(pid)!.size = change.size; }
     if (change.material) s.material = change.material;
   }
   if (change.size || change.material) {
-    for (const e of Object.values(out.mep)) {
+    const out = d.doc;
+    for (const e of Object.values(doc.mep)) {
       if (e.kind !== 'fitting') continue;
       const neighbors = e.portIds.map((pid) => out.ports[pid]?.connectedTo).filter(Boolean).map((to) => out.mep[out.ports[to!]!.ownerId]);
       const segs = neighbors.filter((n): n is PipeSegment => n?.kind === 'segment');
       if (!segs.length || !segs.some((s) => segIds.includes(s.id))) continue;
       if (change.size && segs.every((s) => s.size === change.size)) {
-        e.sizes = [change.size];
-        for (const pid of e.portIds) out.ports[pid]!.size = change.size;
+        (d.mep(e.id) as Fitting).sizes = [change.size];
+        for (const pid of e.portIds) d.port(pid)!.size = change.size;
       }
-      if (change.material && segs.every((s) => s.material === change.material)) e.material = change.material;
+      if (change.material && segs.every((s) => s.material === change.material)) d.mep(e.id)!.material = change.material;
     }
   }
   if (change.z !== undefined) {
     const all = new Set<string>();
-    for (const id of segIds) for (const r of connectedRun(out, id)) all.add(r);
+    for (const id of segIds) for (const r of connectedRun(doc, id)) all.add(r);
     for (const id of all) {
-      const e = out.mep[id]!;
+      const e = d.mep(id)!;
       if (e.kind === 'segment') { e.start.z = change.z; e.end.z = change.z; } else e.at.z = change.z;
-      for (const pid of e.portIds) out.ports[pid]!.at.z = change.z;
+      for (const pid of e.portIds) d.port(pid)!.at.z = change.z;
     }
   }
-  out.project.updatedAt = new Date().toISOString();
-  return out;
+  return d.done();
 }

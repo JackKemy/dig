@@ -4,8 +4,7 @@ import { newId } from './ids';
 import { isEditable, layerOf } from './layers';
 import { connectedRun } from './pipe';
 import { entitySegments } from './entities';
-
-const touch = (d: CadmixDocument) => { d.project.updatedAt = new Date().toISOString(); };
+import { Draft } from './draft';
 
 /** 動かす・複写・回転の対象：配管はつながり全体に広げる（一部だけ動かすとつながりが切れるため）。ロックは除く */
 export function expandSelection(doc: CadmixDocument, ids: string[]): { ent: string[]; mep: string[] } {
@@ -20,31 +19,33 @@ export function expandSelection(doc: CadmixDocument, ids: string[]): { ent: stri
  * つながりが1つも無くなった継手も消す（ひとりぼっちの継手を残さない）。ロックしたレイヤーの物は消さない。
  */
 export function deleteElements(doc: CadmixDocument, ids: string[]): { doc: CadmixDocument; count: number } {
-  const out = structuredClone(doc);
+  const d = new Draft(doc);
+  const out = d.doc;
   let count = 0;
+  const touchedFits = new Set<string>();
   const removeMep = (id: string) => {
     const e = out.mep[id];
     if (!e) return;
     for (const pid of e.portIds) {
       const to = out.ports[pid]?.connectedTo;
-      if (to && out.ports[to]) delete out.ports[to]!.connectedTo;
-      delete out.ports[pid];
+      if (to && out.ports[to]) { delete d.port(to)!.connectedTo; touchedFits.add(out.ports[to]!.ownerId); }
+      d.delPort(pid);
     }
-    delete out.mep[id];
+    d.delMep(id);
     count++;
   };
   for (const id of ids) {
     if (layerOf(doc, id)?.locked) continue;
-    if (out.entities[id]) { delete out.entities[id]; count++; } else removeMep(id);
+    if (out.entities[id]) { d.delEnt(id); count++; } else removeMep(id);
   }
-  for (const e of Object.values(out.mep)) {
-    if (e.kind === 'fitting' && e.portIds.every((pid) => !out.ports[pid]?.connectedTo)) {
-      for (const pid of e.portIds) delete out.ports[pid];
-      delete out.mep[e.id];
+  for (const fid of touchedFits) {
+    const e = out.mep[fid];
+    if (e?.kind === 'fitting' && e.portIds.every((pid) => !out.ports[pid]?.connectedTo)) {
+      for (const pid of e.portIds) d.delPort(pid);
+      d.delMep(e.id);
     }
   }
-  if (count) touch(out);
-  return { doc: out, count };
+  return { doc: count ? d.done() : doc, count };
 }
 
 type Xf = (p: Vec2) => Vec2;
@@ -58,19 +59,19 @@ function xfEntity(e: Entity, f: Xf, ang: number): void {
     case 'text': e.at = f(e.at); e.angle += ang; break;
   }
 }
-function xfMep(d: CadmixDocument, e: MepElement, f: Xf): void {
-  const f3 = <T extends { x: number; y: number; z: number }>(p: T): T => ({ ...p, ...f(p) });
-  if (e.kind === 'segment') { e.start = f3(e.start); e.end = f3(e.end); } else e.at = f3(e.at);
-  for (const pid of e.portIds) { const p = d.ports[pid]!; p.at = f3(p.at); }
+const f3 = (f: Xf) => <T extends { x: number; y: number; z: number }>(p: T): T => ({ ...p, ...f(p) });
+function xfMep(d: Draft, e: MepElement, f: Xf): void {
+  const g = f3(f);
+  if (e.kind === 'segment') { e.start = g(e.start); e.end = g(e.end); } else e.at = g(e.at);
+  for (const pid of e.portIds) { const p = d.port(pid)!; p.at = g(p.at); }
 }
 
 function transform(doc: CadmixDocument, ids: string[], f: Xf, ang: number): CadmixDocument {
   const sel = expandSelection(doc, ids);
-  const out = structuredClone(doc);
-  for (const id of sel.ent) xfEntity(out.entities[id]!, f, ang);
-  for (const id of sel.mep) xfMep(out, out.mep[id]!, f);
-  touch(out);
-  return out;
+  const d = new Draft(doc);
+  for (const id of sel.ent) xfEntity(d.ent(id)!, f, ang);
+  for (const id of sel.mep) xfMep(d, d.mep(id)!, f);
+  return d.done();
 }
 
 export const moveElements = (doc: CadmixDocument, ids: string[], d: Vec2) =>
@@ -82,14 +83,14 @@ export const rotateElements = (doc: CadmixDocument, ids: string[], center: Vec2,
 /** 複写。新しい id を振り直し、複写した物どうしのつながりは保つ。返す ids は新しい物 */
 export function copyElements(doc: CadmixDocument, ids: string[], d: Vec2): { doc: CadmixDocument; ids: string[] } {
   const sel = expandSelection(doc, ids);
-  const out = structuredClone(doc);
+  const dr = new Draft(doc);
   const f: Xf = (p) => ({ x: p.x + d.x, y: p.y + d.y });
   const newIds: string[] = [];
   for (const id of sel.ent) {
     const e = structuredClone(doc.entities[id]!);
     e.id = newId();
     xfEntity(e, f, 0);
-    out.entities[e.id] = e;
+    dr.addEnt(e);
     newIds.push(e.id);
   }
   const idMap = new Map<string, string>();
@@ -105,14 +106,13 @@ export function copyElements(doc: CadmixDocument, ids: string[], d: Vec2): { doc
       p.ownerId = e.id;
       p.connectedTo = p.connectedTo ? idMap.get(p.connectedTo) : undefined;
       if (p.connectedTo === undefined) delete p.connectedTo;
-      out.ports[p.id] = p;
+      dr.addPort(p);
     }
-    out.mep[e.id] = e;
-    xfMep(out, e, f);
+    dr.addMep(e);
+    xfMep(dr, e, f);
     newIds.push(e.id);
   }
-  touch(out);
-  return { doc: out, ids: newIds };
+  return { doc: dr.done(), ids: newIds };
 }
 
 /** 動かす・複写・回転の途中に見せる「影」の線（つながり全体に広げた後の形） */
