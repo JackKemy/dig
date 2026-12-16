@@ -64,7 +64,7 @@ class ArchiveReader {
   count(): number { const w = this.word(); return w === 0xffff ? this.dword() : w; }
   /** 物の前の「クラスの印」を読み、クラス名を返す */
   objectClass(): string {
-    let tag = this.word();
+    const tag = this.word();
     let name: string;
     if (tag === 0xffff) {
       this.word(); // 版（schema）
@@ -74,9 +74,10 @@ class ArchiveReader {
       this.pos += n;
       this.classes.set(this.mapCount++, name);
     } else {
-      if (tag === 0x7fff) tag = 0x8000 | (this.dword() & 0x7fffffff);
-      if (!(tag & 0x8000)) throw new Error('同じ図形を2回使う形には対応していません');
-      const known = this.classes.get(tag & 0x7fff);
+      // MFC の ReadClass と同じ読み方：0x7FFF の後は 4 バイトの印、それ以外は WORD を 4 バイトの形に広げる
+      const ob = tag === 0x7fff ? this.dword() : ((tag & 0x8000) << 16 | (tag & 0x7fff)) >>> 0;
+      if (!(ob & 0x80000000)) throw new Error('同じ図形を2回使う形には対応していません');
+      const known = this.classes.get(ob & 0x7fffffff);
       if (!known) throw new Error('ファイルが壊れています（図形の種類の番号が合いません）');
       name = known;
     }

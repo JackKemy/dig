@@ -27,7 +27,7 @@ import { dist3 } from '../core/geom';
 import type { CadmixDocument, Entity, PipeSegment, SystemKind, Vec2 } from '../core/types';
 import { encodeDxf, exportDxf } from '../formats/dxf';
 import { importDxf, type ImportReport } from '../formats/dxf-import';
-import { hasCadmixPipes, openCadmixDxf } from '../formats/dxf-restore';
+import { hasCadmixPipes, openCadmixDxf, RESTORE_KEPT } from '../formats/dxf-restore';
 import { importJww } from '../formats/jww-import';
 import { exportJww } from '../formats/jww';
 import { exportIfc } from '../formats/ifc';
@@ -380,8 +380,13 @@ export function App() {
       setSelection(new Set()); setCurrentLayer(drawLayerId(d)); resetView(); rerender(0);
       void clearDraft();
       toast('success', `配管に戻して開きました（管 ${r.segments} 本・継手 ${r.fittings} 個・つながり ${r.links} か所）`);
-      if (r.unconnected || r.lostFittings) {
-        const parts = [r.unconnected ? `つながらなかった口 ${r.unconnected} か所` : '', r.lostFittings ? `近くに管が無く消えた継手 ${r.lostFittings} 個` : ''].filter(Boolean);
+      const kept = r.skipped[RESTORE_KEPT] ?? 0;
+      if (r.unconnected || r.lostFittings || kept) {
+        const parts = [
+          kept ? `おまけ情報が欠けていて線のまま残した管 ${kept} 本` : '',
+          r.unconnected ? `つながらなかった口 ${r.unconnected} か所` : '',
+          r.lostFittings ? `近くに管が無く消えた継手 ${r.lostFittings} 個` : '',
+        ].filter(Boolean);
         toast('warning', `一部は元どおりに戻せませんでした（${parts.join('・')}）。「確認」で場所を見られます`);
       }
     } catch (e) { toast('danger', `開けませんでした：${(e as Error).message}`); }

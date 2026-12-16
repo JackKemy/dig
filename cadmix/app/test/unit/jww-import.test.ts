@@ -7,6 +7,7 @@ import { exportJww } from '../../src/formats/jww';
 import { importJww, readJww } from '../../src/formats/jww-import';
 import { validateDocument } from '../../src/core/validate';
 import type { CadmixDocument, Entity } from '../../src/core/types';
+import { toiletDrain } from './helpers/sites';
 import { block, buildJww, enko, moji, sen, solid, sunpou, ten } from './helpers/jwwBuild';
 
 const P = (x: number, y: number) => ({ x, y });
@@ -135,5 +136,15 @@ describe('JWW 読み込み（下図）', () => {
     importJww(doc, buildJww(700, [sen(0, 0, 1, 1)]));
     expect(JSON.stringify(doc)).toBe(before);
     expect(readJww(buildJww(700, [sen(0, 0, 1, 1)])).items).toHaveLength(1);
+  });
+  test('下図が 4 万本あり、継手（点）のクラスが後で初めて出る JWW も読み戻せる', () => {
+    const d = toiletDrain();
+    const L = d.layers[0]!.id, sheetId = d.sheets[0]!.id;
+    const under: Record<string, Entity> = {};
+    for (let i = 0; i < 40_000; i++) under[`u${i}`] = { id: `u${i}`, kind: 'line', layerId: L, sheetId, a: { x: i, y: 0 }, b: { x: i, y: 1000 } };
+    d.entities = { ...under, ...d.entities };
+    const r = readJww(exportJww(d).bytes);
+    expect(r.items.length).toBeGreaterThanOrEqual(40_000);
+    expect(r.skipped['点']).toBe(Object.values(d.mep).filter((m) => m.kind !== 'segment').length);
   });
 });

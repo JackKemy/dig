@@ -61,7 +61,11 @@ export class ArchiveWriter {
   /** 物を1つ書く前の「クラスの印」。初めてのクラスは名前ごと、2回目からは番号 */
   objectTag(className: string, schema = JWW_VERSION) {
     const idx = this.classes.get(className);
-    if (idx !== undefined) this.word(0x8000 | idx);
+    // MFC：番号が 0x7FFF 未満なら WORD(0x8000|番号)、それ以上は WORD(0x7FFF)＋DWORD(0x80000000|番号)
+    if (idx !== undefined) {
+      if (idx < 0x7fff) this.word(0x8000 | idx);
+      else this.word(0x7fff).dword((0x80000000 | idx) >>> 0);
+    }
     else {
       this.word(0xffff).word(schema).word(className.length).bytes(new TextEncoder().encode(className));
       this.classes.set(className, this.mapCount++);
