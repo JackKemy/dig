@@ -56,7 +56,7 @@ const UNIT_OPTIONS = [
   { value: '10', label: 'cm（1単位 = 10mm）' },
   { value: '1000', label: 'm（1単位 = 1000mm）' },
 ];
-const ENC_NAME = { 'utf-8': 'UTF-8', shift_jis: 'Shift_JIS' } as const;
+const ENC_NAME = { 'utf-8': 'UTF-8', shift_jis: 'Shift_JIS', 'utf-16': 'UTF-16' } as const;
 const SKIP_NAME: Record<string, string> = { HATCH: 'ハッチ（塗りつぶし）', POINT: '点', IMAGE: '画像', MTEXT: '複数行の文字', VIEWPORT: 'ビューポート', '3DFACE': '3D の面', REGION: '領域', WIPEOUT: 'ワイプアウト' };
 
 export function ImportDialog({ open, fileName, report, units, onUnits, onCancel, onConfirm }: {
