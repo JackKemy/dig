@@ -84,8 +84,6 @@ class ArchiveReader {
     return name;
   }
   /** 先を少しのぞく（戻せるように位置を覚える） */
-  mark() { return { pos: this.pos, map: this.mapCount, classes: new Map(this.classes) }; }
-  reset(m: ReturnType<ArchiveReader['mark']>) { this.pos = m.pos; this.mapCount = m.map; this.classes = m.classes; }
   get size() { return this.b.length; }
 }
 
