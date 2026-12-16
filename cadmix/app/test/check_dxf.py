@@ -28,7 +28,7 @@ print(json.dumps({
     "layers": [l.dxf.name for l in doc.layers],
     "lines": len(lines),
     "lines_with_xdata": len(with_x),
-    "counts": {t: len(msp.query(t)) for t in ("LINE", "CIRCLE", "ARC", "POLYLINE", "TEXT", "POINT")},
+    "counts": {t: len(msp.query(t)) for t in ("LINE", "CIRCLE", "ARC", "POLYLINE", "LWPOLYLINE", "TEXT", "POINT")},
     "texts": sorted(e.dxf.text for e in msp.query("TEXT")),
     "drain_sizes": sorted(xd(e)["size"] for e in with_x if e.dxf.layer == "排水"),
 }, ensure_ascii=False))

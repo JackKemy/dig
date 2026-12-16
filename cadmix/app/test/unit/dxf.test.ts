@@ -199,3 +199,73 @@ describe('勾配の書き出し', () => {
     expect(line).toEqual(expect.arrayContaining(['z=-255.5', 'z2=-225.5']));
   });
 });
+
+describe('DXF 書き出し（R2018・UTF-8）', () => {
+  const r18 = (d: CadmixDocument) => exportDxf(d, { version: 'R2018' });
+  const check = (d: CadmixDocument, name: string) => {
+    const dir = mkdtempSync(join(tmpdir(), 'cadmix-'));
+    const file = join(dir, name);
+    writeFileSync(file, encodeDxf(r18(d), 'R2018'));
+    return JSON.parse(execFileSync('python3', ['-I', join(__dirname, '..', 'check_dxf.py'), file], { encoding: 'utf8' }));
+  };
+
+  test('版は AC1032、文字は UTF-8 のまま（Shift_JIS にしない）', () => {
+    const dxf = r18(sample());
+    expect(dxf).toContain('$ACADVER\r\n  1\r\nAC1032');
+    expect(dxf).toContain('$INSUNITS\r\n 70\r\n4');
+    const bytes = encodeDxf(dxf, 'R2018');
+    expect(new TextDecoder('utf-8', { fatal: true }).decode(bytes)).toContain('排水');
+  });
+
+  test('図形には目印（ハンドル）が付き、重ならない', () => {
+    const p = pairs(r18(withShapes()));
+    const body = p.slice(p.findIndex(([, v]) => v === 'ENDSEC')); // 見出し（$HANDSEED の値）より後
+    const handles = body.filter(([c]) => c === 5 || c === 105).map(([, v]) => v);
+    expect(handles.length).toBeGreaterThan(20);
+    expect(new Set(handles).size).toBe(handles.length);
+    const seed = parseInt(p[p.findIndex(([, v]) => v === '$HANDSEED') + 1]![1], 16);
+    expect(Math.max(...handles.map((h) => parseInt(h, 16)))).toBeLessThan(seed);
+  });
+
+  test.skipIf(!hasEzdxf)('ezdxf の検査でエラー0・修正0、日本語のレイヤー名・文字・おまけ情報がそのまま', () => {
+    const r = check(withShapes(), 'r2018.dxf');
+    expect(r.errors).toEqual([]);
+    expect(r.fixes).toEqual([]);
+    expect(r.version).toBe('AC1032');
+    expect(r.layers).toEqual(expect.arrayContaining(['給水', '排水', '作図']));
+    expect(r.counts).toMatchObject({ LINE: 8, CIRCLE: 1, ARC: 1, LWPOLYLINE: 1, POINT: 2 });
+    expect(r.lines_with_xdata).toBe(4);
+    expect(r.drain_sizes).toEqual(['75A', '75A']);
+    expect(r.texts).toEqual(expect.arrayContaining(['便所', '3000', 'D 75A']));
+  });
+
+  test.skipIf(!hasEzdxf)('立て管・勾配の入った図面も R2018 でエラー0・修正0', async () => {
+    const { toiletDrain } = await import('./helpers/sites');
+    const r = check(toiletDrain(), 'toilet.dxf');
+    expect(r.errors).toEqual([]);
+    expect(r.fixes).toEqual([]);
+    expect(r.counts.CIRCLE).toBe(1);
+  });
+
+  test('R2018 から配管に戻すと、R12 から戻したのと同じ', async () => {
+    const { toiletDrain } = await import('./helpers/sites');
+    const { openCadmixDxf } = await import('../../src/formats/dxf-restore');
+    const d = toiletDrain();
+    const a = openCadmixDxf(encodeDxf(exportDxf(d)), 'a.dxf');
+    const b = openCadmixDxf(encodeDxf(r18(d), 'R2018'), 'a.dxf');
+    const shape = (x: CadmixDocument) => Object.values(x.mep).map((e) => e.kind === 'segment' ? `${e.size}${JSON.stringify([e.start, e.end])}` : `${e.type}${JSON.stringify(e.at)}`).sort();
+    expect(shape(b.doc)).toEqual(shape(a.doc));
+    expect(b.report).toEqual(a.report);
+  });
+
+  test('下図5万本の図面を R2018 で出すのが 3 秒未満', () => {
+    const d = sample();
+    const L = drawLayerId(d);
+    const sheetId = d.sheets[0]!.id;
+    for (let i = 0; i < 50_000; i++) d.entities[`u${i}`] = { id: `u${i}`, kind: 'line', layerId: L, sheetId, a: { x: i, y: 0 }, b: { x: i, y: 1000 } };
+    const t0 = performance.now();
+    const bytes = encodeDxf(r18(d), 'R2018');
+    expect(performance.now() - t0).toBeLessThan(3000);
+    expect(bytes.length).toBeGreaterThan(1_000_000);
+  });
+});
