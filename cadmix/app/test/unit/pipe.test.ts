@@ -100,10 +100,66 @@ describe('属性を変える（setProps）', () => {
     expect(validateDocument(out)).toEqual([]);
   });
 
-  test('片方の管だけ変えると、エルボはそのまま（異径の確認で見つかるようにする）', () => {
+  test('エルボの片側だけ管径を変えると異径エルボ（100A×75A）', () => {
     const d = route();
     const out = setProps(d, [segs(d)[0]!.id], { size: '100A' });
-    expect(fits(out)[0]!.sizes).toEqual(['75A']);
+    expect(fits(out)[0]!.sizes).toEqual(['100A', '75A']);
+    expect(fits(out)[0]!.portIds.map((p) => out.ports[p]!.size).sort()).toEqual(['100A', '75A']);
+    expect(validateDocument(out)).toEqual([]);
+  });
+
+  const straight = () => {
+    let d = routePipe(createDocument('a'), { ...base, points: [{ x: 0, y: 0 }, { x: 1000, y: 0 }] }).doc;
+    d = routePipe(d, { ...base, points: [{ x: 1000, y: 0 }, { x: 2000, y: 0 }] }).doc; // 継手なしでまっすぐつながる
+    return d;
+  };
+
+  test('まっすぐ続く2本の片方の管径を変えるとレジューサが入る', () => {
+    const d = straight();
+    expect(fits(d)).toHaveLength(0);
+    const out = setProps(d, [segs(d).find((s) => s.start.x === 1000)!.id], { size: '50A' });
+    expect(fits(out).map((f) => [f.type, f.sizes, f.at])).toEqual([['reducer', ['75A', '50A'], { x: 1000, y: 0, z: 2500 }]]);
+    expect(validateDocument(out)).toEqual([]);
+  });
+
+  test('元の管径に戻すとレジューサが消える', () => {
+    const d = straight();
+    const id = segs(d).find((s) => s.start.x === 1000)!.id;
+    const out = setProps(setProps(d, [id], { size: '50A' }), [id], { size: '75A' });
+    expect(fits(out)).toHaveLength(0);
+    expect(validateDocument(out)).toEqual([]);
+  });
+
+  test('両方を一度に変えると、レジューサは入らない', () => {
+    const d = straight();
+    const out = setProps(d, segs(d).map((s) => s.id), { size: '100A' });
+    expect(fits(out)).toHaveLength(0);
+  });
+
+  test('チーズの枝の管径を変えると、チーズの管径も変わる', () => {
+    let d = routePipe(createDocument('a'), { ...base, size: '100A', points: [{ x: 0, y: 0 }, { x: 6000, y: 0 }] }).doc;
+    d = routePipe(d, { ...base, size: '100A', points: [{ x: 3000, y: 0 }, { x: 3000, y: 2000 }] }).doc;
+    expect(fits(d)[0]!.sizes).toEqual(['100A']);
+    const out = setProps(d, [segs(d).find((s) => s.end.y === 2000)!.id], { size: '50A' });
+    expect(fits(out)[0]!.sizes).toEqual(['100A', '50A']);
+    expect(validateDocument(out)).toEqual([]);
+  });
+
+  test('系統を変えると、つながり全体の系統が変わる', () => {
+    const d = route();
+    const out = setProps(d, [segs(d)[0]!.id], { systemKind: 'vent' });
+    const vent = out.systems.find((x) => x.kind === 'vent')!.id;
+    expect(Object.values(out.mep).every((e) => e.systemId === vent)).toBe(true);
+    expect(validateDocument(out)).toEqual([]);
+  });
+
+  test('立て管のあるつながりの高さを変えても、立て管の長さは保つ', () => {
+    const d = routePipe(createDocument('a'), { ...base, z: 0, points: [{ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 1000, y: 0, z: 2000 }, { x: 1000, y: 1000 }] }).doc;
+    const low = segs(d).find((s) => s.start.x === 0)!;
+    const out = setProps(d, [low.id], { z: -300 });
+    const riser = segs(out).find(isRiser)!;
+    expect([riser.start.z, riser.end.z]).toEqual([-300, 1700]);
+    expect(validateDocument(out)).toEqual([]);
   });
 
   test('材質を変えると、つながったエルボの材質もそろう', () => {

@@ -12,7 +12,7 @@ import { PropertyTable, TakeoffTable, type PropRow } from '../ui/components/Data
 import { Dialog, useToast } from '../ui/components/Overlay';
 import { createDocument, parseDocument, serializeDocument } from '../core/doc';
 import { History } from '../core/history';
-import { checkCorner, routePipe, setProps, withZ, RouteError, type RoutePoint } from '../core/pipe';
+import { checkCorner, routePipe, setProps, withZ, RouteError, type PropChange, type RoutePoint } from '../core/pipe';
 import { computeTakeoff } from '../core/takeoff';
 import { pickAt, rectSelect, snapCandidates } from '../core/pick';
 import { changeLayer, drawLayerId, entityBox, setText } from '../core/entities';
@@ -274,7 +274,7 @@ export function App() {
   // ---------- 属性 ----------
   const selSegs = [...selection].map((id) => doc.mep[id]).filter((e): e is PipeSegment => e?.kind === 'segment');
   const selEnts = [...selection].map((id) => doc.entities[id]).filter((e): e is Entity => !!e);
-  const applyProps = (change: { size?: string; material?: string; z?: number }) => {
+  const applyProps = (change: PropChange) => {
     const ids = selSegs.map((s) => s.id);
     if (!ids.length) return;
     try { commit('属性の変更', setProps(doc, ids, change)); setMessage('属性を変えました'); }
@@ -507,11 +507,11 @@ export function App() {
       }
       const uniq = <T,>(xs: T[]) => [...new Set(xs)];
       const sizes = uniq(selSegs.map((s) => s.size)), mats = uniq(selSegs.map((s) => s.material)), zs = uniq(selSegs.map((s) => s.start.z));
-      const sysNames = uniq(selSegs.map((s) => doc.systems.find((x) => x.id === s.systemId)!.name));
+      const sysKinds = uniq(selSegs.map((s) => doc.systems.find((x) => x.id === s.systemId)!.kind));
       const total = selSegs.reduce((a, s) => a + dist3(s.start, s.end), 0);
       const rows: PropRow[] = [
         { kind: 'group', title: '基本' },
-        { kind: 'row', label: '系統', control: sysNames.join('・') },
+        { kind: 'row', label: '系統', control: <Select hideLabel size="sm" label="系統" value={sysKinds[0]!} mixed={sysKinds.length > 1} options={systemOptions} onChange={(v) => applyProps({ systemKind: v as SystemKind })} /> },
         { kind: 'row', label: '管径', control: <Select hideLabel size="sm" label="管径" value={sizes[0]!} mixed={sizes.length > 1} options={sizeOptions} onChange={(v) => applyProps({ size: v })} /> },
         { kind: 'row', label: '材質', control: <Select hideLabel size="sm" label="材質" value={mats[0]!} mixed={mats.length > 1} options={materialOptions} onChange={(v) => applyProps({ material: v })} /> },
         { kind: 'group', title: '高さ' },
@@ -522,7 +522,7 @@ export function App() {
         <Panel title={`属性（管 ${selSegs.length} 本を選択中）`}>
           <PropertyTable caption="選んだ管の属性" rows={rows} />
           {selEnts.length > 0 && <p class="panel-note">ほかに図形 {selEnts.length} 個を選んでいます。</p>}
-          <p class="panel-note">高さは、つながっている管全体に入ります（立て管は次の段階で作ります）。</p>
+          <p class="panel-note">系統と高さは、つながっている管全体に入ります（高さは同じだけ上げ下げし、立て管の長さは保ちます）。</p>
         </Panel>
       );
     }

@@ -69,3 +69,23 @@ test('エルボの位置から描こうとすると、理由を出す', async ({
   await cmd(page).press('Enter');
   await expect(page.getByText('継手の位置にはつなげません')).toBeVisible();
 });
+
+/** 1本の管を描いて全体表示にし、真ん中をクリックして選ぶ */
+const drawAndSelectOne = async (page: Page) => {
+  await enter(page, '0,0', '@4000,0');
+  await cmd(page).press('Enter');
+  await key(page, 's');
+  await page.keyboard.press('f');
+  const box = (await canvas(page).boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.getByText('属性（管 1 本を選択中）')).toBeVisible();
+};
+
+test('系統を変えると、材料表はそのまま、元に戻せる', async ({ page }) => {
+  await drawAndSelectOne(page);
+  await page.getByLabel('系統', { exact: true }).selectOption('vent');
+  await expect(page.locator('.statusbar')).toContainText('属性を変えました');
+  await expect(page.getByLabel('系統', { exact: true })).toHaveValue('vent');
+  await takeoffTab(page).click();
+  await expect(page.getByRole('row', { name: /直管 75A VP 4\.00 m/ })).toBeVisible();
+});

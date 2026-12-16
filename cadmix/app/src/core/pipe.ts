@@ -270,17 +270,28 @@ export function connectedRun(doc: CadmixDocument, startId: string): Set<string> 
   return seen;
 }
 
-export type PropChange = { size?: NominalSize; material?: MaterialCode; z?: number };
+export type PropChange = { size?: NominalSize; material?: MaterialCode; z?: number; systemKind?: SystemKind };
+
+/** 継手の管径の並び：エルボ・レジューサは太い順、チーズ・Y管は [本管, 枝]（同じなら1つ） */
+function fittingSizes(f: Fitting, portSizes: NominalSize[]): NominalSize[] {
+  const uniq = (xs: NominalSize[]) => [...new Set(xs)];
+  if (f.type === 'tee' || f.type === 'wye') return uniq(portSizes);
+  return uniq(portSizes).sort((a, b) => sizeRank(b) - sizeRank(a));
+}
 
 /**
  * 管の属性を変える。
- * - 管径・材質：選んだ管だけ。継手は、つながっている管がすべて同じ値になった時だけ合わせる
- * - 高さ：つながり全体（途中で高さが変わると、立て管が必要になるため。立て管は後の段階）
+ * - 管径：選んだ管だけ。つながる継手の口の管径を合わせ、継手の管径（異径エルボ・チーズ）を作り直す。
+ *   管どうしが継手なしでまっすぐつながっていて管径が違えばレジューサを入れ、同じに戻ればレジューサを外す
+ * - 材質：選んだ管だけ。継手は、つながっている管がすべて同じ値になった時だけ合わせる
+ * - 系統：つながり全体（一部だけ変えると、違う系統がつながってしまうため）
+ * - 高さ：つながり全体を同じだけ上げ下げする（立て管の長さ・勾配は保つ）
  */
 export function setProps(doc: CadmixDocument, ids: string[], change: PropChange): CadmixDocument {
   if (change.size !== undefined && !SIZES.includes(change.size as (typeof SIZES)[number])) throw new Error(`使えない管径です：${change.size}`);
   if (change.material !== undefined && !MATERIALS.some((m) => m.code === change.material)) throw new Error(`使えない材質です：${change.material}`);
   const d = new Draft(doc);
+  const out = d.doc;
   const segIds = ids.filter((id) => doc.mep[id]?.kind === 'segment');
 
   for (const id of segIds) {
@@ -288,27 +299,72 @@ export function setProps(doc: CadmixDocument, ids: string[], change: PropChange)
     if (change.size) { s.size = change.size; for (const pid of s.portIds) d.port(pid)!.size = change.size; }
     if (change.material) s.material = change.material;
   }
-  if (change.size || change.material) {
-    const out = d.doc;
-    for (const e of Object.values(doc.mep)) {
-      if (e.kind !== 'fitting') continue;
-      const neighbors = e.portIds.map((pid) => out.ports[pid]?.connectedTo).filter(Boolean).map((to) => out.mep[out.ports[to!]!.ownerId]);
-      const segs = neighbors.filter((n): n is PipeSegment => n?.kind === 'segment');
-      if (!segs.length || !segs.some((s) => segIds.includes(s.id))) continue;
-      if (change.size && segs.every((s) => s.size === change.size)) {
-        (d.mep(e.id) as Fitting).sizes = [change.size];
-        for (const pid of e.portIds) d.port(pid)!.size = change.size;
+
+  if (change.size) {
+    const link = (a: string, b: string) => { d.port(a)!.connectedTo = b; d.port(b)!.connectedTo = a; };
+    for (const id of segIds) {
+      for (const pid of (out.mep[id] as PipeSegment).portIds) {
+        const to = out.ports[pid]!.connectedTo;
+        if (!to) continue;
+        const mySize = out.ports[pid]!.size;
+        const other = out.mep[out.ports[to]!.ownerId]!;
+        if (other.kind === 'segment') {
+          // 継手なしの直のつながり：管径が違えばレジューサを入れる
+          if (other.size === mySize) continue;
+          const at = out.ports[pid]!.at;
+          const fid = newId();
+          const f0: Port = { id: newId(), ownerId: fid, at: { ...at }, size: mySize };
+          const f1: Port = { id: newId(), ownerId: fid, at: { ...at }, size: other.size };
+          d.addPort(f0); d.addPort(f1);
+          const s = out.mep[id] as PipeSegment;
+          d.addMep({ id: fid, kind: 'fitting', systemId: s.systemId, sheetId: s.sheetId, type: 'reducer', at: { ...at },
+            sizes: [mySize, other.size].sort((a, b) => sizeRank(b) - sizeRank(a)), material: s.material, portIds: [f0.id, f1.id] });
+          link(pid, f0.id); link(to, f1.id);
+          continue;
+        }
+        d.port(to)!.size = mySize;
+        const f = d.mep(other.id) as Fitting;
+        if (f.type === 'reducer') {
+          // レジューサの向こうの管が同じ管径になったら、レジューサを外して直につなぐ
+          const far = f.portIds.find((x) => x !== to)!;
+          const farTo = out.ports[far]!.connectedTo;
+          if (farTo && out.ports[farTo]!.size === mySize) {
+            for (const x of f.portIds) d.delPort(x);
+            d.delMep(f.id);
+            link(pid, farTo);
+            continue;
+          }
+        }
+        f.sizes = fittingSizes(f, f.portIds.map((x) => out.ports[x]!.size));
       }
-      if (change.material && segs.every((s) => s.material === change.material)) d.mep(e.id)!.material = change.material;
     }
   }
-  if (change.z !== undefined) {
-    const all = new Set<string>();
-    for (const id of segIds) for (const r of connectedRun(doc, id)) all.add(r);
-    for (const id of all) {
-      const e = d.mep(id)!;
-      if (e.kind === 'segment') { e.start.z = change.z; e.end.z = change.z; } else e.at.z = change.z;
-      for (const pid of e.portIds) d.port(pid)!.at.z = change.z;
+
+  if (change.material) {
+    for (const e of Object.values(doc.mep)) {
+      if (e.kind !== 'fitting') continue;
+      const segs = e.portIds.map((pid) => out.ports[pid]?.connectedTo).filter(Boolean).map((to) => out.mep[out.ports[to!]!.ownerId])
+        .filter((n): n is PipeSegment => n?.kind === 'segment');
+      if (!segs.length || !segs.some((s) => segIds.includes(s.id))) continue;
+      if (segs.every((s) => s.material === change.material)) d.mep(e.id)!.material = change.material;
+    }
+  }
+
+  const runOf = () => { const all = new Set<string>(); for (const id of segIds) for (const r of connectedRun(out, id)) all.add(r); return all; };
+  if (change.systemKind) {
+    const sys = doc.systems.find((x) => x.kind === change.systemKind);
+    if (!sys) throw new Error('系統が見つかりません');
+    for (const id of runOf()) d.mep(id)!.systemId = sys.id;
+  }
+  if (change.z !== undefined && segIds.length) {
+    const ref = segIds.map((id) => out.mep[id] as PipeSegment).find((s) => !isRiser(s)) ?? (out.mep[segIds[0]!] as PipeSegment);
+    const dz = change.z - Math.min(ref.start.z, ref.end.z);
+    if (dz) {
+      for (const id of runOf()) {
+        const e = d.mep(id)!;
+        if (e.kind === 'segment') { e.start.z += dz; e.end.z += dz; } else e.at.z += dz;
+        for (const pid of e.portIds) d.port(pid)!.at.z += dz;
+      }
     }
   }
   return d.done();
