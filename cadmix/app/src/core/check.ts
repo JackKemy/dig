@@ -1,12 +1,17 @@
 // つながりの確認：開いた端・管径の食い違い・勾配（無い・緩い・逆）を一覧にする。図面は変えない。
 import type { CadmixDocument, PipeSegment } from './types';
-import { DRAIN_MIN_SLOPE, OD_MM, TOL } from './catalog';
+import { DRAIN_MIN_SLOPE, OD_MM, SIZES, TOL } from './catalog';
 import { samePoint3 } from './geom';
 import { connectedRun, isRiser } from './pipe';
 import { slopeOf, slopeText } from './slope';
 
 export type CheckItem = { id: string; level: 'danger' | 'warning' | 'info'; title: string; detail: string; targetId: string };
 
+/** 2つの管径を太い順に（文が毎回同じになるように） */
+const bigFirst = (a: string, b: string) => {
+  const r = (s: string) => SIZES.indexOf(s as (typeof SIZES)[number]);
+  return r(a) >= r(b) ? `${a} と ${b}` : `${b} と ${a}`;
+};
 const fl = (z: number) => `FL${z >= 0 ? '+' : '−'}${Math.abs(Math.round(z * 10) / 10)}`;
 
 export function checkConnections(doc: CadmixDocument): CheckItem[] {
@@ -26,10 +31,10 @@ export function checkConnections(doc: CadmixDocument): CheckItem[] {
       out.push({ id: `pos:${p.id}`, level: 'danger', title: '接続口の位置がずれています', detail: `(${Math.round(p.at.x)}, ${Math.round(p.at.y)}) 付近`, targetId: a.id });
     }
     if (a.kind === 'segment' && b.kind === 'segment' && a.size !== b.size) {
-      out.push({ id: `size:${p.id}`, level: 'danger', title: `管径が違うまま、じかにつながっています（${a.size} と ${b.size}）`, detail: 'レジューサを入れてください（管径を選び直すと自動で入ります）', targetId: a.id });
+      out.push({ id: `size:${p.id}`, level: 'danger', title: `管径が違うまま、じかにつながっています（${bigFirst(a.size, b.size)}）`, detail: 'レジューサを入れてください（管径を選び直すと自動で入ります）', targetId: a.id });
     } else if (p.size !== q.size) {
       const fit = a.kind === 'fitting' ? a : b;
-      out.push({ id: `size:${p.id}`, level: 'danger', title: `継手の口と管の管径が違います（${p.size} と ${q.size}）`, detail: '管径を選び直すと、継手が合わせて変わります', targetId: fit.id });
+      out.push({ id: `size:${p.id}`, level: 'danger', title: `継手の口と管の管径が違います（${bigFirst(p.size, q.size)}）`, detail: '管径を選び直すと、継手が合わせて変わります', targetId: fit.id });
     }
   }
 
