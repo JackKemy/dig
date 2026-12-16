@@ -13,6 +13,8 @@ import type { DistEntity, ImportReport } from './dxf-import';
 
 const MAX_ENTITIES = 300_000;
 const MAX_DEPTH = 16;
+/** ブロックを置く回数の上限（中身のないブロックの入れ子が広がり続けて止まらないのを防ぐ） */
+const MAX_PLACEMENTS = 1_000_000;
 const TAU = Math.PI * 2;
 /** Jw_cad の線色 → DXF の色番号（ACI） */
 const JW_TO_ACI = [7, 4, 7, 3, 2, 6, 5, 7, 1, 8];
@@ -296,8 +298,11 @@ export function readJww(bytes: Uint8Array): JwwRead {
   // ブロックを展開する（用紙 mm のまま。レイヤーは「置いた所」のもの）
   const out: Item[] = [...ctx.items];
   type Tf = { m: (p: Vec2) => Vec2; rot: number; scale: number; similar: boolean; mirror: boolean };
+  let placements = 0;
   const place = (refs: BlockRef[], tf: Tf, depth: number, at: { g: number; l: number } | null) => {
     for (const b of refs) {
+      if (truncated) return;
+      if (++placements > MAX_PLACEMENTS) { truncated = true; return; }
       const d = defs.get(b.number);
       if (!d) { skip(ctx, '定義の無いブロック'); continue; }
       if (depth >= MAX_DEPTH) { skip(ctx, '入れ子が深すぎるブロック'); continue; }

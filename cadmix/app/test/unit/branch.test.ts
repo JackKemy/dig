@@ -5,6 +5,10 @@ import { validateDocument } from '../../src/core/validate';
 import { computeTakeoff } from '../../src/core/takeoff';
 import type { CadmixDocument, Fitting, PipeSegment } from '../../src/core/types';
 import { deepFreeze } from './freeze';
+import { toiletDrain } from './helpers/sites';
+import { checkConnections } from '../../src/core/check';
+import { encodeDxf, exportDxf } from '../../src/formats/dxf';
+import { openCadmixDxf } from '../../src/formats/dxf-restore';
 
 const segs = (d: CadmixDocument) => Object.values(d.mep).filter((e): e is PipeSegment => e.kind === 'segment');
 const fits = (d: CadmixDocument) => Object.values(d.mep).filter((e): e is Fitting => e.kind === 'fitting');
@@ -178,5 +182,38 @@ describe('見直しで見つかった点（高さ）', () => {
   test('高さを合わせると点が1つになる時は、理由を出す（落ちない）', () => {
     const d = routePipe(createDocument('a'), drain([P(0, 0), P(1000, 0)], '100A', -300)).doc;
     expect(() => routePipe(d, drain([P(0, 0), { x: 0, y: 0, z: -300 }]))).toThrow('2つ以上の違う点が必要です');
+  });
+});
+
+describe('勾配の付いた管の端から続ける', () => {
+  // 便所の排水の出口 (0,0) は勾配 1/100 の本管の端。そこから平らな管を続ける
+  test('出口からまっすぐ続けると、継手なしでつながる（勾配の分の傾きは、まっすぐとみなす）', () => {
+    const d0 = toiletDrain();
+    const r = routePipe(d0, drain([P(0, 0), P(-1000, 0)]));
+    expect(fits(r.doc)).toHaveLength(fits(d0).length);
+    expect(r.attached).toEqual([{ end: 'start' }]);
+    expect(validateDocument(r.doc)).toEqual([]);
+    expect(checkConnections(r.doc).filter((c) => c.level === 'danger')).toEqual([]);
+  });
+  test('出口から管径を変えてまっすぐ続けると、レジューサが入る', () => {
+    const r = routePipe(toiletDrain(), drain([P(0, 0), P(-1000, 0)], '125A'));
+    expect(r.attached[0]).toMatchObject({ type: 'reducer', sizes: ['125A', '100A'] });
+  });
+  test('出口から 90° に曲げて続けると、エルボが入る', () => {
+    const r = routePipe(toiletDrain(), drain([P(0, 0), P(0, -1000)]));
+    expect(r.attached[0]).toMatchObject({ type: 'elbow90' });
+  });
+  test('続けた図面を DXF に出して戻しても、つながりが同じ', () => {
+    const d = routePipe(toiletDrain(), drain([P(0, 0), P(-1000, 0)])).doc;
+    const back = openCadmixDxf(encodeDxf(exportDxf(d)), 'a.dxf');
+    expect(back.report.unconnected).toBe(0);
+    expect(back.report.links).toBe(Object.values(d.ports).filter((p) => p.connectedTo).length / 2);
+  });
+  test('急な傾き（立て管に近い斜めの管）は、まっすぐとみなさない', () => {
+    let d = routePipe(createDocument('斜め'), drain([P(0, 0), P(1000, 0)])).doc;
+    // 端を 300 持ち上げた斜めの管（1/3.3）にする
+    const seg = segs(d)[0]!;
+    d = { ...d, mep: { ...d.mep, [seg.id]: { ...seg, end: { ...seg.end, z: 300 } } }, ports: { ...d.ports, [seg.portIds[1]]: { ...d.ports[seg.portIds[1]]!, at: { x: 1000, y: 0, z: 300 } } } };
+    expect(() => routePipe(d, drain([{ x: 1000, y: 0, z: 300 }, { x: 2000, y: 0, z: 300 }]))).toThrow(RouteError);
   });
 });

@@ -137,4 +137,32 @@ describe('DXF から配管に戻す', () => {
     expect(lines).toHaveLength(Object.values(d.entities).filter((e) => e.kind === 'line').length + 2);
     expect(r.report.skipped['配管に戻せず線のまま残した管']).toBe(2);
   });
+  test('ほかの CAD で保存し直して、点がわずかにずれても（升目の境をまたいでも）つながる', () => {
+    const d = site();
+    // 曲がり角 (6000,0) の継手の点と、そこに来る横の管の端を、0.01mm の升目の境の両側へ少しだけずらす
+    const val = (e: string[], code: string) => e.indexOf(code) + 1;
+    const bytes = editDxf(d, (ents) => ents.map((e) => {
+      const x = [...e];
+      if (e[1] === 'POINT' && xd(e).includes('type=elbow90') && Number(e[val(e, ' 10')]) === 6000 && Number(e[val(e, ' 20')]) === 0) x[val(e, ' 10')] = '6000.005001';
+      if (e[1] === 'LINE' && xd(e).includes('kind=segment') && Number(e[val(e, ' 11')]) === 6000 && Number(e[val(e, ' 21')]) === 0) x[val(e, ' 11')] = '6000.004999';
+      if (e[1] === 'LINE' && xd(e).includes('kind=segment') && Number(e[val(e, ' 10')]) === 6000 && Number(e[val(e, ' 20')]) === 0 && Number(e[val(e, ' 21')]) === 0) x[val(e, ' 10')] = '6000.004999';
+      return x;
+    }));
+    const r = openCadmixDxf(bytes, 'a.dxf');
+    expect(r.report.unconnected).toBe(0);
+    expect(links(r.doc)).toBe(links(d));
+  });
+  test('単位（$INSUNITS）が cm に変わっていても、管とほかの図形を同じ倍率で戻す', () => {
+    const d = site();
+    const text = exportDxf(d, { version: 'R2018' }).replace('$INSUNITS\r\n 70\r\n4\r\n', '$INSUNITS\r\n 70\r\n5\r\n');
+    expect(text).toContain('$INSUNITS\r\n 70\r\n5\r\n');
+    const r = openCadmixDxf(encodeDxf(text, 'R2018'), 'a.dxf');
+    const maxX = Math.max(...segs(r.doc).flatMap((s) => [s.start.x, s.end.x]));
+    const line = Object.values(r.doc.entities).find((e) => e.kind === 'line')!;
+    expect(line.kind === 'line' && Math.max(line.a.x, line.b.x)).toBe(70000); // 7000 × 10
+    expect(maxX).toBe(60000); // 6000 × 10（管も同じ倍率）
+    expect(r.report.unconnected).toBe(0);
+    // 高さ（おまけ情報の mm）は倍率を掛けない
+    expect(Math.min(...segs(r.doc).flatMap((s) => [s.start.z, s.end.z]))).toBeCloseTo(Math.min(...segs(d).flatMap((s) => [s.start.z, s.end.z])), 6);
+  });
 });

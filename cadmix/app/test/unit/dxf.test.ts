@@ -7,6 +7,7 @@ import { createDocument } from '../../src/core/doc';
 import { routePipe } from '../../src/core/pipe';
 import { encodeDxf, exportDxf } from '../../src/formats/dxf';
 import { addEntity, drawLayerId } from '../../src/core/entities';
+import { addLayer } from '../../src/core/layers';
 import type { CadmixDocument } from '../../src/core/types';
 
 /** 線・円・円弧・折れ線・文字・寸法を1つずつ足した図面 */
@@ -267,5 +268,39 @@ describe('DXF 書き出し（R2018・UTF-8）', () => {
     const bytes = encodeDxf(r18(d), 'R2018');
     expect(performance.now() - t0).toBeLessThan(3000);
     expect(bytes.length).toBeGreaterThan(1_000_000);
+  });
+});
+
+describe('レイヤー名に使えない文字', () => {
+  const named = () => {
+    let d = createDocument('名前');
+    d = addLayer(d, 'トイレ🚽').doc;
+    d = addLayer(d, '1F/給水').doc;
+    for (const l of d.layers.filter((x) => x.name === 'トイレ🚽' || x.name === '1F/給水')) {
+      d = addEntity(d, { kind: 'line', layerId: l.id, sheetId: d.sheets[0]!.id, a: { x: 0, y: 0 }, b: { x: 100, y: 0 } }).doc;
+    }
+    return d;
+  };
+  /** 表の中の LAYER の名前（R2018 は 0 LAYER と 2 の間に 5・330・100 が入る） */
+  const layerNames = (dxf: string) => {
+    const p = pairs(dxf), out: string[] = [];
+    p.forEach(([c, v], i) => {
+      if (c !== 0 || v !== 'LAYER') return;
+      for (let j = i + 1; j < p.length && p[j]![0] !== 0; j++) if (p[j]![0] === 2) { out.push(p[j]![1]); break; }
+    });
+    return out;
+  };
+  const entityLayers = (dxf: string) => entities(dxf, 'LINE').map((e) => e.find(([c]) => c === 8)![1]);
+  test('R12：Shift_JIS にない文字と、AutoCAD が名前に使えない記号は「_」にする（表と図形の両方）', () => {
+    const dxf = exportDxf(named());
+    expect(layerNames(dxf)).toContain('トイレ_');
+    expect(layerNames(dxf)).toContain('1F_給水');
+    expect(layerNames(dxf).some((n) => n.includes('?') || n.includes('/'))).toBe(false);
+    expect(entityLayers(dxf).sort()).toEqual(['1F_給水', 'トイレ_']);
+  });
+  test('R2018：UTF-8 なので絵文字は残し、使えない記号だけ「_」にする', () => {
+    const dxf = exportDxf(named(), { version: 'R2018' });
+    expect(layerNames(dxf)).toContain('トイレ🚽');
+    expect(layerNames(dxf)).toContain('1F_給水');
   });
 });

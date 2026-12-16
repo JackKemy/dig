@@ -147,4 +147,13 @@ describe('JWW 読み込み（下図）', () => {
     expect(r.items.length).toBeGreaterThanOrEqual(40_000);
     expect(r.skipped['点']).toBe(Object.values(d.mep).filter((m) => m.kind !== 'segment').length);
   });
+  test('中身のないブロックの入れ子が何重にも広がる JWW でも、止まらずに途中までで終える', () => {
+    // ブロック n は、ブロック n+1 を 10 個置くだけ（15 段）。全部広げると 10 の 15 乗回になる
+    const defs = Array.from({ length: 15 }, (_, i) => ({ number: i + 1, name: `b${i + 1}`, recs: i < 14 ? Array.from({ length: 10 }, () => block(0, 0, 1, 1, 0, i + 2)) : [sen(0, 0, 1, 0)] }));
+    const bytes = buildJww(700, [block(0, 0, 1, 1, 0, 1)], defs);
+    const t0 = performance.now();
+    const r = readJww(bytes);
+    expect(performance.now() - t0).toBeLessThan(5000);
+    expect(r.truncated).toBe(true);
+  }, 20_000);
 });

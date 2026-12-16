@@ -11,6 +11,8 @@ import { newId } from '../core/ids';
 import { entityProblem } from '../core/entities';
 import { SIZES, SYSTEM_DEFS, TOL } from '../core/catalog';
 import { readDxf, xdataOf, type DxfRaw } from './dxf-import';
+import { pipeAngle } from '../core/geom';
+import { ANGLE_TOL } from '../core/pipe';
 
 export type RestoreReport = {
   segments: number; fittings: number; links: number;
@@ -42,17 +44,36 @@ export function hasCadmixPipes(bytes: Uint8Array): boolean {
 
 const numOf = (e: DxfRaw, code: number) => { const v = e.g.find(([c]) => c === code)?.[1]; const x = v === undefined ? NaN : Number(v.trim()); return Number.isFinite(x) ? x : 0; };
 const strOf = (e: DxfRaw, code: number, def = '') => e.g.find(([c]) => c === code)?.[1].trim() ?? def;
-const key = (p: Vec3) => `${Math.round(p.x * 100)},${Math.round(p.y * 100)},${Math.round(p.z * 100)}`;
+/** 同じ点とみなす距離（mm）。ほかの CAD が保存し直した時の小さな丸めのずれを吸う */
+const SAME_POINT = 0.01;
+/** 点に「同じ点の組」の名前を付ける。升目の境をまたいでも、となりの升目まで探して SAME_POINT 以内なら同じ組 */
+function pointKeys() {
+  const cells = new Map<string, { at: Vec3; k: string }[]>();
+  const cell = (x: number, y: number, z: number) => `${x},${y},${z}`;
+  let n = 0;
+  return (p: Vec3): string => {
+    const cx = Math.round(p.x / SAME_POINT), cy = Math.round(p.y / SAME_POINT), cz = Math.round(p.z / SAME_POINT);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+      for (const c of cells.get(cell(cx + dx, cy + dy, cz + dz)) ?? []) {
+        if (Math.hypot(c.at.x - p.x, c.at.y - p.y, c.at.z - p.z) <= SAME_POINT) return c.k;
+      }
+    }
+    const c = cell(cx, cy, cz), k = `${c}#${n++}`; // 同じ升目に別の組ができても名前は重ならない
+    cells.set(c, [...(cells.get(c) ?? []), { at: { ...p }, k }]);
+    return k;
+  };
+}
 
 /** 管のおまけ情報を読む。戻せない時は理由 */
 type SegInfo = { system: SystemKind; size: string; material: string; start: Vec3; end: Vec3 };
-function segInfo(e: DxfRaw, a: Record<string, string>): SegInfo | string {
+/** k：図面の単位（$INSUNITS）の mm への倍率。平面の座標だけに掛ける（高さはおまけ情報の mm） */
+function segInfo(e: DxfRaw, a: Record<string, string>, k = 1): SegInfo | string {
   if (!a.system || !Object.hasOwn(SYSTEM_DEFS, a.system)) return '系統の分からない管';
   const z = Number(a.z ?? 0), z2 = Number(a.z2 ?? a.z ?? 0);
   if (!SIZES.includes(a.size as (typeof SIZES)[number]) || !Number.isFinite(z) || !Number.isFinite(z2)) return '管径・高さの読めない管';
   let start: Vec3, end: Vec3;
-  if (e.type === 'LINE') { start = { x: numOf(e, 10), y: numOf(e, 20), z }; end = { x: numOf(e, 11), y: numOf(e, 21), z: z2 }; }
-  else if (e.type === 'CIRCLE') { start = { x: numOf(e, 10), y: numOf(e, 20), z }; end = { x: numOf(e, 10), y: numOf(e, 20), z: z2 }; }
+  if (e.type === 'LINE') { start = { x: numOf(e, 10) * k, y: numOf(e, 20) * k, z }; end = { x: numOf(e, 11) * k, y: numOf(e, 21) * k, z: z2 }; }
+  else if (e.type === 'CIRCLE') { start = { x: numOf(e, 10) * k, y: numOf(e, 20) * k, z }; end = { x: numOf(e, 10) * k, y: numOf(e, 20) * k, z: z2 }; }
   else return '管の形でない図形';
   if (Math.hypot(end.x - start.x, end.y - start.y, end.z - start.z) <= TOL) return '長さ0の管';
   return { system: a.system as SystemKind, size: a.size!, material: a.material || 'VP', start, end };
@@ -106,6 +127,7 @@ export function openCadmixDxf(bytes: Uint8Array, fileName: string): { doc: Cadmi
   // 管と継手
   const sysOf = (kind: string | undefined) => out.systems.find((s) => s.kind === (kind as SystemKind)) ?? null;
   const port = (ownerId: string, at: Vec3, size: string): Port => { const p: Port = { id: newId(), ownerId, at: { ...at }, size }; d.addPort(p); return p; };
+  const key = pointKeys();
   const ends = new Map<string, Port[]>(); // 点 → まだつながっていない管の端
   const segOfPort = new Map<string, PipeSegment>();
   const fittingsRaw: { at: Vec3; type: FittingType; sizes: string[]; material: string; systemId: string }[] = [];
@@ -115,7 +137,7 @@ export function openCadmixDxf(bytes: Uint8Array, fileName: string): { doc: Cadmi
     const a = kv(x);
     if (a.kind === 'label') continue;
     if (a.kind === 'segment') {
-      const info = segInfo(e, a);
+      const info = segInfo(e, a, rd.unitsMm);
       const sys = typeof info === 'string' ? null : sysOf(info.system);
       if (typeof info === 'string' || !sys) { skip(RESTORE_KEPT); continue; } // 線・円として上で入れた
       const { start, end, size, material } = info;
@@ -131,7 +153,7 @@ export function openCadmixDxf(bytes: Uint8Array, fileName: string): { doc: Cadmi
       if (!sys) { skip('読めない継手'); continue; }
       const type = a.type as FittingType;
       if (e.type !== 'POINT' || !FITTING_TYPES.includes(type) || !Number.isFinite(z)) { skip('読めない継手'); continue; }
-      fittingsRaw.push({ at: { x: numOf(e, 10), y: numOf(e, 20), z }, type, sizes: (a.size ?? '').split('x').filter(Boolean), material: a.material || 'VP', systemId: sys.id });
+      fittingsRaw.push({ at: { x: numOf(e, 10) * rd.unitsMm, y: numOf(e, 20) * rd.unitsMm, z }, type, sizes: (a.size ?? '').split('x').filter(Boolean), material: a.material || 'VP', systemId: sys.id });
     }
   }
   const link = (p: Port, q: Port) => { d.port(p.id)!.connectedTo = q.id; d.port(q.id)!.connectedTo = p.id; report.links++; };
@@ -166,7 +188,7 @@ export function openCadmixDxf(bytes: Uint8Array, fileName: string): { doc: Cadmi
     const [p, q] = list;
     if (list.length === 2 && segOfPort.get(p!.id)!.systemId === segOfPort.get(q!.id)!.systemId && p!.size === q!.size) {
       const a = dirOut(p!), b = dirOut(q!);
-      if (a.x * b.x + a.y * b.y + a.z * b.z < -0.99999) { link(p!, q!); continue; }
+      if (pipeAngle(a, b) >= 180 - ANGLE_TOL) { link(p!, q!); continue; } // 向かい合う＝まっすぐ（勾配の分の傾きは水平とみなす）
     }
     report.unconnected += list.length;
   }

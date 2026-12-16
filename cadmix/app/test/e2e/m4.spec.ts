@@ -89,6 +89,8 @@ test('CAD MIX が出した DXF を、配管に戻して新しい図面として�
   await ask.getByRole('button', { name: '配管に戻して新しい図面として開く' }).click();
   await expect(page.getByText('配管に戻して開きました（管 2 本・継手 1 個・つながり 2 か所）')).toBeVisible();
   await expect(page.locator('.shell__title')).toContainText('戻す');
+  // まだ .cadmix に保存していないので「未保存」と出す（閉じる時の注意・自動保存のため）
+  await expect(page.locator('.shell__title')).toContainText('未保存の変更あり');
   await page.getByRole('tab', { name: /材料表/ }).click();
   const table = page.getByRole('table', { name: '材料表' });
   await expect(table.getByRole('row', { name: /直管 75A VP 5\.00 m/ })).toBeVisible();

@@ -375,7 +375,7 @@ export function App() {
     if (!restoreAsk) return;
     try {
       const { doc: d, report: r } = openCadmixDxf(restoreAsk.bytes, restoreAsk.name);
-      hist.current = new History(d);
+      hist.current = new History(d, { unsaved: true }); // まだ .cadmix に保存していない
       fileHandle.current = null;
       setSelection(new Set()); setCurrentLayer(drawLayerId(d)); resetView(); rerender(0);
       void clearDraft();
