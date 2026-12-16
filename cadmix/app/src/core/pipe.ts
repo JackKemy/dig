@@ -1,6 +1,7 @@
 import type { CadmixDocument, Fitting, FittingType, MaterialCode, NominalSize, PipeSegment, Port, SystemKind, Vec2, Vec3 } from './types';
 import { MATERIALS, SIZES } from './catalog';
-import { samePoint2, turnAngleDeg } from './geom';
+import { samePoint2, samePoint3, turnAngle3 } from './geom';
+import { TOL } from './catalog';
 import { newId } from './ids';
 import { Draft } from './draft';
 
@@ -8,15 +9,27 @@ export class RouteError extends Error {
   constructor(message: string) { super(message); this.name = 'RouteError'; }
 }
 
+/** 配管の点。z（高さ）を書かない点は、前の点の高さを引き継ぐ（最初の点は input.z） */
+export type RoutePoint = Vec2 & { z?: number };
+
 export type RouteInput = {
-  points: Vec2[]; systemKind: SystemKind; size: NominalSize; material: MaterialCode; z: number; sheetId?: string;
+  points: RoutePoint[]; systemKind: SystemKind; size: NominalSize; material: MaterialCode; z: number; sheetId?: string;
 };
 
 const ANGLE_TOL = 0.5; // 度
 
+/** 点の並びに高さを入れる（書いていない点は前の点の高さ） */
+export function withZ(points: RoutePoint[], z0: number): Vec3[] {
+  let z = z0;
+  return points.map((p) => { z = p.z ?? z; return { x: p.x, y: p.y, z }; });
+}
+
+/** 立て管（平面で同じ位置、高さだけ違う管） */
+export const isRiser = (s: { start: Vec3; end: Vec3 }) => samePoint2(s.start, s.end) && Math.abs(s.start.z - s.end.z) > TOL;
+
 /** a→b→c の曲がり角が使えるか。使えればその種類（まっすぐは null）、使えなければ理由の文 */
-function cornerType(a: Vec2, b: Vec2, c: Vec2): FittingType | null | string {
-  const ang = turnAngleDeg(a, b, c);
+function cornerType(a: Vec3, b: Vec3, c: Vec3): FittingType | null | string {
+  const ang = turnAngle3(a, b, c);
   if (ang <= ANGLE_TOL) return null;
   if (Math.abs(ang - 90) <= ANGLE_TOL) return 'elbow90';
   if (Math.abs(ang - 45) <= ANGLE_TOL) return 'elbow45';
@@ -24,8 +37,9 @@ function cornerType(a: Vec2, b: Vec2, c: Vec2): FittingType | null | string {
 }
 
 /** 画面で点を足す前の確認。問題なければ null、だめなら理由の文 */
-export function checkCorner(a: Vec2, b: Vec2, c: Vec2): string | null {
-  const t = cornerType(a, b, c);
+export function checkCorner(a: RoutePoint, b: RoutePoint, c: RoutePoint): string | null {
+  const [A, B, C] = withZ([a, b, c], 0) as [Vec3, Vec3, Vec3];
+  const t = cornerType(A, B, C);
   return t === 'elbow90' || t === 'elbow45' || t === null ? null : t;
 }
 
@@ -37,13 +51,17 @@ export function routePipe(doc: CadmixDocument, input: RouteInput): { doc: Cadmix
   const sheetId = input.sheetId ?? doc.sheets[0]!.id;
 
   // 同じ点の連続を消す
-  const pts: Vec2[] = [];
-  for (const p of input.points) if (!pts.length || !samePoint2(pts[pts.length - 1]!, p)) pts.push(p);
+  const pts: Vec3[] = [];
+  for (const p of withZ(input.points, input.z)) if (!pts.length || !samePoint3(pts[pts.length - 1]!, p)) pts.push(p);
   if (pts.length < 2) throw new RouteError('2つ以上の違う点が必要です');
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]!, b = pts[i]!;
+    if (!samePoint2(a, b) && Math.abs(a.z - b.z) > TOL) throw new RouteError('斜めに上がる管は描けません（高さを変える時は、同じ位置で z を入れて立て管にしてください）');
+  }
 
   // 一直線の途中の点を消し、残った曲がり角の角度を調べる
-  const corners: { at: Vec2; type: FittingType }[] = [];
-  const path: Vec2[] = [pts[0]!];
+  const corners: { at: Vec3; type: FittingType }[] = [];
+  const path: Vec3[] = [pts[0]!];
   for (let i = 1; i < pts.length - 1; i++) {
     const a = path[path.length - 1]!, b = pts[i]!, c = pts[i + 1]!;
     const t = cornerType(a, b, c);
@@ -56,7 +74,7 @@ export function routePipe(doc: CadmixDocument, input: RouteInput): { doc: Cadmix
 
   const d = new Draft(doc);
   const ids: string[] = [];
-  const v3 = (p: Vec2): Vec3 => ({ x: p.x, y: p.y, z: input.z });
+  const v3 = (p: Vec3): Vec3 => ({ x: p.x, y: p.y, z: p.z });
   const port = (ownerId: string, at: Vec3): Port => {
     const p: Port = { id: newId(), ownerId, at, size: input.size };
     d.addPort(p);

@@ -2,10 +2,18 @@ import type { CadmixDocument, Vec2 } from './types';
 import { boxInside, boxOf, distToSegment, segmentTouchesBox, type Box } from './geom';
 import { distToEntity, entitySegments } from './entities';
 import { isEditable, layerOf } from './layers';
+import { isRiser } from './pipe';
+import { OD_MM } from './catalog';
 
-/** クリックした場所に一番近い部材の id（tol mm より遠ければ null）。継手は管より先に選ぶ */
+/** クリックした場所に一番近い部材の id（tol mm より遠ければ null）。立て管→継手→管の順に選ぶ */
 export function pickElement(doc: CadmixDocument, p: Vec2, tol: number): string | null {
   let best: { id: string; d: number } | null = null;
+  for (const e of Object.values(doc.mep)) {
+    if (e.kind !== 'segment' || !isRiser(e)) continue;
+    const d = Math.hypot(p.x - e.start.x, p.y - e.start.y);
+    if (d <= Math.max(tol, (OD_MM[e.size] ?? 0) / 2) && (!best || d < best.d)) best = { id: e.id, d };
+  }
+  if (best) return best.id;
   for (const e of Object.values(doc.mep)) {
     if (e.kind !== 'fitting') continue;
     const d = Math.hypot(p.x - e.at.x, p.y - e.at.y);

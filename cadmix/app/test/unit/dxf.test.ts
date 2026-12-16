@@ -160,3 +160,30 @@ describe.skipIf(!hasEzdxf)('ほかのソフト（ezdxf）で開いて検査す�
     expect(r.texts).toEqual(expect.arrayContaining(['便所', '3000']));
   });
 });
+
+describe('立て管の書き出し', () => {
+  const riserDoc = () => routePipe(createDocument('立て管'), { systemKind: 'drain', size: '75A', material: 'VP', z: 0,
+    points: [{ x: 0, y: 0, z: 0 }, { x: 3000, y: 0 }, { x: 3000, y: 0, z: 2500 }, { x: 3000, y: 2000 }] }).doc;
+
+  test('立て管は系統レイヤーの CIRCLE（半径＝外径/2）で、XDATA に z と z2', () => {
+    const dxf = exportDxf(riserDoc());
+    const circles = entities(dxf, 'CIRCLE');
+    expect(circles).toHaveLength(1);
+    const c = circles[0]!;
+    expect(val(c, 8)).toBe('排水');
+    expect(Number(val(c, 10))).toBe(3000);
+    expect(Number(val(c, 40))).toBe(44.5);
+    expect(c.map(([, v]) => v)).toEqual(expect.arrayContaining(['kind=segment', 'z=0', 'z2=2500']));
+    expect(entities(dxf, 'LINE').filter((e) => val(e, 8) === '排水')).toHaveLength(2);
+  });
+
+  test.skipIf(!hasEzdxf)('立て管の入った DXF も ezdxf でエラーなく開ける', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cadmix-'));
+    const file = join(dir, 'riser.dxf');
+    writeFileSync(file, encodeDxf(exportDxf(riserDoc())));
+    const r = JSON.parse(execFileSync('python3', ['-I', join(__dirname, '..', 'check_dxf.py'), file], { encoding: 'utf8' }));
+    expect(r.errors).toEqual([]);
+    expect(r.fixes).toEqual([]);
+    expect(r.counts).toMatchObject({ LINE: 2, CIRCLE: 1 });
+  });
+});

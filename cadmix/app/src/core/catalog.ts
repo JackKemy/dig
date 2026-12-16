@@ -4,6 +4,11 @@ import type { SystemKind } from './types';
 
 export const SIZES = ['20A', '25A', '30A', '40A', '50A', '65A', '75A', '100A', '125A', '150A'] as const;
 
+/** 管の外径（mm）。VP・HIVP（JIS K 6741）の値。管底高＝中心の高さ−外径/2、立て管の丸の大きさに使う */
+export const OD_MM: Record<string, number> = {
+  '20A': 26, '25A': 32, '30A': 38, '40A': 48, '50A': 60, '65A': 76, '75A': 89, '100A': 114, '125A': 140, '150A': 165,
+};
+
 export const MATERIALS = [
   { code: 'VP', name: 'VP（硬質ポリ塩化ビニル管）' },
   { code: 'HIVP', name: 'HIVP（耐衝撃性硬質ポリ塩化ビニル管）' },

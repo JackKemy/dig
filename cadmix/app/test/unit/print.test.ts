@@ -55,3 +55,13 @@ describe('印刷用の図（sheetToSvg）', () => {
     for (const c of colors) expect(['#000000', '#808080', '#ffffff']).toContain(c);
   });
 });
+
+describe('立て管の印刷', () => {
+  test('立て管は丸で描く', () => {
+    const d = routePipe(createDocument('a'), { systemKind: 'drain', size: '75A', material: 'VP', z: 0,
+      points: [{ x: 0, y: 0, z: 0 }, { x: 3000, y: 0 }, { x: 3000, y: 0, z: 2500 }] }).doc;
+    const { svg } = sheetToSvg(d);
+    expect(svg).toMatch(/<circle [^>]*data-kind="riser"/);
+    expect(lines(svg).filter((l) => l.rest.includes('data-kind="pipe"'))).toHaveLength(1);
+  });
+});

@@ -14,6 +14,13 @@ export function turnAngleDeg(a: Vec2, b: Vec2, c: Vec2): number {
   return (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI;
 }
 
+/** 3次元で進む向きが何度曲がるか（0〜180°）。立て管との角も測れる */
+export function turnAngle3(a: Vec3, b: Vec3, c: Vec3): number {
+  const u = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z }, v = { x: c.x - b.x, y: c.y - b.y, z: c.z - b.z };
+  const cos = (u.x * v.x + u.y * v.y + u.z * v.z) / (Math.hypot(u.x, u.y, u.z) * Math.hypot(v.x, v.y, v.z));
+  return (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI;
+}
+
 /** 点と線分の距離（クリックした管を探す時に使う） */
 export function distToSegment(p: Vec2, a: Vec2, b: Vec2): number {
   const ab = sub(b, a), ap = sub(p, a);

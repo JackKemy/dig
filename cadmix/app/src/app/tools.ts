@@ -26,7 +26,7 @@ export const TOOL_NAMES: Record<Tool, string> = {
 export function promptFor(tool: Tool, n: number, waitingText: boolean): string {
   switch (tool) {
     case 'select': return '選ぶ：クリック（Shift で追加）、ドラッグで四角（右へ＝囲んだ物、左へ＝触れた物）';
-    case 'pipe': return n === 0 ? '配管：始まりの点' : '配管：次の点（Enter で終わり）';
+    case 'pipe': return n === 0 ? '配管：始まりの点（z-300 で高さ）' : '配管：次の点（z2500 で立て管、Enter で終わり）';
     case 'line': return n === 0 ? '線：始まりの点' : '線：次の点（Enter・Esc で終わり）';
     case 'circle': return n === 0 ? '円：中心の点' : '円：円周の点、または半径を数字で';
     case 'text': return waitingText ? '文字：入れたい文字を打って Enter' : '文字：置く場所をクリック';

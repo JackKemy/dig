@@ -12,7 +12,7 @@ import { PropertyTable, TakeoffTable, type PropRow } from '../ui/components/Data
 import { Dialog, useToast } from '../ui/components/Overlay';
 import { createDocument, parseDocument, serializeDocument } from '../core/doc';
 import { History } from '../core/history';
-import { checkCorner, routePipe, setProps, RouteError } from '../core/pipe';
+import { checkCorner, routePipe, setProps, withZ, RouteError, type RoutePoint } from '../core/pipe';
 import { computeTakeoff } from '../core/takeoff';
 import { pickAt, rectSelect, snapCandidates } from '../core/pick';
 import { changeLayer, drawLayerId, entityBox, setText } from '../core/entities';
@@ -27,7 +27,7 @@ import { importDxf, type ImportReport } from '../formats/dxf-import';
 import { takeoffCsv } from '../formats/csv';
 import { drawOverlay, drawStatic, readColors } from '../render/draw';
 import { fitView, screenToWorld, zoomAt, type Bounds, type View } from '../render/view';
-import { parseCoord, snapPoint, snapToPoints } from './input';
+import { parseCoord, parseHeight, snapPoint, snapToPoints } from './input';
 import { download, openCadmix, saveCadmix, type Handle } from './files';
 import { clickPoint, enterNumber, enterText, ghostFor, promptFor, usesRubber, TOOL_NAMES, type StepResult, type Tool, type ToolCtx } from './tools';
 import { clearDraft, loadDraft, saveDraft, type Draft } from './autosave';
@@ -64,7 +64,7 @@ export function App() {
   const doc = hist.current.current;
 
   const [tool, setTool] = useState<Tool>('pipe');
-  const [pts, setPts] = useState<Vec2[]>([]);
+  const [pts, setPts] = useState<RoutePoint[]>([]);
   const [waitingText, setWaitingText] = useState(false);
   const [cursor, setCursor] = useState<Vec2 | null>(null);
   const [selection, setSelection] = useState<Set<string>>(new Set());
@@ -104,8 +104,9 @@ export function App() {
   // ---------- 描画 ----------
   const routeError = useMemo(() => {
     if (tool !== 'pipe' || pts.length < 2 || !cursor) return false;
-    return checkCorner(pts[pts.length - 2]!, pts[pts.length - 1]!, cursor) !== null;
-  }, [tool, pts, cursor]);
+    const z = withZ(pts, pipeDefaults.z);
+    return checkCorner(z[z.length - 2]!, z[z.length - 1]!, cursor) !== null;
+  }, [tool, pts, cursor, pipeDefaults.z]);
   const ghost = useMemo(() => ghostFor(tool, pts, cursor, ctx), [tool, pts, cursor, doc, selection]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -181,12 +182,14 @@ export function App() {
   };
 
   // ---------- 配管の点 ----------
-  const addPipePoint = (p: Vec2) => {
+  const addPipePoint = (p: RoutePoint) => {
     setCmdError(null);
-    const last = pts[pts.length - 1];
-    if (last && Math.hypot(last.x - p.x, last.y - p.y) < 0.001) return;
-    if (pts.length >= 2) {
-      const err = checkCorner(pts[pts.length - 2]!, last!, p);
+    const z = withZ([...pts, p], pipeDefaults.z);
+    const q = z[z.length - 1]!, last = z[z.length - 2];
+    if (last && Math.hypot(last.x - q.x, last.y - q.y, last.z - q.z) < 0.001) return;
+    if (last && Math.hypot(last.x - q.x, last.y - q.y) >= 0.001 && Math.abs(last.z - q.z) >= 0.001) { setCmdError('斜めに上がる管は描けません'); return; }
+    if (z.length >= 3) {
+      const err = checkCorner(z[z.length - 3]!, last!, q);
       if (err) { setCmdError(err); return; }
     }
     setPts([...pts, p]);
@@ -252,6 +255,12 @@ export function App() {
     if (Number.isFinite(n) && /^[-－]?[0-9０-９.．]+$/.test(t)) {
       const r = enterNumber(tool, pts, n, ctx);
       if (r) { apply(r); return; }
+    }
+    const h = parseHeight(t);
+    if (h !== null && tool === 'pipe') {
+      if (!pts.length) { setPipeDefaults({ ...pipeDefaults, z: h }); setMessage(`これから描く高さを FL${h >= 0 ? '+' : ''}${h} にしました`); }
+      else addPipePoint({ ...pts[pts.length - 1]!, z: h });
+      return;
     }
     if (tool === 'select') { setCmdError('座標は描く道具の時に使えます（P で配管、L で線）'); return; }
     const last = EDIT_TOOLS.includes(tool) ? pts[0] : pts[pts.length - 1];

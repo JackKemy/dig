@@ -1,0 +1,50 @@
+// M3 の機能：立て管・枝分かれ・勾配・確認・伸縮・Excel
+import { test, expect, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const here = dirname(fileURLToPath(import.meta.url));
+const SHOTS = process.env.CADMIX_SHOTS ? join(here, '..', '..', '..', 'replica', 'clone-screens') : null;
+const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name}.png`) }); };
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    delete (window as any).showSaveFilePicker;
+    delete (window as any).showOpenFilePicker;
+  });
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  (page as any).__errors = errors;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await expect(canvas(page)).toBeVisible();
+});
+test.afterEach(async ({ page }) => { expect((page as any).__errors).toEqual([]); });
+
+const canvas = (page: Page) => page.getByRole('application', { name: /作図領域/ });
+const cmd = (page: Page) => page.locator('.cmdline input');
+const enter = async (page: Page, ...lines: string[]) => { for (const l of lines) { await cmd(page).fill(l); await cmd(page).press('Enter'); } };
+const key = async (page: Page, k: string) => { await canvas(page).focus(); await page.keyboard.press(k); };
+const status = (page: Page) => page.getByRole('status').or(page.locator('.statusbar'));
+const axe = async (page: Page) => {
+  const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+  return r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' / ')}`);
+};
+
+const takeoffTab = (page: Page) => page.getByRole('tab', { name: /材料表/ });
+
+test('命令入力欄で z を打つと立て管ができる', async ({ page }) => {
+  await enter(page, '0,0', '@3000,0', 'z2500', '@0,2000');
+  await cmd(page).press('Enter');
+  await expect(page.locator('.statusbar')).toContainText('配管を描きました（管 3 本・エルボ 2 個）');
+  await takeoffTab(page).click();
+  await expect(page.getByRole('row', { name: /直管 75A VP 7\.50 m/ })).toBeVisible();
+});
+
+test('描く前に z を打つと、これから描く高さが変わる', async ({ page }) => {
+  await key(page, 'p');
+  await enter(page, 'z-300');
+  await expect(page.locator('.statusbar')).toContainText('これから描く高さを FL-300 にしました');
+});

@@ -2,7 +2,8 @@
 // 動かない物（方眼・図形・配管）は drawStatic で別の Canvas に描いておき、
 // マウスで動く物（カーソル・描いている途中の線・選択の四角）だけ drawOverlay で毎回描く。
 import type { CadmixDocument, Entity, SystemKind, Vec2 } from '../core/types';
-import { SYSTEM_DEFS } from '../core/catalog';
+import { OD_MM, SYSTEM_DEFS } from '../core/catalog';
+import { isRiser } from '../core/pipe';
 import { dimLabel, dimLine, entityBox } from '../core/entities';
 import { boxOverlap, type Box } from '../core/geom';
 import { SYSTEM_STYLE } from '../ui/components/CanvasPreview';
@@ -122,6 +123,16 @@ export function drawStatic(g: CanvasRenderingContext2D, w: number, h: number, c:
     const sel = selection.has(e.id);
     g.strokeStyle = sel ? c.select : c.sys[k];
     g.lineWidth = sel ? st.width + 2 : st.width;
+    if (isRiser(e)) {
+      // 立て管：外径の丸（小さくても 6px）と文字
+      const r = Math.max(6, ((OD_MM[e.size] ?? 50) / 2) * v.scale);
+      g.beginPath(); g.arc(a.x, a.y, r, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.moveTo(a.x - r * 0.7, a.y + r * 0.7); g.lineTo(a.x + r * 0.7, a.y - r * 0.7); g.stroke();
+      g.fillStyle = sel ? c.select : c.sys[k];
+      g.textAlign = 'left';
+      g.fillText(`${SYSTEM_DEFS[k].mark} ${e.size}`, a.x + r + 4, a.y + 4);
+      continue;
+    }
     g.setLineDash(st.dash);
     g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
     g.setLineDash([]);

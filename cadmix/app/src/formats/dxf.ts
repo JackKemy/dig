@@ -5,7 +5,8 @@
 // （2DのCADで高さが入った線が扱いにくくなるのを避けるため）。
 import Encoding from 'encoding-japanese';
 import type { CadmixDocument, Fitting, PipeSegment } from '../core/types';
-import { LINE_TYPES, SYSTEM_DEFS } from '../core/catalog';
+import { LINE_TYPES, OD_MM, SYSTEM_DEFS } from '../core/catalog';
+import { isRiser } from '../core/pipe';
 import { dimLabel, dimLine } from '../core/entities';
 
 const PAPER_TEXT_MM = 2.5; // 用紙の上での文字の高さ
@@ -80,12 +81,20 @@ export function exportDxf(doc: CadmixDocument): string {
   const fits = Object.values(doc.mep).filter((e): e is Fitting => e.kind === 'fitting');
   for (const s of segs) {
     const layer = layerOf(s.systemId).name;
+    const def = SYSTEM_DEFS[sysOf(s.systemId).kind];
+    const h = PAPER_TEXT_MM * scale;
+    if (isRiser(s)) {
+      // 立て管：平面では丸（半径＝外径/2）。高さはおまけ情報に入れる
+      const r = (OD_MM[s.size] ?? 50) / 2;
+      w.g(0, 'CIRCLE').g(8, layer).g(10, s.start.x).g(20, s.start.y).g(30, 0).g(40, r);
+      xdata([`kind=segment`, `id=${s.id}`, `system=${sysOf(s.systemId).kind}`, `size=${s.size}`, `material=${s.material}`, `z=${n(s.start.z)}`, `z2=${n(s.end.z)}`]);
+      w.g(0, 'TEXT').g(8, layer).g(10, s.start.x + r + h * 0.3).g(20, s.start.y - h / 2).g(30, 0).g(40, h).g(1, `${def.mark} ${s.size}`).g(50, 0).g(7, 'STANDARD');
+      continue;
+    }
     w.g(0, 'LINE').g(8, layer).g(10, s.start.x).g(20, s.start.y).g(30, 0).g(11, s.end.x).g(21, s.end.y).g(31, 0);
     xdata([`kind=segment`, `id=${s.id}`, `system=${sysOf(s.systemId).kind}`, `size=${s.size}`, `material=${s.material}`, `z=${n(s.start.z)}`, `z2=${n(s.end.z)}`]);
 
     // 管の横の文字（読む向きが逆さにならないようにする）
-    const def = SYSTEM_DEFS[sysOf(s.systemId).kind];
-    const h = PAPER_TEXT_MM * scale;
     let ang = Math.atan2(s.end.y - s.start.y, s.end.x - s.start.x);
     if (ang > Math.PI / 2 + 1e-9 || ang <= -Math.PI / 2 + 1e-9) ang += Math.PI;
     const mx = (s.start.x + s.end.x) / 2, my = (s.start.y + s.end.y) / 2;

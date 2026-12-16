@@ -4,7 +4,8 @@ import { validateDocument } from '../../src/core/validate';
 import { addEntity, drawLayerId } from '../../src/core/entities';
 import { addLayer, setLayer } from '../../src/core/layers';
 import { pickAt, rectSelect, snapCandidates } from '../../src/core/pick';
-import { routePipe } from '../../src/core/pipe';
+import { isRiser, routePipe } from '../../src/core/pipe';
+import type { PipeSegment } from '../../src/core/types';
 
 const line = (ax: number, ay: number, bx: number, by: number) => ({ kind: 'line' as const, a: { x: ax, y: ay }, b: { x: bx, y: by } });
 
@@ -120,5 +121,16 @@ describe('吸着する点（snapCandidates）', () => {
     d = routePipe(d, { points: [{ x: 0, y: 2000 }, { x: 500, y: 2000 }], systemKind: 'drain', size: '75A', material: 'VP', z: 0 }).doc;
     const pts = snapCandidates(d).map((p) => `${p.x},${p.y}`);
     for (const k of ['0,0', '1000,0', '500,0', '300,300', '0,2000', '500,2000']) expect(pts).toContain(k);
+  });
+});
+
+describe('立て管を選ぶ', () => {
+  test('立て管の位置をクリックすると、エルボより立て管を選ぶ', () => {
+    const d = routePipe(createDocument('a'), { systemKind: 'drain', size: '75A', material: 'VP', z: 0,
+      points: [{ x: 0, y: 0, z: 0 }, { x: 3000, y: 0 }, { x: 3000, y: 0, z: 2500 }, { x: 3000, y: 2000 }] }).doc;
+    const id = pickAt(d, { x: 3010, y: 5 }, 100);
+    const e = d.mep[id!]!;
+    expect(e.kind).toBe('segment');
+    expect(isRiser(e as PipeSegment)).toBe(true);
   });
 });

@@ -2,7 +2,8 @@
 // ブラウザの印刷にそのまま渡せるよう、width/height は mm で書く。
 // 色は DXF の色番号（ACI）の標準色を使う。白い紙で読みにくい黄色・水色だけ暗くする。
 import type { CadmixDocument, Entity, Sheet, Vec2 } from '../core/types';
-import { LINE_TYPES, SYSTEM_DEFS } from '../core/catalog';
+import { LINE_TYPES, OD_MM, SYSTEM_DEFS } from '../core/catalog';
+import { isRiser } from '../core/pipe';
 import { dimLabel, dimLine, entitySegments } from '../core/entities';
 import { boxOf, type Box } from '../core/geom';
 
@@ -102,6 +103,13 @@ export function sheetToSvg(doc: CadmixDocument, opts: PrintOptions = {}): { svg:
     const sys = doc.systems.find((x) => x.id === e.systemId)!;
     const l = sysLayer(e.systemId)!;
     const stroke = col(l.color, false);
+    if (isRiser(e)) {
+      // 立て管：平面では丸（外径の大きさ、用紙の上で最小 1mm）と文字
+      const A = P(e.start), r = Math.max(1, (OD_MM[e.size] ?? 0) / 2 / s);
+      out.push(`<circle cx="${f(A.x)}" cy="${f(A.y)}" r="${f(r)}" fill="none" stroke="${stroke}" stroke-width="${W.pipe}" data-kind="riser"/>`);
+      text({ x: e.start.x + (r + 1) * s, y: e.start.y - TEXT_MM * s * 0.5 }, `${SYSTEM_DEFS[sys.kind].mark} ${e.size}`, TEXT_MM, 0, stroke);
+      continue;
+    }
     line(e.start, e.end, stroke, W.pipe, `${dash(l.lineType)} data-kind="pipe"`);
     let ang = Math.atan2(e.end.y - e.start.y, e.end.x - e.start.x);
     if (ang > Math.PI / 2 + 1e-9 || ang <= -Math.PI / 2 + 1e-9) ang += Math.PI;

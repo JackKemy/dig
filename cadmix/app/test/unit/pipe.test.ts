@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { createDocument } from '../../src/core/doc';
-import { connectedRun, routePipe, setProps, RouteError } from '../../src/core/pipe';
+import { checkCorner, connectedRun, isRiser, routePipe, setProps, RouteError } from '../../src/core/pipe';
+import { computeTakeoff } from '../../src/core/takeoff';
 import { validateDocument } from '../../src/core/validate';
 import type { Fitting, PipeSegment } from '../../src/core/types';
 
@@ -126,7 +127,6 @@ describe('属性を変える（setProps）', () => {
   });
 });
 
-import { checkCorner } from '../../src/core/pipe';
 describe('曲がり角を1つだけ確かめる（checkCorner）', () => {
   test('90°・45°・まっすぐは問題なし', () => {
     expect(checkCorner({ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 1000, y: 500 })).toBeNull();
@@ -135,5 +135,49 @@ describe('曲がり角を1つだけ確かめる（checkCorner）', () => {
   });
   test('それ以外は理由の文', () => {
     expect(checkCorner({ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 1500, y: 2000 })).toBe('曲がり角は 45° か 90° にしてください（今は 76°）');
+  });
+});
+
+describe('立て管（高さの違う点を縦につなぐ）', () => {
+  const riserRoute = () => routePipe(createDocument('a'), {
+    systemKind: 'drain', size: '75A', material: 'VP', z: 0,
+    points: [{ x: 0, y: 0, z: 0 }, { x: 3000, y: 0 }, { x: 3000, y: 0, z: 2500 }, { x: 3000, y: 2000 }],
+  });
+
+  test('高さの違う点で立て管ができ、上下にエルボ90°が入る', () => {
+    const { doc } = riserRoute();
+    expect(segs(doc)).toHaveLength(3);
+    const risers = segs(doc).filter(isRiser);
+    expect(risers).toHaveLength(1);
+    expect(risers[0]!.start).toEqual({ x: 3000, y: 0, z: 0 });
+    expect(risers[0]!.end).toEqual({ x: 3000, y: 0, z: 2500 });
+    expect(fits(doc).map((f) => f.type)).toEqual(['elbow90', 'elbow90']);
+    expect(fits(doc).map((f) => f.at.z).sort((a, b) => a - b)).toEqual([0, 2500]);
+    // z を書いていない点は、前の点の高さを引き継ぐ
+    expect(segs(doc).find((s) => s.start.y === 0 && s.end.y === 2000)!.start.z).toBe(2500);
+    expect(validateDocument(doc)).toEqual([]);
+    expect(computeTakeoff(doc).find((r) => r.kind === '直管')!.qty).toBe(7.5);
+  });
+
+  test('始まりの点で立て管だけ描ける', () => {
+    const { doc } = routePipe(createDocument('a'), { ...base, z: 0, points: [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 3000 }] });
+    expect(segs(doc)).toHaveLength(1);
+    expect(isRiser(segs(doc)[0]!)).toBe(true);
+    expect(fits(doc)).toHaveLength(0);
+  });
+
+  test('上がってすぐ下がる（折り返し）は理由を出して断る', () => {
+    expect(() => routePipe(createDocument('a'), { ...base, points: [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 3000 }, { x: 0, y: 0, z: 1000 }] }))
+      .toThrow(/曲がり角/);
+  });
+
+  test('斜めに上がる管は描けない', () => {
+    expect(() => routePipe(createDocument('a'), { ...base, points: [{ x: 0, y: 0, z: 0 }, { x: 1000, y: 0, z: 500 }] }))
+      .toThrow(/斜め/);
+  });
+
+  test('画面の確認（checkCorner）も高さを見る：水平→立て管は 90°でよい', () => {
+    expect(checkCorner({ x: 0, y: 0, z: 0 }, { x: 1000, y: 0, z: 0 }, { x: 1000, y: 0, z: 2000 })).toBeNull();
+    expect(checkCorner({ x: 0, y: 0, z: 0 }, { x: 1000, y: 0, z: 0 }, { x: 2000, y: 500, z: 0 })).toMatch(/27°/);
   });
 });

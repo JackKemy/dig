@@ -41,6 +41,13 @@ export function parseCoord(text: string, last?: Vec2): Vec2 | string {
   return '座標の形がちがいます（例：1500,0 ／ @2000,0 ／ @2000<90）';
 }
 
+/** 高さの入力を読む：z2500 ／ Z=-300 ／ 高さ1500（全角も）。高さでなければ null */
+export function parseHeight(text: string): number | null {
+  const t = half(text.replace(/[ｚＺ]/g, 'z').replace(/＝/g, '=')).toLowerCase();
+  const m = t.match(new RegExp(`^(?:z|高さ)=?${NUM}$`));
+  return m ? Number(m[1]) : null;
+}
+
 /** 近く（tol 以内）に点があれば、一番近い点を返す（管の端などに合わせる） */
 export function snapToPoints(p: Vec2, points: Vec2[], tol: number): Vec2 | null {
   let best: Vec2 | null = null, bd = tol;
