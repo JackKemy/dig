@@ -294,8 +294,8 @@
     "updated": "2026-12-16",
     "done": "M3＋書き出す画面（DXF R12・DXF R2018・JWW・IFC4・IFC2x3）と形式ごとの欠ける情報、CAD MIX が出した DXF から配管に戻す、JWW を下図として読み込む",
     "tests": {
-      "engine": 256,
-      "browser": 46,
+      "engine": 260,
+      "browser": 47,
       "all_passed": true
     },
     "must_features": {
