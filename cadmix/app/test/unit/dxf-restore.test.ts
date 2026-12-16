@@ -120,4 +120,21 @@ describe('DXF から配管に戻す', () => {
     const sysKind = (x: CadmixDocument, id: string) => x.systems.find((s) => s.id === id)!.kind;
     expect(segs(r.doc).map((s) => sysKind(r.doc, s.systemId) + segKey(s)).sort()).toEqual(segs(d).map((s) => sysKind(d, s.systemId) + segKey(s)).sort());
   });
+  test('おまけ情報が一部消えて配管に戻せない管は、線のまま残して数を知らせる', () => {
+    const d = site();
+    let n = 0;
+    // 1本は管径が消え、もう1本は系統が分からない名前になった（ほかの CAD で直されたまね）
+    const bytes = editDxf(d, (ents) => ents.map((e) => {
+      if (e[1] !== 'LINE' || !xd(e).includes('kind=segment') || n >= 2) return e;
+      n++;
+      return e.map((v) => (n === 1 && /^size=/.test(v) ? 'size=' : n === 2 && /^system=/.test(v) ? 'system=gas' : v));
+    }));
+    expect(n).toBe(2);
+    const r = openCadmixDxf(bytes, 'a.dxf');
+    expect(validateDocument(r.doc)).toEqual([]);
+    expect(segs(r.doc)).toHaveLength(segs(d).length - 2);
+    const lines = Object.values(r.doc.entities).filter((e) => e.kind === 'line');
+    expect(lines).toHaveLength(Object.values(d.entities).filter((e) => e.kind === 'line').length + 2);
+    expect(r.report.skipped['配管に戻せず線のまま残した管']).toBe(2);
+  });
 });

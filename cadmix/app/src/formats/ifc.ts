@@ -13,6 +13,8 @@ import { isRiser } from '../core/pipe';
 import { slopeOf, invertAt } from '../core/slope';
 
 export type IfcSchema = 'IFC4' | 'IFC2X3';
+/** 形を作る棒の一番短い長さ（mm） */
+const MIN_ROD = 1;
 const APP_VERSION = '0.5.0';
 
 const SYSTEM_ENUM: Record<SystemKind, string> = {
@@ -139,7 +141,16 @@ export function exportIfc(doc: CadmixDocument, opts: { schema: IfcSchema; now?: 
     const rep = E(`IFCSHAPEREPRESENTATION(${body},${str('Body')},${str('AdvancedSweptSolid')},${list(items)})`);
     return E(`IFCPRODUCTDEFINITIONSHAPE($,$,(${rep}))`);
   };
-  const rod = (a: Vec3, b: Vec3, r: number) => {
+  const rod = (a0: Vec3, b0: Vec3, r: number) => {
+    // とても短い棒（0.1mm 未満）は IfcOpenShell などで形が作れないので、中点から 1mm に伸ばして描く
+    let a = a0, b = b0;
+    const d = sub(b0, a0), len = Math.hypot(d.x, d.y, d.z);
+    if (len < MIN_ROD) {
+      const u = unit(d) ?? { x: 1, y: 0, z: 0 };
+      const m = { x: (a0.x + b0.x) / 2, y: (a0.y + b0.y) / 2, z: (a0.z + b0.z) / 2 };
+      a = { x: m.x - u.x * MIN_ROD / 2, y: m.y - u.y * MIN_ROD / 2, z: m.z - u.z * MIN_ROD / 2 };
+      b = { x: m.x + u.x * MIN_ROD / 2, y: m.y + u.y * MIN_ROD / 2, z: m.z + u.z * MIN_ROD / 2 };
+    }
     const poly = E(`IFCPOLYLINE((${pt(a)},${pt(b)}))`);
     return E(`IFCSWEPTDISKSOLID(${poly},${real(r)},$,${ifc4 ? '$,$' : '0.,1.'})`);
   };

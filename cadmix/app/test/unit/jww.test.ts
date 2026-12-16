@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { createDocument } from '../../src/core/doc';
 import { addEntity, drawLayerId } from '../../src/core/entities';
 import { routePipe } from '../../src/core/pipe';
-import { exportJww, sjis } from '../../src/formats/jww';
+import { ArchiveWriter, exportJww, sjis } from '../../src/formats/jww';
 import type { CadmixDocument } from '../../src/core/types';
 
 const P = (x: number, y: number) => ({ x, y });
@@ -129,5 +129,17 @@ describe('JWW 書き出し', () => {
     const v = new DataView(r.bytes.buffer);
     const at = find(r.bytes, newClass('CDataSen'));
     expect(v.getUint16(at - 2, true)).toBe(50_004);
+  });
+  test('クラスの番号が 0x7FFF 以上になったら、0x7FFF の後に 4 バイトで番号を書く（MFC の決まり）', () => {
+    const w = new ArchiveWriter();
+    w.objectTag('A');
+    for (let i = 0; i < 40_000; i++) w.objectTag('B');
+    w.objectTag('C'); // クラス C は 40004 番、物は 40005 番
+    w.objectTag('C');
+    const b = w.result();
+    const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    expect(b.length).toBeGreaterThan(6);
+    expect(v.getUint16(b.length - 6, true)).toBe(0x7fff);
+    expect(v.getUint32(b.length - 4, true)).toBe((0x80000000 | 40004) >>> 0);
   });
 });

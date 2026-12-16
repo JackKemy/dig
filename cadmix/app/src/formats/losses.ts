@@ -1,0 +1,58 @@
+// 書き出す形式ごとに、欠ける（形が変わる）情報を、図面にある物だけ数えて知らせる（画面 S12 で保存の前に見せる）
+import type { CadmixDocument } from '../core/types';
+import { isRiser } from '../core/pipe';
+import { sjis } from './jww';
+
+export type ExportFormat = 'dxf-r12' | 'dxf-r2018' | 'jww' | 'ifc4' | 'ifc2x3';
+export type LossItem = { level: 'warning' | 'info'; text: string; count?: number };
+
+/** Shift_JIS にない文字の数（DXF R12・JWW で ? になる）。名前と文字の全部を数える */
+function nonSjis(doc: CadmixDocument, withNames: boolean): number {
+  const c = { replaced: 0 };
+  for (const l of doc.layers) sjis(l.name, c);
+  for (const e of Object.values(doc.entities)) if (e.kind === 'text') sjis(e.text, c);
+  if (withNames) { sjis(doc.project.name, c); for (const s of doc.sheets) sjis(s.name, c); }
+  return c.replaced;
+}
+
+export function exportLosses(doc: CadmixDocument, format: ExportFormat): LossItem[] {
+  const out: LossItem[] = [];
+  const add = (level: LossItem['level'], text: string, count?: number) => out.push({ level, text, count });
+  const mep = Object.values(doc.mep);
+  const segs = mep.filter((e) => e.kind === 'segment');
+  const nSeg = segs.length, nFit = mep.length - nSeg;
+  const risers = segs.filter((s) => s.kind === 'segment' && isRiser(s)).length;
+  const ents = Object.values(doc.entities);
+  const dims = ents.filter((e) => e.kind === 'dim').length;
+  const polys = ents.filter((e) => e.kind === 'polyline').length;
+  const links = Object.values(doc.ports).filter((p) => p.connectedTo).length / 2;
+
+  if (format === 'dxf-r12' || format === 'dxf-r2018') {
+    if (nSeg) add('info', `管・継手は線・点と文字になります。管径・材料・高さはおまけ情報に入れるので、CAD MIX で開けば配管に戻せます（管 ${nSeg} 本・継手 ${nFit} 個）`, nSeg);
+    if (risers) add('info', `立て管は平面の丸で書きます（${risers} 本）。高さはおまけ情報だけに入ります`, risers);
+    if (dims) add('warning', `寸法は線と文字に分けて書きます（${dims} 個）。相手の CAD では寸法として直せません`, dims);
+    if (format === 'dxf-r12') {
+      const n = nonSjis(doc, false);
+      if (n) add('warning', `Shift_JIS にない文字を「?」にします（${n} 文字）`, n);
+    }
+    return out;
+  }
+
+  if (format === 'jww') {
+    if (nSeg) add('warning', `管径・材料・高さは文字だけになり、CAD MIX で配管に戻せません（管 ${nSeg} 本・継手 ${nFit} 個）。戻したい時は .cadmix か DXF で保存してください`, nSeg);
+    if (dims) add('warning', `寸法は線と文字に分けて書きます（${dims} 個）。相手の CAD では寸法として直せません`, dims);
+    const n = nonSjis(doc, true);
+    if (n) add('warning', `Shift_JIS にない文字を「?」にします（${n} 文字）`, n);
+    if (doc.layers.length > 256) add('warning', `Jw_cad のレイヤーは 256 までなので、超えた ${doc.layers.length - 256} 個は最後のレイヤー（F-F）にまとめます`, doc.layers.length - 256);
+    if (polys) add('info', `折れ線は1本ずつの線に分けます（${polys} 本）`, polys);
+    if (nSeg || ents.length) add('info', '色は Jw_cad の線色 1〜8 の近い色に、線の種類は近い線種になります');
+    return out;
+  }
+
+  // IFC
+  if (ents.length) add('warning', `線・円・文字・寸法など（${ents.length} 個）は入りません。IFC には管と継手だけを入れます`, ents.length);
+  if (nSeg) add('info', `管 ${nSeg} 本・継手 ${nFit} 個・つながり ${links} か所を、形・接続口・系統つきで出します`, nSeg);
+  else if (ents.length) add('warning', '管がありません。IFC には管と継手だけが入るので、中身のないファイルになります');
+  if (format === 'ifc2x3' && nSeg) add('info', 'IFC2x3 では、管と継手を IfcFlowSegment・IfcFlowFitting（管の型つき）として出します');
+  return out;
+}

@@ -1,0 +1,1914 @@
+  0
+SECTION
+  2
+HEADER
+  9
+$ACADVER
+  1
+AC1032
+  9
+$ACADMAINTVER
+ 70
+105
+  9
+$DWGCODEPAGE
+  3
+ANSI_932
+  9
+$INSBASE
+ 10
+0
+ 20
+0
+ 30
+0
+  9
+$LTSCALE
+ 40
+50
+  9
+$TEXTSIZE
+ 40
+125
+  9
+$TEXTSTYLE
+  7
+Standard
+  9
+$CLAYER
+  8
+0
+  9
+$INSUNITS
+ 70
+4
+  9
+$MEASUREMENT
+ 70
+1
+  9
+$HANDSEED
+  5
+3C
+  0
+ENDSEC
+  0
+SECTION
+  2
+CLASSES
+  0
+CLASS
+  1
+ACDBDICTIONARYWDFLT
+  2
+AcDbDictionaryWithDefault
+  3
+ObjectDBX Classes
+ 90
+0
+ 91
+1
+280
+0
+281
+0
+  0
+CLASS
+  1
+ACDBPLACEHOLDER
+  2
+AcDbPlaceHolder
+  3
+ObjectDBX Classes
+ 90
+0
+ 91
+1
+280
+0
+281
+0
+  0
+CLASS
+  1
+LAYOUT
+  2
+AcDbLayout
+  3
+ObjectDBX Classes
+ 90
+0
+ 91
+1
+280
+0
+281
+0
+  0
+ENDSEC
+  0
+SECTION
+  2
+TABLES
+  0
+TABLE
+  2
+VPORT
+  5
+8
+330
+0
+100
+AcDbSymbolTable
+ 70
+1
+  0
+VPORT
+  5
+14
+330
+8
+100
+AcDbSymbolTableRecord
+100
+AcDbViewportTableRecord
+  2
+*Active
+ 70
+0
+ 10
+0
+ 20
+0
+ 11
+1
+ 21
+1
+ 12
+0
+ 22
+0
+ 13
+0
+ 23
+0
+ 14
+10
+ 24
+10
+ 15
+10
+ 25
+10
+ 16
+0
+ 26
+0
+ 36
+1
+ 17
+0
+ 27
+0
+ 37
+0
+ 40
+5000
+ 41
+1.5
+ 42
+50
+ 43
+0
+ 44
+0
+ 50
+0
+ 51
+0
+ 71
+0
+ 72
+1000
+ 73
+1
+ 74
+3
+ 75
+0
+ 76
+0
+ 77
+0
+ 78
+0
+281
+0
+ 65
+1
+146
+0
+  0
+ENDTAB
+  0
+TABLE
+  2
+LTYPE
+  5
+9
+330
+0
+100
+AcDbSymbolTable
+ 70
+6
+  0
+LTYPE
+  5
+15
+330
+9
+100
+AcDbSymbolTableRecord
+100
+AcDbLinetypeTableRecord
+  2
+ByBlock
+ 70
+0
+  3
+
+ 72
+65
+ 73
+0
+ 40
+0
+  0
+LTYPE
+  5
+16
+330
+9
+100
+AcDbSymbolTableRecord
+100
+AcDbLinetypeTableRecord
+  2
+ByLayer
+ 70
+0
+  3
+
+ 72
+65
+ 73
+0
+ 40
+0
+  0
+LTYPE
+  5
+17
+330
+9
+100
+AcDbSymbolTableRecord
+100
+AcDbLinetypeTableRecord
+  2
+Continuous
+ 70
+0
+  3
+Solid line
+ 72
+65
+ 73
+0
+ 40
+0
+  0
+LTYPE
+  5
+18
+330
+9
+100
+AcDbSymbolTableRecord
+100
+AcDbLinetypeTableRecord
+  2
+DASHED
+ 70
+0
+  3
+__ __ __
+ 72
+65
+ 73
+2
+ 40
+6
+ 49
+4
+ 74
+0
+ 49
+-2
+ 74
+0
+  0
+LTYPE
+  5
+19
+330
+9
+100
+AcDbSymbolTableRecord
+100
+AcDbLinetypeTableRecord
+  2
+DOT
+ 70
+0
+  3
+. . . .
+ 72
+65
+ 73
+2
+ 40
+1.5
+ 49
+0
+ 74
+0
+ 49
+-1.5
+ 74
+0
+  0
+LTYPE
+  5
+1A
+330
+9
+100
+AcDbSymbolTableRecord
+100
+AcDbLinetypeTableRecord
+  2
+DASHDOT
+ 70
+0
+  3
+__ . __ .
+ 72
+65
+ 73
+4
+ 40
+9
+ 49
+6
+ 74
+0
+ 49
+-1.5
+ 74
+0
+ 49
+0
+ 74
+0
+ 49
+-1.5
+ 74
+0
+  0
+ENDTAB
+  0
+TABLE
+  2
+LAYER
+  5
+A
+330
+0
+100
+AcDbSymbolTable
+ 70
+8
+  0
+LAYER
+  5
+1B
+330
+A
+100
+AcDbSymbolTableRecord
+100
+AcDbLayerTableRecord
+  2
+0
+ 70
+0
+ 62
+7
+  6
+Continuous
+370
+-3
+390
+5
+  0
+LAYER
+  5
+1C
+330
+A
+100
+AcDbSymbolTableRecord
+100
+AcDbLayerTableRecord
+  2
+下図
+ 70
+4
+ 62
+8
+  6
+Continuous
+370
+-3
+390
+5
+  0
+LAYER
+  5
+1D
+330
+A
+100
+AcDbSymbolTableRecord
+100
+AcDbLayerTableRecord
+  2
+作図
+ 70
+0
+ 62
+7
+  6
+Continuous
+370
+-3
+390
+5
+  0
+LAYER
+  5
+1E
+330
+A
+100
+AcDbSymbolTableRecord
+100
+AcDbLayerTableRecord
+  2
+給水
+ 70
+0
+ 62
+5
+  6
+Continuous
+370
+-3
+390
+5
+  0
+LAYER
+  5
+1F
+330
+A
+100
+AcDbSymbolTableRecord
+100
+AcDbLayerTableRecord
+  2
+給湯
+ 70
+0
+ 62
+1
+  6
+DASHED
+370
+-3
+390
+5
+  0
+LAYER
+  5
+20
+330
+A
+100
+AcDbSymbolTableRecord
+100
+AcDbLayerTableRecord
+  2
+排水
+ 70
+0
+ 62
+30
+  6
+Continuous
+370
+-3
+390
+5
+  0
+LAYER
+  5
+21
+330
+A
+100
+AcDbSymbolTableRecord
+100
+AcDbLayerTableRecord
+  2
+通気
+ 70
+0
+ 62
+6
+  6
+DOT
+370
+-3
+390
+5
+  0
+LAYER
+  5
+22
+330
+A
+100
+AcDbSymbolTableRecord
+100
+AcDbLayerTableRecord
+  2
+雨水
+ 70
+0
+ 62
+4
+  6
+DASHDOT
+370
+-3
+390
+5
+  0
+ENDTAB
+  0
+TABLE
+  2
+STYLE
+  5
+B
+330
+0
+100
+AcDbSymbolTable
+ 70
+1
+  0
+STYLE
+  5
+13
+330
+B
+100
+AcDbSymbolTableRecord
+100
+AcDbTextStyleTableRecord
+  2
+Standard
+ 70
+0
+ 40
+0
+ 41
+1
+ 50
+0
+ 71
+0
+ 42
+125
+  3
+msgothic.ttc
+  4
+
+  0
+ENDTAB
+  0
+TABLE
+  2
+VIEW
+  5
+C
+330
+0
+100
+AcDbSymbolTable
+ 70
+0
+  0
+ENDTAB
+  0
+TABLE
+  2
+UCS
+  5
+D
+330
+0
+100
+AcDbSymbolTable
+ 70
+0
+  0
+ENDTAB
+  0
+TABLE
+  2
+APPID
+  5
+E
+330
+0
+100
+AcDbSymbolTable
+ 70
+2
+  0
+APPID
+  5
+23
+330
+E
+100
+AcDbSymbolTableRecord
+100
+AcDbRegAppTableRecord
+  2
+ACAD
+ 70
+0
+  0
+APPID
+  5
+24
+330
+E
+100
+AcDbSymbolTableRecord
+100
+AcDbRegAppTableRecord
+  2
+CADMIX
+ 70
+0
+  0
+ENDTAB
+  0
+TABLE
+  2
+DIMSTYLE
+  5
+F
+330
+0
+100
+AcDbSymbolTable
+ 70
+1
+100
+AcDbDimStyleTable
+ 71
+0
+  0
+DIMSTYLE
+105
+25
+330
+F
+100
+AcDbSymbolTableRecord
+100
+AcDbDimStyleTableRecord
+  2
+Standard
+ 70
+0
+340
+13
+  0
+ENDTAB
+  0
+TABLE
+  2
+BLOCK_RECORD
+  5
+10
+330
+0
+100
+AcDbSymbolTable
+ 70
+2
+  0
+BLOCK_RECORD
+  5
+11
+330
+10
+100
+AcDbSymbolTableRecord
+100
+AcDbBlockTableRecord
+  2
+*Model_Space
+340
+6
+ 70
+0
+280
+1
+281
+0
+  0
+BLOCK_RECORD
+  5
+12
+330
+10
+100
+AcDbSymbolTableRecord
+100
+AcDbBlockTableRecord
+  2
+*Paper_Space
+340
+7
+ 70
+0
+280
+1
+281
+0
+  0
+ENDTAB
+  0
+ENDSEC
+  0
+SECTION
+  2
+BLOCKS
+  0
+BLOCK
+  5
+26
+330
+11
+100
+AcDbEntity
+  8
+0
+100
+AcDbBlockBegin
+  2
+*Model_Space
+ 70
+0
+ 10
+0
+ 20
+0
+ 30
+0
+  3
+*Model_Space
+  1
+
+  0
+ENDBLK
+  5
+27
+330
+11
+100
+AcDbEntity
+  8
+0
+100
+AcDbBlockEnd
+  0
+BLOCK
+  5
+28
+330
+12
+100
+AcDbEntity
+ 67
+1
+  8
+0
+100
+AcDbBlockBegin
+  2
+*Paper_Space
+ 70
+0
+ 10
+0
+ 20
+0
+ 30
+0
+  3
+*Paper_Space
+  1
+
+  0
+ENDBLK
+  5
+29
+330
+12
+100
+AcDbEntity
+ 67
+1
+  8
+0
+100
+AcDbBlockEnd
+  0
+ENDSEC
+  0
+SECTION
+  2
+ENTITIES
+  0
+LINE
+  5
+2A
+330
+11
+100
+AcDbEntity
+  8
+排水
+100
+AcDbLine
+ 10
+0
+ 20
+0
+ 30
+0
+ 11
+3000
+ 21
+0
+ 31
+0
+1001
+CADMIX
+1002
+{
+1000
+kind=segment
+1000
+id=8aa6e406-3acb-4866-9abe-bb7614272413
+1000
+system=drain
+1000
+size=100A
+1000
+material=VP
+1000
+z=-443
+1000
+z2=-413
+1002
+}
+  0
+TEXT
+  5
+2B
+330
+11
+100
+AcDbEntity
+  8
+排水
+100
+AcDbText
+ 10
+1500
+ 20
+75
+ 30
+0
+ 40
+125
+  1
+D 100A 1/100
+ 50
+0
+  7
+Standard
+ 72
+1
+ 11
+1500
+ 21
+75
+ 31
+0
+100
+AcDbText
+1001
+CADMIX
+1002
+{
+1000
+kind=label
+1002
+}
+  0
+LINE
+  5
+2C
+330
+11
+100
+AcDbEntity
+  8
+排水
+100
+AcDbLine
+ 10
+6000
+ 20
+0
+ 30
+0
+ 11
+6000
+ 21
+3000
+ 31
+0
+1001
+CADMIX
+1002
+{
+1000
+kind=segment
+1000
+id=9c504445-15eb-42b2-b791-e7af430a0a2b
+1000
+system=drain
+1000
+size=100A
+1000
+material=VP
+1000
+z=-383
+1000
+z2=-353
+1002
+}
+  0
+TEXT
+  5
+2D
+330
+11
+100
+AcDbEntity
+  8
+排水
+100
+AcDbText
+ 10
+5925
+ 20
+1500
+ 30
+0
+ 40
+125
+  1
+D 100A 1/100
+ 50
+90
+  7
+Standard
+ 72
+1
+ 11
+5925
+ 21
+1500
+ 31
+0
+100
+AcDbText
+1001
+CADMIX
+1002
+{
+1000
+kind=label
+1002
+}
+  0
+CIRCLE
+  5
+2E
+330
+11
+100
+AcDbEntity
+  8
+排水
+100
+AcDbCircle
+ 10
+6000
+ 20
+3000
+ 30
+0
+ 40
+57
+1001
+CADMIX
+1002
+{
+1000
+kind=segment
+1000
+id=8dff3ac9-4f1e-4194-8ac3-8b3ea3ec9f7f
+1000
+system=drain
+1000
+size=100A
+1000
+material=VP
+1000
+z=-353
+1000
+z2=-53
+1002
+}
+  0
+TEXT
+  5
+2F
+330
+11
+100
+AcDbEntity
+  8
+排水
+100
+AcDbText
+ 10
+6094.5
+ 20
+2937.5
+ 30
+0
+ 40
+125
+  1
+D 100A
+ 50
+0
+  7
+Standard
+100
+AcDbText
+1001
+CADMIX
+1002
+{
+1000
+kind=label
+1002
+}
+  0
+LINE
+  5
+30
+330
+11
+100
+AcDbEntity
+  8
+排水
+100
+AcDbLine
+ 10
+3000
+ 20
+0
+ 30
+0
+ 11
+3000
+ 21
+2000
+ 31
+0
+1001
+CADMIX
+1002
+{
+1000
+kind=segment
+1000
+id=8dc4c3de-9b93-4c74-b800-767316de222d
+1000
+system=drain
+1000
+size=75A
+1000
+material=VP
+1000
+z=-413
+1000
+z2=-393
+1002
+}
+  0
+TEXT
+  5
+31
+330
+11
+100
+AcDbEntity
+  8
+排水
+100
+AcDbText
+ 10
+2925
+ 20
+1000
+ 30
+0
+ 40
+125
+  1
+D 75A 1/100
+ 50
+90
+  7
+Standard
+ 72
+1
+ 11
+2925
+ 21
+1000
+ 31
+0
+100
+AcDbText
+1001
+CADMIX
+1002
+{
+1000
+kind=label
+1002
+}
+  0
+LINE
+  5
+32
+330
+11
+100
+AcDbEntity
+  8
+排水
+100
+AcDbLine
+ 10
+3000
+ 20
+0
+ 30
+0
+ 11
+6000
+ 21
+0
+ 31
+0
+1001
+CADMIX
+1002
+{
+1000
+kind=segment
+1000
+id=74acd3da-afaa-46d0-b46b-58da59e669b3
+1000
+system=drain
+1000
+size=100A
+1000
+material=VP
+1000
+z=-413
+1000
+z2=-383
+1002
+}
+  0
+TEXT
+  5
+33
+330
+11
+100
+AcDbEntity
+  8
+排水
+100
+AcDbText
+ 10
+4500
+ 20
+75
+ 30
+0
+ 40
+125
+  1
+D 100A 1/100
+ 50
+0
+  7
+Standard
+ 72
+1
+ 11
+4500
+ 21
+75
+ 31
+0
+100
+AcDbText
+1001
+CADMIX
+1002
+{
+1000
+kind=label
+1002
+}
+  0
+POINT
+  5
+34
+330
+11
+100
+AcDbEntity
+  8
+排水
+100
+AcDbPoint
+ 10
+6000
+ 20
+0
+ 30
+0
+1001
+CADMIX
+1002
+{
+1000
+kind=fitting
+1000
+id=c62ec9af-2528-4d8d-ad4e-ee5474029ef9
+1000
+type=elbow90
+1000
+system=drain
+1000
+size=100A
+1000
+material=VP
+1000
+z=-383
+1002
+}
+  0
+POINT
+  5
+35
+330
+11
+100
+AcDbEntity
+  8
+排水
+100
+AcDbPoint
+ 10
+6000
+ 20
+3000
+ 30
+0
+1001
+CADMIX
+1002
+{
+1000
+kind=fitting
+1000
+id=91f89650-029a-493b-bded-e75523ac6236
+1000
+type=elbow90
+1000
+system=drain
+1000
+size=100A
+1000
+material=VP
+1000
+z=-353
+1002
+}
+  0
+POINT
+  5
+36
+330
+11
+100
+AcDbEntity
+  8
+排水
+100
+AcDbPoint
+ 10
+3000
+ 20
+0
+ 30
+0
+1001
+CADMIX
+1002
+{
+1000
+kind=fitting
+1000
+id=0e37c231-f5a5-4ee7-8a53-131034e09f86
+1000
+type=tee
+1000
+system=drain
+1000
+size=100Ax75A
+1000
+material=VP
+1000
+z=-413
+1002
+}
+  0
+LINE
+  5
+37
+330
+11
+100
+AcDbEntity
+  8
+作図
+100
+AcDbLine
+ 10
+-500
+ 20
+-800
+ 30
+0
+ 11
+7000
+ 21
+-800
+ 31
+0
+  0
+LINE
+  5
+38
+330
+11
+100
+AcDbEntity
+  8
+作図
+100
+AcDbLine
+ 10
+7000
+ 20
+-800
+ 30
+0
+ 11
+7000
+ 21
+4000
+ 31
+0
+  0
+LINE
+  5
+39
+330
+11
+100
+AcDbEntity
+  8
+作図
+100
+AcDbLine
+ 10
+7000
+ 20
+4000
+ 30
+0
+ 11
+-500
+ 21
+4000
+ 31
+0
+  0
+TEXT
+  5
+3A
+330
+11
+100
+AcDbEntity
+  8
+作図
+100
+AcDbText
+ 10
+5300
+ 20
+3400
+ 30
+0
+ 40
+150
+  1
+大便器
+ 50
+0
+  7
+Standard
+100
+AcDbText
+  0
+TEXT
+  5
+3B
+330
+11
+100
+AcDbEntity
+  8
+作図
+100
+AcDbText
+ 10
+2600
+ 20
+2200
+ 30
+0
+ 40
+150
+  1
+洗面器
+ 50
+0
+  7
+Standard
+100
+AcDbText
+  0
+ENDSEC
+  0
+SECTION
+  2
+OBJECTS
+  0
+DICTIONARY
+  5
+1
+330
+0
+100
+AcDbDictionary
+281
+1
+  3
+ACAD_GROUP
+350
+2
+  3
+ACAD_LAYOUT
+350
+3
+  3
+ACAD_PLOTSTYLENAME
+350
+4
+  0
+DICTIONARY
+  5
+2
+102
+{ACAD_REACTORS
+330
+1
+102
+}
+330
+1
+100
+AcDbDictionary
+281
+1
+  0
+DICTIONARY
+  5
+3
+102
+{ACAD_REACTORS
+330
+1
+102
+}
+330
+1
+100
+AcDbDictionary
+281
+1
+  3
+Layout1
+350
+7
+  3
+Model
+350
+6
+  0
+ACDBDICTIONARYWDFLT
+  5
+4
+102
+{ACAD_REACTORS
+330
+1
+102
+}
+330
+1
+100
+AcDbDictionary
+281
+1
+  3
+Normal
+350
+5
+100
+AcDbDictionaryWithDefault
+340
+5
+  0
+ACDBPLACEHOLDER
+  5
+5
+102
+{ACAD_REACTORS
+330
+4
+102
+}
+330
+4
+  0
+LAYOUT
+  5
+6
+102
+{ACAD_REACTORS
+330
+3
+102
+}
+330
+3
+100
+AcDbPlotSettings
+  1
+
+  2
+none_device
+  4
+
+  6
+
+ 40
+0
+ 41
+0
+ 42
+0
+ 43
+0
+ 44
+0
+ 45
+0
+ 46
+0
+ 47
+0
+ 48
+0
+ 49
+0
+140
+0
+141
+0
+142
+1
+143
+1
+ 70
+688
+ 72
+1
+ 73
+0
+ 74
+5
+  7
+
+ 75
+16
+ 76
+0
+ 77
+2
+ 78
+300
+147
+1
+148
+0
+149
+0
+100
+AcDbLayout
+  1
+Model
+ 70
+1
+ 71
+0
+ 10
+0
+ 20
+0
+ 11
+420
+ 21
+297
+ 12
+0
+ 22
+0
+ 32
+0
+ 14
+0
+ 24
+0
+ 34
+0
+ 15
+0
+ 25
+0
+ 35
+0
+146
+0
+ 13
+0
+ 23
+0
+ 33
+0
+ 16
+1
+ 26
+0
+ 36
+0
+ 17
+0
+ 27
+1
+ 37
+0
+ 76
+0
+330
+11
+  0
+LAYOUT
+  5
+7
+102
+{ACAD_REACTORS
+330
+3
+102
+}
+330
+3
+100
+AcDbPlotSettings
+  1
+
+  2
+none_device
+  4
+
+  6
+
+ 40
+0
+ 41
+0
+ 42
+0
+ 43
+0
+ 44
+0
+ 45
+0
+ 46
+0
+ 47
+0
+ 48
+0
+ 49
+0
+140
+0
+141
+0
+142
+1
+143
+1
+ 70
+688
+ 72
+1
+ 73
+0
+ 74
+5
+  7
+
+ 75
+16
+ 76
+0
+ 77
+2
+ 78
+300
+147
+1
+148
+0
+149
+0
+100
+AcDbLayout
+  1
+Layout1
+ 70
+1
+ 71
+1
+ 10
+0
+ 20
+0
+ 11
+420
+ 21
+297
+ 12
+0
+ 22
+0
+ 32
+0
+ 14
+0
+ 24
+0
+ 34
+0
+ 15
+0
+ 25
+0
+ 35
+0
+146
+0
+ 13
+0
+ 23
+0
+ 33
+0
+ 16
+1
+ 26
+0
+ 36
+0
+ 17
+0
+ 27
+1
+ 37
+0
+ 76
+0
+330
+12
+  0
+ENDSEC
+  0
+EOF

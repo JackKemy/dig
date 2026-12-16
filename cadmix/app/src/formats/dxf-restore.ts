@@ -9,7 +9,7 @@ import { createDocument } from '../core/doc';
 import { Draft } from '../core/draft';
 import { newId } from '../core/ids';
 import { entityProblem } from '../core/entities';
-import { SIZES, TOL } from '../core/catalog';
+import { SIZES, SYSTEM_DEFS, TOL } from '../core/catalog';
 import { readDxf, xdataOf, type DxfRaw } from './dxf-import';
 
 export type RestoreReport = {
@@ -33,7 +33,6 @@ function kv(items: string[]): Record<string, string> {
   for (const s of items) { const i = s.indexOf('='); if (i > 0) o[s.slice(0, i).trim()] = s.slice(i + 1).trim(); }
   return o;
 }
-const cadmixKind = (e: DxfRaw) => { const x = xdataOf(e); return x ? kv(x).kind ?? null : null; };
 
 /** CAD MIX の管が入った DXF か（おまけ情報 kind=segment がある） */
 export function hasCadmixPipes(bytes: Uint8Array): boolean {
@@ -45,8 +44,29 @@ const numOf = (e: DxfRaw, code: number) => { const v = e.g.find(([c]) => c === c
 const strOf = (e: DxfRaw, code: number, def = '') => e.g.find(([c]) => c === code)?.[1].trim() ?? def;
 const key = (p: Vec3) => `${Math.round(p.x * 100)},${Math.round(p.y * 100)},${Math.round(p.z * 100)}`;
 
+/** 管のおまけ情報を読む。戻せない時は理由 */
+type SegInfo = { system: SystemKind; size: string; material: string; start: Vec3; end: Vec3 };
+function segInfo(e: DxfRaw, a: Record<string, string>): SegInfo | string {
+  if (!a.system || !Object.hasOwn(SYSTEM_DEFS, a.system)) return '系統の分からない管';
+  const z = Number(a.z ?? 0), z2 = Number(a.z2 ?? a.z ?? 0);
+  if (!SIZES.includes(a.size as (typeof SIZES)[number]) || !Number.isFinite(z) || !Number.isFinite(z2)) return '管径・高さの読めない管';
+  let start: Vec3, end: Vec3;
+  if (e.type === 'LINE') { start = { x: numOf(e, 10), y: numOf(e, 20), z }; end = { x: numOf(e, 11), y: numOf(e, 21), z: z2 }; }
+  else if (e.type === 'CIRCLE') { start = { x: numOf(e, 10), y: numOf(e, 20), z }; end = { x: numOf(e, 10), y: numOf(e, 20), z: z2 }; }
+  else return '管の形でない図形';
+  if (Math.hypot(end.x - start.x, end.y - start.y, end.z - start.z) <= TOL) return '長さ0の管';
+  return { system: a.system as SystemKind, size: a.size!, material: a.material || 'VP', start, end };
+}
+export const RESTORE_KEPT = '配管に戻せず線のまま残した管';
+
 export function openCadmixDxf(bytes: Uint8Array, fileName: string): { doc: CadmixDocument; report: RestoreReport } {
-  const rd = readDxf(bytes, {}, (e) => { const k = cadmixKind(e); return k === null; });
+  // CAD MIX の印のある図形は配管に戻す。ただし管の印なのに戻せない物は、線・円のまま残す（消さない）
+  const rd = readDxf(bytes, {}, (e) => {
+    const x = xdataOf(e);
+    if (!x) return true;
+    const a = kv(x);
+    return a.kind === 'segment' && typeof segInfo(e, a) === 'string';
+  });
   const name = fileName.replace(/\.dxf$/i, '').trim() || '無題の物件';
   const d = new Draft(createDocument(name));
   const out = d.doc;
@@ -94,23 +114,21 @@ export function openCadmixDxf(bytes: Uint8Array, fileName: string): { doc: Cadmi
     if (!x) continue;
     const a = kv(x);
     if (a.kind === 'label') continue;
-    const sys = sysOf(a.system);
-    if (!sys) { skip('系統の分からない管'); continue; }
-    const z = Number(a.z ?? 0), z2 = Number(a.z2 ?? a.z ?? 0);
     if (a.kind === 'segment') {
-      if (!SIZES.includes(a.size as (typeof SIZES)[number]) || !Number.isFinite(z) || !Number.isFinite(z2)) { skip('管径・高さの読めない管'); continue; }
-      let start: Vec3, end: Vec3;
-      if (e.type === 'LINE') { start = { x: numOf(e, 10), y: numOf(e, 20), z }; end = { x: numOf(e, 11), y: numOf(e, 21), z: z2 }; }
-      else if (e.type === 'CIRCLE') { start = { x: numOf(e, 10), y: numOf(e, 20), z }; end = { x: numOf(e, 10), y: numOf(e, 20), z: z2 }; }
-      else { skip('管の形でない図形'); continue; }
-      if (Math.hypot(end.x - start.x, end.y - start.y, end.z - start.z) <= TOL) { skip('長さ0の管'); continue; }
+      const info = segInfo(e, a);
+      const sys = typeof info === 'string' ? null : sysOf(info.system);
+      if (typeof info === 'string' || !sys) { skip(RESTORE_KEPT); continue; } // 線・円として上で入れた
+      const { start, end, size, material } = info;
       const id = newId();
-      const ps = port(id, start, a.size!), pe = port(id, end, a.size!);
-      const seg: PipeSegment = { id, kind: 'segment', systemId: sys.id, sheetId, start, end, size: a.size!, material: a.material || 'VP', portIds: [ps.id, pe.id] };
+      const ps = port(id, start, size), pe = port(id, end, size);
+      const seg: PipeSegment = { id, kind: 'segment', systemId: sys.id, sheetId, start, end, size, material, portIds: [ps.id, pe.id] };
       d.addMep(seg);
       for (const p of [ps, pe]) { segOfPort.set(p.id, seg); const k = key(p.at); ends.set(k, [...(ends.get(k) ?? []), p]); }
       report.segments++;
     } else if (a.kind === 'fitting') {
+      const sys = sysOf(a.system);
+      const z = Number(a.z ?? 0);
+      if (!sys) { skip('読めない継手'); continue; }
       const type = a.type as FittingType;
       if (e.type !== 'POINT' || !FITTING_TYPES.includes(type) || !Number.isFinite(z)) { skip('読めない継手'); continue; }
       fittingsRaw.push({ at: { x: numOf(e, 10), y: numOf(e, 20), z }, type, sizes: (a.size ?? '').split('x').filter(Boolean), material: a.material || 'VP', systemId: sys.id });
