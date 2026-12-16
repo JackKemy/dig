@@ -1,17 +1,29 @@
-import type { CadmixDocument } from './types';
-import { FITTING_NAMES, SIZES } from './catalog';
+import type { CadmixDocument, SystemKind } from './types';
+import { FITTING_NAMES, SIZES, SYSTEM_DEFS } from './catalog';
 import { dist3 } from './geom';
 
-export type TakeoffRow = { kind: string; size: string; material: string; qty: number; unit: 'm' | '個' };
+export type TakeoffRow = { system?: string; kind: string; size: string; material: string; qty: number; unit: 'm' | '個' };
 
 /**
  * 材料を拾う。直管は管径・材質ごとに長さ（m・小数2桁）、継手は種類・管径・材質ごとに個数。
- * 長さは管の中心線どうしの長さ（継手の差し込み分は引かない）。差し引きの決まりは後で会社に合わせる。
+ * 長さは管の中心線どうしの長さ（立て管も入る。継手の差し込み分は引かない）。差し引きの決まりは後で会社に合わせる。
+ * bySystem：系統ごとに分ける（給水・給湯・排水・通気・雨水の順）
  */
-export function computeTakeoff(doc: CadmixDocument): TakeoffRow[] {
+export function computeTakeoff(doc: CadmixDocument, opts: { bySystem?: boolean } = {}): TakeoffRow[] {
+  const kinds = Object.keys(SYSTEM_DEFS) as SystemKind[];
+  const sysKind = (id: string) => doc.systems.find((s) => s.id === id)?.kind ?? 'drain';
+  const groups = opts.bySystem ? kinds.map((k) => [k]) : [kinds];
+  return groups.flatMap((ks) => {
+    const rows = takeoffOf(doc, (systemId) => ks.includes(sysKind(systemId)));
+    return opts.bySystem ? rows.map((r) => ({ system: SYSTEM_DEFS[ks[0]!].name, ...r })) : rows;
+  });
+}
+
+function takeoffOf(doc: CadmixDocument, use: (systemId: string) => boolean): TakeoffRow[] {
   const pipes = new Map<string, number>();
   const fittings = new Map<string, number>();
   for (const e of Object.values(doc.mep)) {
+    if (!use(e.systemId)) continue;
     if (e.kind === 'segment') {
       const k = `${e.size}\t${e.material}`;
       pipes.set(k, (pipes.get(k) ?? 0) + dist3(e.start, e.end));

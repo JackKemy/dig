@@ -6,7 +6,7 @@ import {
   ArrowRightToLine, RotateCw, Ruler, Save, Scissors, Trash2, TrendingDown, Type, Undo2, Waypoints,
 } from 'lucide-preact';
 import { IconButton, Button } from '../ui/components/Button';
-import { NumberField, Select, TextField } from '../ui/components/Field';
+import { Checkbox, NumberField, Select, TextField } from '../ui/components/Field';
 import { CommandLine, Empty, Panel, StatusBar, Tabs, ToolGroup, Toolbar } from '../ui/components/Layout';
 import { PropertyTable, ResultList, TakeoffTable, type PropRow } from '../ui/components/Data';
 import { Dialog, useToast } from '../ui/components/Overlay';
@@ -16,6 +16,7 @@ import { invertAt, slopeText } from '../core/slope';
 import { checkCorner, routePipe, setProps, withZ, RouteError, type PropChange, type RoutePoint } from '../core/pipe';
 import { computeTakeoff } from '../core/takeoff';
 import { checkConnections } from '../core/check';
+import { takeoffXlsx } from '../formats/xlsx';
 import { pickAt, rectSelect, snapCandidates } from '../core/pick';
 import { changeLayer, drawLayerId, entityBox, setText } from '../core/entities';
 import { addLayer, setLayer } from '../core/layers';
@@ -489,7 +490,9 @@ export function App() {
   };
 
   // ---------- 右の箱 ----------
+  const [bySystem, setBySystem] = useState(false);
   const takeoff = useMemo(() => computeTakeoff(doc), [doc]);
+  const takeoffShown = useMemo(() => (bySystem ? computeTakeoff(doc, { bySystem: true }) : takeoff), [doc, bySystem, takeoff]);
   const checks = useMemo(() => checkConnections(doc), [doc]);
   const nProblems = checks.filter((c) => c.level !== 'info').length;
   /** 確認の項目から図へ：その物を選んで、画面の真ん中に持ってくる */
@@ -709,11 +712,13 @@ export function App() {
             ) },
             { id: 'takeoff', title: `材料表（${takeoff.length}）`, content: (
               <Panel title="材料表（図面全体）">
-                <TakeoffTable caption="材料表" rows={takeoff} />
+                <Checkbox label="系統ごとに分ける" checked={bySystem} onChange={setBySystem} />
+                <TakeoffTable caption="材料表" rows={takeoffShown} />
                 <div class="panel-actions">
                   <Button size="sm" disabled={!takeoff.length} onClick={() => download(`${fileBase}_材料表.csv`, takeoffCsv(takeoff), 'text/csv')}>CSV で保存</Button>
+                  <Button size="sm" disabled={!takeoff.length} onClick={() => download(`${fileBase}_材料表.xlsx`, takeoffXlsx(doc), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')}>Excel で保存</Button>
                 </div>
-                <p class="panel-note">直管の長さは管の中心線の長さです（継手の差し込み分は引いていません）。</p>
+                <p class="panel-note">直管の長さは管の中心線の長さです（立て管も入ります。継手の差し込み分は引いていません）。Excel には「材料表」と「系統別」の2枚のシートが入ります。</p>
               </Panel>
             ) },
           ]} />

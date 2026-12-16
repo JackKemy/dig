@@ -1,7 +1,9 @@
 // M3 の機能：立て管・枝分かれ・勾配・確認・伸縮・Excel
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
@@ -145,4 +147,24 @@ test('X でトリミング、E で伸ばす（元に戻せる）', async ({ page
   await page.getByRole('button', { name: /元に戻す/ }).click();
   await page.getByRole('button', { name: /元に戻す/ }).click();
   await expect(page.getByRole('button', { name: /やり直す/ })).toBeEnabled();
+});
+
+test('材料表：系統ごとに分けられ、Excel で保存できる（openpyxl で開ける）', async ({ page }) => {
+  await enter(page, '0,0', '@2000,0');
+  await cmd(page).press('Enter');
+  await page.getByLabel('系統', { exact: true }).selectOption('supply');
+  await enter(page, '20A', '0,1000', '@1500,0');
+  await cmd(page).press('Enter');
+  await takeoffTab(page).click();
+  await page.getByLabel('系統ごとに分ける').check();
+  await expect(page.getByRole('row', { name: /給水 直管 20A VP 1\.50 m/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /排水 直管 75A VP 2\.00 m/ })).toBeVisible();
+  await shot(page, 'S10-M3-takeoff');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Excel で保存' }).click()]);
+  expect(dl.suggestedFilename()).toBe('無題の物件_材料表.xlsx');
+  const file = join(mkdtempSync(join(tmpdir(), 'cadmix-')), 'a.xlsx'); // openpyxl は名前の .xlsx で形を見分ける
+  await dl.saveAs(file);
+  const r = JSON.parse(execFileSync('python3', ['-I', join(here, '..', 'check_xlsx.py'), file], { encoding: 'utf8' }));
+  expect(r.sheets).toEqual(['材料表', '系統別']);
+  expect(r.rows['系統別']).toContainEqual(['給水', '直管', '20A', 'VP', 1.5, 'm']);
 });

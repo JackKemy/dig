@@ -155,20 +155,21 @@ export function Tree({ label, nodes, onPick }: { label: string; nodes: TreeNode[
 }
 
 /* ---------- 集計表（材料表） ---------- */
-export type TakeoffRow = { kind: string; size: string; material: string; qty: number; unit: string };
+export type TakeoffRow = { system?: string; kind: string; size: string; material: string; qty: number; unit: string };
 
 export function TakeoffTable({ rows, caption }: { rows: TakeoffRow[]; caption: string }) {
   if (!rows.length) return <div class="empty">まだ配管がありません。配管を描くと、ここに材料が出ます。</div>;
+  const bySys = rows.some((r) => r.system);
   return (
     <table class="table">
       <caption class="sr-only">{caption}</caption>
-      <thead><tr><th scope="col">品名</th><th scope="col">管径</th><th scope="col">材質</th><th scope="col" class="n">数量</th><th scope="col">単位</th></tr></thead>
+      <thead><tr>{bySys && <th scope="col">系統</th>}<th scope="col">品名</th><th scope="col">管径</th><th scope="col">材質</th><th scope="col" class="n">数量</th><th scope="col">単位</th></tr></thead>
       <tbody>
         {rows.map((r, i) => (
-          <tr key={i}><td>{r.kind}</td><td class="num">{r.size}</td><td>{r.material}</td><td class="n">{r.unit === 'm' ? r.qty.toFixed(2) : r.qty}</td><td>{r.unit}</td></tr>
+          <tr key={i}>{bySys && <td>{r.system}</td>}<td>{r.kind}</td><td class="num">{r.size}</td><td>{r.material}</td><td class="n">{r.unit === 'm' ? r.qty.toFixed(2) : r.qty}</td><td>{r.unit}</td></tr>
         ))}
       </tbody>
-      <tfoot><tr><td colSpan={3}>行数</td><td class="n">{rows.length}</td><td /></tr></tfoot>
+      <tfoot><tr><td colSpan={bySys ? 4 : 3}>行数</td><td class="n">{rows.length}</td><td /></tr></tfoot>
     </table>
   );
 }
