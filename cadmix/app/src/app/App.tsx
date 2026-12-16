@@ -27,7 +27,7 @@ import { importDxf, type ImportReport } from '../formats/dxf-import';
 import { takeoffCsv } from '../formats/csv';
 import { drawOverlay, drawStatic, readColors } from '../render/draw';
 import { fitView, screenToWorld, zoomAt, type Bounds, type View } from '../render/view';
-import { parseCoord, parseHeight, snapPoint, snapToPoints } from './input';
+import { parseCoord, parseHeight, snapPoint, snapToPoints, snapToSegment } from './input';
 import { download, openCadmix, saveCadmix, type Handle } from './files';
 import { clickPoint, enterNumber, enterText, ghostFor, promptFor, usesRubber, TOOL_NAMES, type StepResult, type Tool, type ToolCtx } from './tools';
 import { clearDraft, loadDraft, saveDraft, type Draft } from './autosave';
@@ -198,10 +198,12 @@ export function App() {
   const finishRoute = () => {
     if (pts.length < 2) { setPts([]); return; }
     try {
-      const { doc: next, ids } = routePipe(doc, { points: pts, ...pipeDefaults });
+      const { doc: next, ids, attached } = routePipe(doc, { points: pts, ...pipeDefaults });
       const nSeg = ids.filter((id) => next.mep[id]!.kind === 'segment').length;
+      const nElbow = ids.filter((id) => { const e = next.mep[id]!; return e.kind === 'fitting' && e.type.startsWith('elbow'); }).length;
       commit('配管を描く', next);
-      setMessage(`配管を描きました（管 ${nSeg} 本・エルボ ${ids.length - nSeg} 個）`);
+      const joined = attached.map((a) => (a.type ? `${FITTING_NAMES[a.type]} ${a.sizes!.join('×')}` : 'そのまま')).join('・');
+      setMessage(`配管を描きました（管 ${nSeg} 本・エルボ ${nElbow} 個）${attached.length ? `。既存の管につなぎました（${joined}）` : ''}`);
     } catch (e) {
       if (e instanceof RouteError) toast('danger', e.message); else throw e;
     }
@@ -411,7 +413,15 @@ export function App() {
     if (onPt) return onPt;
     const last = EDIT_TOOLS.includes(tool) ? pts[0] : pts[pts.length - 1];
     const useAngle = snapAngle && tool !== 'circle' && tool !== 'text';
-    return snapPoint(raw, { grid: snapGrid ? GRID : undefined, last: useAngle ? last : undefined, angleStep: 45 });
+    const q = snapPoint(raw, { grid: snapGrid ? GRID : undefined, last: useAngle ? last : undefined, angleStep: 45 });
+    if (tool === 'pipe') {
+      // 同じ系統の管の近くなら、管の上に乗せる（枝を出す・管の途中で終える）
+      const sys = doc.systems.find((x) => x.kind === pipeDefaults.systemKind);
+      const lines = Object.values(doc.mep).filter((e): e is PipeSegment => e.kind === 'segment' && e.systemId === sys?.id).map((e): [Vec2, Vec2] => [e.start, e.end]);
+      const on = snapToSegment(raw, q, useAngle ? last : undefined, lines, 8 / v.scale);
+      if (on) return on;
+    }
+    return q;
   };
   const onMouseDown = (e: MouseEvent) => {
     if (!view) return;

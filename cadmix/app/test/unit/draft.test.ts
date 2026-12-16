@@ -40,6 +40,8 @@ describe('変えた物だけ複製する作り', () => {
     const all = [seg.id, line.id, text.id];
     const ops: [string, () => unknown][] = [
       ['routePipe', () => routePipe(d, { points: [{ x: 5000, y: 0 }, { x: 6000, y: 0 }, { x: 6000, y: 900 }], systemKind: 'supply', size: '20A', material: 'VP', z: 0 })],
+      ['branch (tee)', () => routePipe(d, { points: [{ x: 500, y: 0 }, { x: 500, y: -800 }], systemKind: 'drain', size: '50A', material: 'VP', z: 0 })],
+      ['continue from free end', () => routePipe(d, { points: [{ x: 0, y: 0 }, { x: -800, y: 0 }], systemKind: 'drain', size: '50A', material: 'VP', z: 0 })],
       ['setProps size', () => setProps(d, [seg.id], { size: '100A' })],
       ['setProps material', () => setProps(d, [seg.id], { material: 'HIVP' })],
       ['setProps z', () => setProps(d, [seg.id], { z: 300 })],

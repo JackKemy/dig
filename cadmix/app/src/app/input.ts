@@ -57,3 +57,33 @@ export function snapToPoints(p: Vec2, points: Vec2[], tol: number): Vec2 | null 
   }
   return best;
 }
+
+/**
+ * 管の途中に吸着する（枝を出す時）。カーソルが管の近く（tol 以内）なら管の上の点を返す。
+ * 前の点があれば「前の点からの向き（角度スナップ後）」と管が交わる点を優先する（ちょうど 90°・45° の枝になる）
+ */
+export function snapToSegment(raw: Vec2, snapped: Vec2, last: Vec2 | undefined, segs: [Vec2, Vec2][], tol: number): Vec2 | null {
+  let best: { a: Vec2; b: Vec2; d: number } | null = null;
+  for (const [a, b] of segs) {
+    const L2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+    if (!L2) continue;
+    const t = Math.max(0, Math.min(1, ((raw.x - a.x) * (b.x - a.x) + (raw.y - a.y) * (b.y - a.y)) / L2));
+    const d = Math.hypot(raw.x - (a.x + t * (b.x - a.x)), raw.y - (a.y + t * (b.y - a.y)));
+    if (d <= tol && (!best || d < best.d)) best = { a, b, d };
+  }
+  if (!best) return null;
+  const { a, b } = best;
+  if (last) {
+    const r = { x: snapped.x - last.x, y: snapped.y - last.y }, e = { x: b.x - a.x, y: b.y - a.y };
+    const den = r.x * e.y - r.y * e.x;
+    if (Math.abs(den) > 1e-9) {
+      const u = ((a.x - last.x) * e.y - (a.y - last.y) * e.x) / den;
+      const t = ((a.x - last.x) * r.y - (a.y - last.y) * r.x) / den;
+      if (t >= 0 && t <= 1 && u > 0) return { x: clean(last.x + u * r.x), y: clean(last.y + u * r.y) };
+    }
+  }
+  const L2 = e2(a, b);
+  const t = ((raw.x - a.x) * (b.x - a.x) + (raw.y - a.y) * (b.y - a.y)) / L2;
+  return { x: clean(a.x + t * (b.x - a.x)), y: clean(a.y + t * (b.y - a.y)) };
+}
+const e2 = (a: Vec2, b: Vec2) => (b.x - a.x) ** 2 + (b.y - a.y) ** 2;

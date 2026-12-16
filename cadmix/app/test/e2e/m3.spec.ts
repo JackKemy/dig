@@ -48,3 +48,24 @@ test('描く前に z を打つと、これから描く高さが変わる', async
   await enter(page, 'z-300');
   await expect(page.locator('.statusbar')).toContainText('これから描く高さを FL-300 にしました');
 });
+
+test('既存の管の途中から枝を描くとチーズが入り、材料表に出る', async ({ page }) => {
+  await enter(page, '100A', '0,0', '@6000,0');
+  await cmd(page).press('Enter');
+  await key(page, 'p');
+  await enter(page, '75A', '3000,0', '@0,2000');
+  await cmd(page).press('Enter');
+  await expect(page.locator('.statusbar')).toContainText('既存の管につなぎました（チーズ 100A×75A）');
+  await takeoffTab(page).click();
+  await expect(page.getByRole('row', { name: /チーズ 100A×75A VP 1 個/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /直管 100A VP 6\.00 m/ })).toBeVisible();
+});
+
+test('エルボの位置から描こうとすると、理由を出す', async ({ page }) => {
+  await enter(page, '0,0', '@3000,0', '@0,2000');
+  await cmd(page).press('Enter');
+  await key(page, 'p');
+  await enter(page, '3000,0', '@2000,0');
+  await cmd(page).press('Enter');
+  await expect(page.getByText('継手の位置にはつなげません')).toBeVisible();
+});

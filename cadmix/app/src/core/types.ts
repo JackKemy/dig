@@ -19,7 +19,7 @@ export interface PipeSegment {
   start: Vec3; end: Vec3; size: NominalSize; material: MaterialCode;
   portIds: [string, string];
 }
-export type FittingType = 'elbow90' | 'elbow45';
+export type FittingType = 'elbow90' | 'elbow45' | 'tee' | 'wye' | 'reducer';
 export interface Fitting {
   id: string; kind: 'fitting'; systemId: string; sheetId: string;
   type: FittingType; at: Vec3; sizes: NominalSize[]; material: MaterialCode; portIds: string[];

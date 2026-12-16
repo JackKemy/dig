@@ -23,7 +23,8 @@ export const SYSTEM_DEFS: Record<SystemKind, { name: string; mark: string; aci: 
   rain: { name: '雨水', mark: 'RD', aci: 4, lineType: 'DASHDOT' },
 };
 
-export const FITTING_NAMES = { elbow90: 'エルボ 90°', elbow45: 'エルボ 45°' } as const;
+/** 継手の名前（材料表に出す）。呼び方は会社に合わせて後で直せるよう、ここだけに書く */
+export const FITTING_NAMES = { elbow90: 'エルボ 90°', elbow45: 'エルボ 45°', tee: 'チーズ', wye: 'Y管 45°', reducer: 'レジューサ' } as const;
 
 /** 長さ・位置の許容差（mm）。比較はすべてこれを使う */
 export const TOL = 0.001;
