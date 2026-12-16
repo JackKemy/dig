@@ -44,7 +44,25 @@ export function hasCadmixPipes(bytes: Uint8Array): boolean {
 
 const numOf = (e: DxfRaw, code: number) => { const v = e.g.find(([c]) => c === code)?.[1]; const x = v === undefined ? NaN : Number(v.trim()); return Number.isFinite(x) ? x : 0; };
 const strOf = (e: DxfRaw, code: number, def = '') => e.g.find(([c]) => c === code)?.[1].trim() ?? def;
-const key = (p: Vec3) => `${Math.round(p.x * 100)},${Math.round(p.y * 100)},${Math.round(p.z * 100)}`;
+/** 同じ点とみなす距離（mm）。ほかの CAD が保存し直した時の小さな丸めのずれを吸う */
+const SAME_POINT = 0.01;
+/** 点に「同じ点の組」の名前を付ける。升目の境をまたいでも、となりの升目まで探して SAME_POINT 以内なら同じ組 */
+function pointKeys() {
+  const cells = new Map<string, { at: Vec3; k: string }[]>();
+  const cell = (x: number, y: number, z: number) => `${x},${y},${z}`;
+  let n = 0;
+  return (p: Vec3): string => {
+    const cx = Math.round(p.x / SAME_POINT), cy = Math.round(p.y / SAME_POINT), cz = Math.round(p.z / SAME_POINT);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+      for (const c of cells.get(cell(cx + dx, cy + dy, cz + dz)) ?? []) {
+        if (Math.hypot(c.at.x - p.x, c.at.y - p.y, c.at.z - p.z) <= SAME_POINT) return c.k;
+      }
+    }
+    const c = cell(cx, cy, cz), k = `${c}#${n++}`; // 同じ升目に別の組ができても名前は重ならない
+    cells.set(c, [...(cells.get(c) ?? []), { at: { ...p }, k }]);
+    return k;
+  };
+}
 
 /** 管のおまけ情報を読む。戻せない時は理由 */
 type SegInfo = { system: SystemKind; size: string; material: string; start: Vec3; end: Vec3 };
@@ -108,6 +126,7 @@ export function openCadmixDxf(bytes: Uint8Array, fileName: string): { doc: Cadmi
   // 管と継手
   const sysOf = (kind: string | undefined) => out.systems.find((s) => s.kind === (kind as SystemKind)) ?? null;
   const port = (ownerId: string, at: Vec3, size: string): Port => { const p: Port = { id: newId(), ownerId, at: { ...at }, size }; d.addPort(p); return p; };
+  const key = pointKeys();
   const ends = new Map<string, Port[]>(); // 点 → まだつながっていない管の端
   const segOfPort = new Map<string, PipeSegment>();
   const fittingsRaw: { at: Vec3; type: FittingType; sizes: string[]; material: string; systemId: string }[] = [];
