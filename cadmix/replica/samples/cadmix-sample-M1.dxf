@@ -1,0 +1,958 @@
+  0
+SECTION
+  2
+HEADER
+  9
+$ACADVER
+  1
+AC1009
+  9
+$DWGCODEPAGE
+  3
+ANSI_932
+  9
+$INSBASE
+ 10
+0
+ 20
+0
+ 30
+0
+  9
+$LTSCALE
+ 40
+50
+  9
+$TEXTSIZE
+ 40
+125
+  0
+ENDSEC
+  0
+SECTION
+  2
+TABLES
+  0
+TABLE
+  2
+LTYPE
+ 70
+4
+  0
+LTYPE
+  2
+CONTINUOUS
+ 70
+0
+  3
+Solid line
+ 72
+65
+ 73
+0
+ 40
+0
+  0
+LTYPE
+  2
+DASHED
+ 70
+0
+  3
+__ __ __
+ 72
+65
+ 73
+2
+ 40
+6
+ 49
+4
+ 49
+-2
+  0
+LTYPE
+  2
+DOT
+ 70
+0
+  3
+. . . .
+ 72
+65
+ 73
+2
+ 40
+1.5
+ 49
+0
+ 49
+-1.5
+  0
+LTYPE
+  2
+DASHDOT
+ 70
+0
+  3
+__ . __ .
+ 72
+65
+ 73
+4
+ 40
+9
+ 49
+6
+ 49
+-1.5
+ 49
+0
+ 49
+-1.5
+  0
+ENDTAB
+  0
+TABLE
+  2
+LAYER
+ 70
+7
+  0
+LAYER
+  2
+0
+ 70
+0
+ 62
+7
+  6
+CONTINUOUS
+  0
+LAYER
+  2
+‰º}
+ 70
+4
+ 62
+8
+  6
+CONTINUOUS
+  0
+LAYER
+  2
+‹‹…
+ 70
+0
+ 62
+5
+  6
+CONTINUOUS
+  0
+LAYER
+  2
+‹‹“’
+ 70
+0
+ 62
+1
+  6
+DASHED
+  0
+LAYER
+  2
+”r…
+ 70
+0
+ 62
+30
+  6
+CONTINUOUS
+  0
+LAYER
+  2
+’Ê‹C
+ 70
+0
+ 62
+6
+  6
+DOT
+  0
+LAYER
+  2
+‰J…
+ 70
+0
+ 62
+4
+  6
+DASHDOT
+  0
+ENDTAB
+  0
+TABLE
+  2
+STYLE
+ 70
+1
+  0
+STYLE
+  2
+STANDARD
+ 70
+0
+ 40
+0
+ 41
+1
+ 50
+0
+ 71
+0
+ 42
+125
+  3
+txt
+  4
+
+  0
+ENDTAB
+  0
+TABLE
+  2
+APPID
+ 70
+1
+  0
+APPID
+  2
+CADMIX
+ 70
+0
+  0
+ENDTAB
+  0
+ENDSEC
+  0
+SECTION
+  2
+BLOCKS
+  0
+ENDSEC
+  0
+SECTION
+  2
+ENTITIES
+  0
+LINE
+  8
+”r…
+ 10
+0
+ 20
+0
+ 30
+0
+ 11
+6000
+ 21
+0
+ 31
+0
+1001
+CADMIX
+1002
+{
+1000
+kind=segment
+1000
+id=b27ee46a-9256-465c-8ade-a7e6454158f7
+1000
+system=drain
+1000
+size=100A
+1000
+material=VP
+1000
+z=-300
+1000
+z2=-300
+1002
+}
+  0
+TEXT
+  8
+”r…
+ 10
+3000
+ 20
+75
+ 30
+0
+ 40
+125
+  1
+D 100A
+ 50
+0
+  7
+STANDARD
+ 72
+1
+ 11
+3000
+ 21
+75
+ 31
+0
+  0
+LINE
+  8
+”r…
+ 10
+6000
+ 20
+0
+ 30
+0
+ 11
+6000
+ 21
+4000
+ 31
+0
+1001
+CADMIX
+1002
+{
+1000
+kind=segment
+1000
+id=f6a13755-4f95-4db6-9fe6-4516d73a8f6c
+1000
+system=drain
+1000
+size=100A
+1000
+material=VP
+1000
+z=-300
+1000
+z2=-300
+1002
+}
+  0
+TEXT
+  8
+”r…
+ 10
+5925
+ 20
+2000
+ 30
+0
+ 40
+125
+  1
+D 100A
+ 50
+90
+  7
+STANDARD
+ 72
+1
+ 11
+5925
+ 21
+2000
+ 31
+0
+  0
+LINE
+  8
+”r…
+ 10
+6000
+ 20
+4000
+ 30
+0
+ 11
+9000
+ 21
+4000
+ 31
+0
+1001
+CADMIX
+1002
+{
+1000
+kind=segment
+1000
+id=63e7d065-4ed3-48f1-8718-8eefe0760dd9
+1000
+system=drain
+1000
+size=100A
+1000
+material=VP
+1000
+z=-300
+1000
+z2=-300
+1002
+}
+  0
+TEXT
+  8
+”r…
+ 10
+7500
+ 20
+4075
+ 30
+0
+ 40
+125
+  1
+D 100A
+ 50
+0
+  7
+STANDARD
+ 72
+1
+ 11
+7500
+ 21
+4075
+ 31
+0
+  0
+LINE
+  8
+‹‹…
+ 10
+0
+ 20
+1500
+ 30
+0
+ 11
+4000
+ 21
+1500
+ 31
+0
+1001
+CADMIX
+1002
+{
+1000
+kind=segment
+1000
+id=b55c46f3-3a57-46a8-b381-26d4c478aaef
+1000
+system=supply
+1000
+size=20A
+1000
+material=HIVP
+1000
+z=2700
+1000
+z2=2700
+1002
+}
+  0
+TEXT
+  8
+‹‹…
+ 10
+2000
+ 20
+1575
+ 30
+0
+ 40
+125
+  1
+W 20A
+ 50
+0
+  7
+STANDARD
+ 72
+1
+ 11
+2000
+ 21
+1575
+ 31
+0
+  0
+LINE
+  8
+‹‹…
+ 10
+4000
+ 20
+1500
+ 30
+0
+ 11
+5500
+ 21
+3000
+ 31
+0
+1001
+CADMIX
+1002
+{
+1000
+kind=segment
+1000
+id=f5974f8a-8a57-41b9-a2da-10e7aa7c150e
+1000
+system=supply
+1000
+size=20A
+1000
+material=HIVP
+1000
+z=2700
+1000
+z2=2700
+1002
+}
+  0
+TEXT
+  8
+‹‹…
+ 10
+4696.966991
+ 20
+2303.033009
+ 30
+0
+ 40
+125
+  1
+W 20A
+ 50
+45
+  7
+STANDARD
+ 72
+1
+ 11
+4696.966991
+ 21
+2303.033009
+ 31
+0
+  0
+LINE
+  8
+‹‹…
+ 10
+5500
+ 20
+3000
+ 30
+0
+ 11
+5500
+ 21
+6000
+ 31
+0
+1001
+CADMIX
+1002
+{
+1000
+kind=segment
+1000
+id=4e18908b-cd71-41fe-bf79-36fc9b846619
+1000
+system=supply
+1000
+size=20A
+1000
+material=HIVP
+1000
+z=2700
+1000
+z2=2700
+1002
+}
+  0
+TEXT
+  8
+‹‹…
+ 10
+5425
+ 20
+4500
+ 30
+0
+ 40
+125
+  1
+W 20A
+ 50
+90
+  7
+STANDARD
+ 72
+1
+ 11
+5425
+ 21
+4500
+ 31
+0
+  0
+LINE
+  8
+‹‹“’
+ 10
+0
+ 20
+2000
+ 30
+0
+ 11
+3500
+ 21
+2000
+ 31
+0
+1001
+CADMIX
+1002
+{
+1000
+kind=segment
+1000
+id=7771f1cf-d013-444e-8a62-b7ccfd332b8e
+1000
+system=hot
+1000
+size=20A
+1000
+material=HIVP
+1000
+z=2750
+1000
+z2=2750
+1002
+}
+  0
+TEXT
+  8
+‹‹“’
+ 10
+1750
+ 20
+2075
+ 30
+0
+ 40
+125
+  1
+HW 20A
+ 50
+0
+  7
+STANDARD
+ 72
+1
+ 11
+1750
+ 21
+2075
+ 31
+0
+  0
+LINE
+  8
+‹‹“’
+ 10
+3500
+ 20
+2000
+ 30
+0
+ 11
+3500
+ 21
+6000
+ 31
+0
+1001
+CADMIX
+1002
+{
+1000
+kind=segment
+1000
+id=97b47bcb-1646-41a6-a4db-df0e9c723258
+1000
+system=hot
+1000
+size=20A
+1000
+material=HIVP
+1000
+z=2750
+1000
+z2=2750
+1002
+}
+  0
+TEXT
+  8
+‹‹“’
+ 10
+3425
+ 20
+4000
+ 30
+0
+ 40
+125
+  1
+HW 20A
+ 50
+90
+  7
+STANDARD
+ 72
+1
+ 11
+3425
+ 21
+4000
+ 31
+0
+  0
+LINE
+  8
+’Ê‹C
+ 10
+7000
+ 20
+500
+ 30
+0
+ 11
+7000
+ 21
+3000
+ 31
+0
+1001
+CADMIX
+1002
+{
+1000
+kind=segment
+1000
+id=c477cace-20ec-473f-983a-bd2f9262e7e6
+1000
+system=vent
+1000
+size=50A
+1000
+material=VP
+1000
+z=2600
+1000
+z2=2600
+1002
+}
+  0
+TEXT
+  8
+’Ê‹C
+ 10
+6925
+ 20
+1750
+ 30
+0
+ 40
+125
+  1
+V 50A
+ 50
+90
+  7
+STANDARD
+ 72
+1
+ 11
+6925
+ 21
+1750
+ 31
+0
+  0
+POINT
+  8
+”r…
+ 10
+6000
+ 20
+0
+ 30
+0
+1001
+CADMIX
+1002
+{
+1000
+kind=fitting
+1000
+id=c12f8665-fa58-4faf-83ae-83739a4c5cc1
+1000
+type=elbow90
+1000
+system=drain
+1000
+size=100A
+1000
+material=VP
+1000
+z=-300
+1002
+}
+  0
+POINT
+  8
+”r…
+ 10
+6000
+ 20
+4000
+ 30
+0
+1001
+CADMIX
+1002
+{
+1000
+kind=fitting
+1000
+id=d8bd28eb-2ad9-4c47-826c-a99bffa3243e
+1000
+type=elbow90
+1000
+system=drain
+1000
+size=100A
+1000
+material=VP
+1000
+z=-300
+1002
+}
+  0
+POINT
+  8
+‹‹…
+ 10
+4000
+ 20
+1500
+ 30
+0
+1001
+CADMIX
+1002
+{
+1000
+kind=fitting
+1000
+id=71eb21aa-d57e-4713-b1c2-c78b8d2f7eaa
+1000
+type=elbow45
+1000
+system=supply
+1000
+size=20A
+1000
+material=HIVP
+1000
+z=2700
+1002
+}
+  0
+POINT
+  8
+‹‹…
+ 10
+5500
+ 20
+3000
+ 30
+0
+1001
+CADMIX
+1002
+{
+1000
+kind=fitting
+1000
+id=222adc87-088e-4bae-a9b5-9b95b8dc25ad
+1000
+type=elbow45
+1000
+system=supply
+1000
+size=20A
+1000
+material=HIVP
+1000
+z=2700
+1002
+}
+  0
+POINT
+  8
+‹‹“’
+ 10
+3500
+ 20
+2000
+ 30
+0
+1001
+CADMIX
+1002
+{
+1000
+kind=fitting
+1000
+id=224c5e7d-ffd2-4c36-8291-6d12ff2ac638
+1000
+type=elbow90
+1000
+system=hot
+1000
+size=20A
+1000
+material=HIVP
+1000
+z=2750
+1002
+}
+  0
+ENDSEC
+  0
+EOF

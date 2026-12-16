@@ -1,0 +1,149 @@
+// 印刷：図面1枚を、用紙の上の mm で描いた SVG にする（縮尺どおり）。
+// ブラウザの印刷にそのまま渡せるよう、width/height は mm で書く。
+// 色は DXF の色番号（ACI）の標準色を使う。白い紙で読みにくい黄色・水色だけ暗くする。
+import type { CadmixDocument, Entity, Sheet, Vec2 } from '../core/types';
+import { LINE_TYPES, OD_MM, SYSTEM_DEFS } from '../core/catalog';
+import { isRiser } from '../core/pipe';
+import { pipeLabel } from '../core/slope';
+import { dimLabel, dimLine, entitySegments } from '../core/entities';
+import { boxOf, type Box } from '../core/geom';
+
+export const PAPER_MM: Record<Sheet['paper'], [number, number]> = { A1: [841, 594], A2: [594, 420], A3: [420, 297], A4: [297, 210] };
+const MARGIN = 10;          // 用紙の端から枠まで（mm）
+const TITLE = { w: 120, h: 24 }; // 表題欄
+const TEXT_MM = 2.5;        // 管の横の文字（用紙の上）
+const W = { pipe: 0.5, line: 0.18, underlay: 0.13, frame: 0.5, thin: 0.25 }; // 線の太さ（mm）
+
+const ACI: Record<number, string> = {
+  1: '#ff0000', 2: '#a08000', 3: '#00a000', 4: '#008080', 5: '#0000ff', 6: '#c000c0', 7: '#000000', 8: '#808080', 9: '#808080', 30: '#ff7f00',
+};
+const BLACK = '#000000', GRAY = '#808080', WHITE = '#ffffff';
+
+const f = (v: number) => (Math.round(v * 1000) / 1000).toString();
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const dash = (lineType: string) => {
+  const p = LINE_TYPES.find((t) => t.name === lineType)?.pattern ?? [];
+  return p.length ? ` stroke-dasharray="${p.map((v) => f(Math.max(Math.abs(v), 0.01))).join(' ')}"` : '';
+};
+
+export type PrintOptions = { color?: boolean; center?: Vec2; sheetId?: string };
+
+/** 図面1枚の印刷用の SVG。fits=false は用紙の枠に入りきらないこと */
+export function sheetToSvg(doc: CadmixDocument, opts: PrintOptions = {}): { svg: string; fits: boolean; extents: Box | null } {
+  const sheet = doc.sheets.find((s) => s.id === opts.sheetId) ?? doc.sheets[0]!;
+  const [PW, PH] = PAPER_MM[sheet.paper];
+  const color = opts.color ?? true;
+  const s = sheet.scale;
+  const layer = (id: string) => doc.layers.find((l) => l.id === id);
+  const sysLayer = (systemId: string) => layer(doc.systems.find((x) => x.id === systemId)?.layerId ?? '');
+  const isUnderlay = (name: string) => name === '下図' || name.startsWith('下図_');
+  const col = (aci: number, underlay: boolean) => (!color ? (underlay ? GRAY : BLACK) : underlay ? GRAY : ACI[aci] ?? BLACK);
+
+  // 印刷する物（表示中のレイヤーだけ）
+  const segs = Object.values(doc.mep).filter((e) => e.sheetId === sheet.id && e.kind === 'segment' && sysLayer(e.systemId)?.visible);
+  const fits_ = Object.values(doc.mep).filter((e) => e.sheetId === sheet.id && e.kind === 'fitting' && sysLayer(e.systemId)?.visible);
+  const ents = Object.values(doc.entities).filter((e) => e.sheetId === sheet.id && layer(e.layerId)?.visible);
+
+  const pts: Vec2[] = [];
+  for (const e of segs) if (e.kind === 'segment') pts.push(e.start, e.end);
+  for (const e of ents) pts.push(...entitySegments(e).flat());
+  const extents = pts.length ? boxOf(pts) : null;
+
+  // 枠の中央に図面の中心を合わせる
+  const frame = { x: MARGIN, y: MARGIN, w: PW - MARGIN * 2, h: PH - MARGIN * 2 };
+  const c = opts.center ?? (extents ? { x: (extents.minX + extents.maxX) / 2, y: (extents.minY + extents.maxY) / 2 } : { x: 0, y: 0 });
+  const ox = frame.x + frame.w / 2, oy = frame.y + frame.h / 2;
+  const P = (p: Vec2) => ({ x: ox + (p.x - c.x) / s, y: oy - (p.y - c.y) / s });
+  const fits = !extents || ((extents.maxX - extents.minX) / s <= frame.w && (extents.maxY - extents.minY) / s <= frame.h);
+
+  const out: string[] = [];
+  const line = (a: Vec2, b: Vec2, stroke: string, w: number, extra = '') => {
+    const A = P(a), B = P(b);
+    out.push(`<line x1="${f(A.x)}" y1="${f(A.y)}" x2="${f(B.x)}" y2="${f(B.y)}" stroke="${stroke}" stroke-width="${w}"${extra}/>`);
+  };
+  const text = (at: Vec2, t: string, hMm: number, angle: number, fill: string, anchor: 'start' | 'middle' = 'start') => {
+    const A = P(at);
+    out.push(`<text x="${f(A.x)}" y="${f(A.y)}" font-size="${f(hMm)}" fill="${fill}" text-anchor="${anchor}" transform="rotate(${f((-angle * 180) / Math.PI)} ${f(A.x)} ${f(A.y)})">${esc(t)}</text>`);
+  };
+
+  // 一般の図形（下図を先に描いて、配管の下になるようにする）
+  const sorted = [...ents].sort((a, b) => Number(isUnderlay(layer(b.layerId)!.name)) - Number(isUnderlay(layer(a.layerId)!.name)));
+  for (const e of sorted) {
+    const l = layer(e.layerId)!;
+    const under = isUnderlay(l.name);
+    const stroke = col(l.color, under);
+    const w = under ? W.underlay : W.line;
+    const d = dash(l.lineType);
+    drawEntity(e, stroke, w, d);
+  }
+  function drawEntity(e: Entity, stroke: string, w: number, d: string) {
+    switch (e.kind) {
+      case 'text': text(e.at, e.text, e.height / s, e.angle, stroke); return;
+      case 'circle': { const C = P(e.c); out.push(`<circle cx="${f(C.x)}" cy="${f(C.y)}" r="${f(e.r / s)}" fill="none" stroke="${stroke}" stroke-width="${w}"${d}/>`); return; }
+      case 'dim': {
+        const [p, q] = dimLine(e);
+        line(p, q, stroke, w); line(e.a, p, stroke, w); line(e.b, q, stroke, w);
+        for (const end of [p, q]) { const E = P(end); out.push(`<circle cx="${f(E.x)}" cy="${f(E.y)}" r="0.35" fill="${stroke}"/>`); }
+        const lab = dimLabel(e, TEXT_MM * s);
+        text(lab.at, lab.text, TEXT_MM, lab.angle, stroke, 'middle');
+        return;
+      }
+      default: {
+        const segsOf = entitySegments(e);
+        if (e.kind === 'line') { line(e.a, e.b, stroke, w, d); return; }
+        const ptsS = [segsOf[0]![0], ...segsOf.map((x) => x[1])].map(P);
+        const tag = e.kind === 'polyline' && e.closed ? 'polygon' : 'polyline';
+        out.push(`<${tag} points="${ptsS.map((p) => `${f(p.x)},${f(p.y)}`).join(' ')}" fill="none" stroke="${stroke}" stroke-width="${w}"${d}/>`);
+      }
+    }
+  }
+
+  // 配管と文字（例：D 75A）、継手の点
+  for (const e of segs) {
+    if (e.kind !== 'segment') continue;
+    const sys = doc.systems.find((x) => x.id === e.systemId)!;
+    const l = sysLayer(e.systemId)!;
+    const stroke = col(l.color, false);
+    if (isRiser(e)) {
+      // 立て管：平面では丸（外径の大きさ、用紙の上で最小 1mm）と文字
+      const A = P(e.start), r = Math.max(1, (OD_MM[e.size] ?? 0) / 2 / s);
+      out.push(`<circle cx="${f(A.x)}" cy="${f(A.y)}" r="${f(r)}" fill="none" stroke="${stroke}" stroke-width="${W.pipe}" data-kind="riser"/>`);
+      text({ x: e.start.x + (r + 1) * s, y: e.start.y - TEXT_MM * s * 0.5 }, `${SYSTEM_DEFS[sys.kind].mark} ${e.size}`, TEXT_MM, 0, stroke);
+      continue;
+    }
+    line(e.start, e.end, stroke, W.pipe, `${dash(l.lineType)} data-kind="pipe"`);
+    let ang = Math.atan2(e.end.y - e.start.y, e.end.x - e.start.x);
+    if (ang > Math.PI / 2 + 1e-9 || ang <= -Math.PI / 2 + 1e-9) ang += Math.PI;
+    const off = TEXT_MM * s * 0.6;
+    const mid = { x: (e.start.x + e.end.x) / 2 - Math.sin(ang) * off, y: (e.start.y + e.end.y) / 2 + Math.cos(ang) * off };
+    text(mid, pipeLabel(e, SYSTEM_DEFS[sys.kind].mark), TEXT_MM, ang, stroke, 'middle');
+  }
+  for (const e of fits_) {
+    if (e.kind !== 'fitting') continue;
+    const A = P(e.at);
+    out.push(`<circle cx="${f(A.x)}" cy="${f(A.y)}" r="0.6" fill="${col(sysLayer(e.systemId)!.color, false)}"/>`);
+  }
+
+  // 枠と表題欄
+  const tb = { x: frame.x + frame.w - TITLE.w, y: frame.y + frame.h - TITLE.h };
+  const frameSvg = [
+    `<rect x="${frame.x}" y="${frame.y}" width="${frame.w}" height="${frame.h}" fill="none" stroke="${BLACK}" stroke-width="${W.frame}"/>`,
+    `<rect x="${f(tb.x)}" y="${f(tb.y)}" width="${TITLE.w}" height="${TITLE.h}" fill="${WHITE}" stroke="${BLACK}" stroke-width="${W.frame}"/>`,
+    `<line x1="${f(tb.x)}" y1="${f(tb.y + 10)}" x2="${f(tb.x + TITLE.w)}" y2="${f(tb.y + 10)}" stroke="${BLACK}" stroke-width="${W.thin}"/>`,
+    `<line x1="${f(tb.x + 90)}" y1="${f(tb.y + 10)}" x2="${f(tb.x + 90)}" y2="${f(tb.y + TITLE.h)}" stroke="${BLACK}" stroke-width="${W.thin}"/>`,
+    `<text x="${f(tb.x + 3)}" y="${f(tb.y + 7)}" font-size="4" fill="${BLACK}">${esc(doc.project.name)}</text>`,
+    `<text x="${f(tb.x + 3)}" y="${f(tb.y + 19)}" font-size="5" fill="${BLACK}">${esc(sheet.name)}</text>`,
+    `<text x="${f(tb.x + 93)}" y="${f(tb.y + 15)}" font-size="2.5" fill="${BLACK}">縮尺</text>`,
+    `<text x="${f(tb.x + 93)}" y="${f(tb.y + 21)}" font-size="4.5" fill="${BLACK}">1/${s}</text>`,
+  ];
+
+  const svg = [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${PW}mm" height="${PH}mm" viewBox="0 0 ${PW} ${PH}" font-family="'BIZ UDGothic', 'BIZ UDPGothic', sans-serif" stroke-linecap="round" stroke-linejoin="round">`,
+    `<rect width="${PW}" height="${PH}" fill="${WHITE}"/>`,
+    `<defs><clipPath id="cadmix-frame"><rect x="${frame.x}" y="${frame.y}" width="${frame.w}" height="${frame.h}"/></clipPath></defs>`,
+    `<g clip-path="url(#cadmix-frame)">`, ...out, `</g>`,
+    ...frameSvg,
+    `</svg>`,
+  ].join('\n');
+  return { svg, fits, extents };
+}

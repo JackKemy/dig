@@ -1,0 +1,29 @@
+{
+  "name": "cadmix",
+  "version": "0.2.0",
+  "private": true,
+  "description": "CAD MIX（KEMY MEP STUDIO）— ブラウザで動く設備CAD",
+  "type": "module",
+  "scripts": {
+    "tokens": "node scripts/build-tokens.mjs",
+    "dev": "npm run tokens && vite",
+    "build": "npm run tokens && tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test:e2e": "playwright test --trace off",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "encoding-japanese": "^2.5.0",
+    "lucide-preact": "^1.92.0",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.0",
+    "@preact/preset-vite": "^2.10.6",
+    "@types/encoding-japanese": "^2.2.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}

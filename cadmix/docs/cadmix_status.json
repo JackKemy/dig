@@ -1,0 +1,313 @@
+{
+  "project": "CAD_MIX",
+  "dev_name": "KEMY MEP STUDIO",
+  "spec_date": "2026-12-16",
+  "status": "技術調査段階（第4工程）",
+  "prototype": {
+    "name": "KEMY MEP STUDIO v0.1",
+    "made_at": "2026-11-20",
+    "source_in_repo": false,
+    "note": "過去の報告では27項目の動作テスト合格・JavaScriptエラー0件。テストログと現行ソースの再検証は未了。"
+  },
+  "current_stage": 4,
+  "stages": [
+    {
+      "no": 1,
+      "name": "目的・開発構想の決定",
+      "state": "初期完了"
+    },
+    {
+      "no": 2,
+      "name": "主要7種類のCAD比較・初期調査",
+      "state": "初期完了"
+    },
+    {
+      "no": 3,
+      "name": "Web CAD初期試作版の制作",
+      "state": "初期完了"
+    },
+    {
+      "no": 4,
+      "name": "既存CADの内部構造・処理原理の詳細分析",
+      "state": "現在地"
+    },
+    {
+      "no": 5,
+      "name": "共通データ構造・独自CADエンジンの設計",
+      "state": "未着手"
+    },
+    {
+      "no": 6,
+      "name": "共通ファイル変換エンジンの開発",
+      "state": "未着手"
+    },
+    {
+      "no": 7,
+      "name": "本格的な2D・3D・BIM機能の実装",
+      "state": "未着手"
+    },
+    {
+      "no": 8,
+      "name": "設備工事専用機能の実装",
+      "state": "未着手"
+    },
+    {
+      "no": 9,
+      "name": "7種類の操作モード・全機能統合",
+      "state": "未着手"
+    },
+    {
+      "no": 10,
+      "name": "AI・音声操作の統合",
+      "state": "未着手"
+    },
+    {
+      "no": 11,
+      "name": "他社CADとの双方向編集・互換性検証",
+      "state": "未着手"
+    },
+    {
+      "no": 12,
+      "name": "実務精度・処理速度・安定性検証",
+      "state": "未着手"
+    },
+    {
+      "no": 13,
+      "name": "不具合修正・再検証",
+      "state": "未着手"
+    },
+    {
+      "no": 14,
+      "name": "正式完成・納品",
+      "state": "未着手"
+    }
+  ],
+  "research_priorities": [
+    "7種類のCADの全機能・内部構造",
+    "各社CADのファイル形式・公開仕様",
+    "図面の相互変換・双方向編集方法",
+    "各社の公式API・SDK・プラグイン",
+    "2D・3D描画エンジンの処理原理",
+    "配管・継手・部材の接続構造",
+    "BIM・設備属性・共通データ構造",
+    "独自CADエンジンの最適な設計",
+    "AIとCADエンジンの直接連携",
+    "開発費用・ライセンス・処理性能"
+  ],
+  "checklist_done": 0,
+  "checklist_total": 39,
+  "checklist": [
+    {
+      "group": "基本システム",
+      "done": 0,
+      "total": 5,
+      "items": [
+        {
+          "text": "PCブラウザ上で安定して起動する",
+          "done": false
+        },
+        {
+          "text": "独自CADエンジンが正常に動作する",
+          "done": false
+        },
+        {
+          "text": "7種類の操作モードを切り替えられる",
+          "done": false
+        },
+        {
+          "text": "統合モードですべての搭載機能を使用できる",
+          "done": false
+        },
+        {
+          "text": "モード切替後も図面データが維持される",
+          "done": false
+        }
+      ]
+    },
+    {
+      "group": "作図・設備機能",
+      "done": 0,
+      "total": 7,
+      "items": [
+        {
+          "text": "正確な2D図面を作成できる",
+          "done": false
+        },
+        {
+          "text": "2D・3D・BIMモデルが連動する",
+          "done": false
+        },
+        {
+          "text": "配管・ダクト・器具・継手を編集できる",
+          "done": false
+        },
+        {
+          "text": "部材属性・接続情報を管理できる",
+          "done": false
+        },
+        {
+          "text": "勾配・高さ・寸法を正しく計算できる",
+          "done": false
+        },
+        {
+          "text": "材料拾い・数量集計が図面と一致する",
+          "done": false
+        },
+        {
+          "text": "干渉検査が正確に機能する",
+          "done": false
+        }
+      ]
+    },
+    {
+      "group": "他社CADとの互換性",
+      "done": 0,
+      "total": 14,
+      "items": [
+        {
+          "text": "DXF・DWGの入出力と再編集ができる",
+          "done": false
+        },
+        {
+          "text": "IFCの入出力と対応設備属性の維持ができる",
+          "done": false
+        },
+        {
+          "text": "JWW・BE-Bridgeの入出力を検証する",
+          "done": false
+        },
+        {
+          "text": "Rebroとの双方向編集試験に合格する",
+          "done": false
+        },
+        {
+          "text": "Tfasとの双方向編集試験に合格する",
+          "done": false
+        },
+        {
+          "text": "Revitとの双方向編集試験に合格する",
+          "done": false
+        },
+        {
+          "text": "AutoCADとの双方向編集試験に合格する",
+          "done": false
+        },
+        {
+          "text": "Jw_cadとの双方向編集試験に合格する",
+          "done": false
+        },
+        {
+          "text": "FILDERとの双方向編集試験に合格する",
+          "done": false
+        },
+        {
+          "text": "Linxとの双方向編集試験に合格する",
+          "done": false
+        },
+        {
+          "text": "各社専用形式の正規の連携手段を確立する",
+          "done": false
+        },
+        {
+          "text": "CAD MIX未導入の利用者も対応CADで図面を再編集できる",
+          "done": false
+        },
+        {
+          "text": "変換時の情報欠損を検出・通知できる",
+          "done": false
+        },
+        {
+          "text": "他社CADで変更した図面をCAD MIXへ戻して再編集できる",
+          "done": false
+        }
+      ]
+    },
+    {
+      "group": "AI・音声操作",
+      "done": 0,
+      "total": 5,
+      "items": [
+        {
+          "text": "AIが図面・部材・属性情報を理解できる",
+          "done": false
+        },
+        {
+          "text": "日本語の指示で実際のCADデータを操作できる",
+          "done": false
+        },
+        {
+          "text": "音声によるCAD操作ができる",
+          "done": false
+        },
+        {
+          "text": "AIによる作図・修正・検査・材料拾いが動作する",
+          "done": false
+        },
+        {
+          "text": "重要なAI操作の確認・取り消し・復元ができる",
+          "done": false
+        }
+      ]
+    },
+    {
+      "group": "実務検証・正式納品",
+      "done": 0,
+      "total": 8,
+      "items": [
+        {
+          "text": "保存・自動保存・復元・変更履歴が正常に機能する",
+          "done": false
+        },
+        {
+          "text": "実際の設備施工図を使った検証に合格する",
+          "done": false
+        },
+        {
+          "text": "実務に必要な精度と処理速度を確保する",
+          "done": false
+        },
+        {
+          "text": "重大なバグ・データ消失がない",
+          "done": false
+        },
+        {
+          "text": "専門家による設計精度・安全性確認に合格する",
+          "done": false
+        },
+        {
+          "text": "ソースコード・仕様書・操作マニュアルを納品する",
+          "done": false
+        },
+        {
+          "text": "全機能の検証結果・互換性一覧を納品する",
+          "done": false
+        },
+        {
+          "text": "ライセンス・権利・セキュリティの確認を完了する",
+          "done": false
+        }
+      ]
+    }
+  ],
+  "build": {
+    "version": "0.4.0（M3）",
+    "updated": "2026-12-16",
+    "done": "M2＋立て管、既存の管につなぐ（チーズ・Y管・レジューサ・エルボ）、管径を変えた時の異径継手、系統の変更、排水の勾配と管底高（出口から上流へ）、つながりの確認、線の伸縮・トリミング、材料表の Excel と系統別、変えた物だけ写す作り（速さ）",
+    "tests": {
+      "engine": 196,
+      "browser": 40,
+      "all_passed": true
+    },
+    "must_features": {
+      "total": 28,
+      "yes": 13,
+      "partial": 11,
+      "no": 4
+    },
+    "acceptance": "小さな現場（便所1か所の排水）を描いて、材料表が手計算と一致（エンジンとブラウザの両方で確認）",
+    "postponed": "折れ線・円弧のトリミング、円弧・折れ線を描く道具、器具の配置、出口の印、継手の口の向き、継手の差し込み分の差し引き",
+    "owner_to_confirm": "排水の最小勾配の表（SHASE-S206 の目安）、継手の呼び方（チーズ・Y管・レジューサ）、枝の高さを管の中心でそろえる決まり",
+    "not_verified": "Jw_cad・レブロビューアで DXF を開く確認（立て管の丸を含む）、本物の建築図 DXF の読み込み、実際のプリンタでの縮尺、本物の Excel で xlsx を開く確認（オーナーのPCが必要）",
+    "next": "M4：DXF の読み込み（配管に戻す）、IFC 書き出し、欠ける情報の報告、JWW（公開説明を確認できたら）"
+  }
+}
