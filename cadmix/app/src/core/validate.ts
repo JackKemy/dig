@@ -1,6 +1,7 @@
 import type { CadmixDocument } from './types';
 import { dist3, samePoint3 } from './geom';
 import { TOL } from './catalog';
+import { entityProblem } from './entities';
 
 /**
  * 図面の中身の確認（architecture.md 2-1 の決まり）。保存・読み込みの前に必ず通す。
@@ -33,6 +34,15 @@ export function validateDocument(d: CadmixDocument): string[] {
       if (p0 && !samePoint3(p0.at, e.start)) out.push(`管 ${e.id} の始まりの接続口の位置がずれています`);
       if (p1 && !samePoint3(p1.at, e.end)) out.push(`管 ${e.id} の終わりの接続口の位置がずれています`);
     }
+  }
+
+  for (const [key, e] of Object.entries(d.entities)) {
+    if (key !== e.id) out.push(`図形の id が合っていません：${key}`);
+    dup(e.id);
+    if (!layerIds.has(e.layerId)) out.push(`図形 ${e.id} のレイヤーがありません`);
+    if (!sheetIds.has(e.sheetId)) out.push(`図形 ${e.id} の図面がありません`);
+    const bad = entityProblem(e);
+    if (bad) out.push(`図形 ${e.id}：${bad}`);
   }
 
   for (const [key, p] of Object.entries(d.ports)) {

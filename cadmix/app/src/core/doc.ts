@@ -7,7 +7,10 @@ import { validateDocument } from './validate';
 export function createDocument(name: string): CadmixDocument {
   const now = new Date().toISOString();
   const level = { id: newId(), name: '1FL', elevation: 0 };
-  const layers: Layer[] = [{ id: newId(), name: '下図', color: 8, lineType: 'CONTINUOUS', visible: true, locked: true }];
+  const layers: Layer[] = [
+    { id: newId(), name: '下図', color: 8, lineType: 'CONTINUOUS', visible: true, locked: true },
+    { id: newId(), name: '作図', color: 7, lineType: 'CONTINUOUS', visible: true, locked: false },
+  ];
   const systems: PipeSystem[] = [];
   for (const kind of Object.keys(SYSTEM_DEFS) as SystemKind[]) {
     const def = SYSTEM_DEFS[kind];
@@ -17,13 +20,14 @@ export function createDocument(name: string): CadmixDocument {
   }
   return {
     format: 'cadmix',
-    formatVersion: 1,
+    formatVersion: 2,
     id: newId(),
     project: { name, createdAt: now, updatedAt: now },
     levels: [level],
     sheets: [{ id: newId(), name: '1階 平面図', kind: 'plan', levelId: level.id, scale: 50, paper: 'A3' }],
     layers,
     systems,
+    entities: {},
     mep: {},
     ports: {},
   };
@@ -39,7 +43,9 @@ export function parseDocument(text: string): CadmixDocument {
   try { raw = JSON.parse(text); } catch { throw new Error('ファイルが壊れているか、形が違います'); }
   const d = raw as CadmixDocument;
   if (!d || typeof d !== 'object' || d.format !== 'cadmix') throw new Error('CAD MIX の図面ファイルではありません');
-  if (d.formatVersion !== 1) throw new Error(`この版の図面（formatVersion ${String(d.formatVersion)}）にはまだ対応していません`);
+  // 前の版からの読み替え（v1 には一般の図形が無い）
+  if ((d.formatVersion as number) === 1) { (d as { formatVersion: number }).formatVersion = 2; d.entities = {}; }
+  if (d.formatVersion !== 2 || typeof d.entities !== 'object' || d.entities === null) throw new Error(`この版の図面（formatVersion ${String(d.formatVersion)}）にはまだ対応していません`);
   const problems = validateDocument(d);
   if (problems.length) throw new Error(`図面の中身に問題があります：\n${problems.slice(0, 5).join('\n')}`);
   return d;

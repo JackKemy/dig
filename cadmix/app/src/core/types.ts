@@ -30,15 +30,26 @@ export interface Port {
   id: string; ownerId: string; at: Vec3; size: NominalSize; connectedTo?: string;
 }
 
+// ---- 一般の図形（線・円・文字・寸法）。下図（読み込んだ建築図）もこれで持つ ----
+interface EntityBase { id: string; layerId: string; sheetId: string }
+export type Entity =
+  | (EntityBase & { kind: 'line'; a: Vec2; b: Vec2 })
+  | (EntityBase & { kind: 'circle'; c: Vec2; r: number })
+  | (EntityBase & { kind: 'arc'; c: Vec2; r: number; start: number; end: number }) // 角度はラジアン、反時計回り
+  | (EntityBase & { kind: 'polyline'; pts: Vec2[]; closed: boolean })
+  | (EntityBase & { kind: 'text'; at: Vec2; text: string; height: number; angle: number })
+  | (EntityBase & { kind: 'dim'; a: Vec2; b: Vec2; offset: number }); // 平行寸法：a-b の長さ、offset は線からの離れ（左側が正）
+
 export interface CadmixDocument {
   format: 'cadmix';
-  formatVersion: 1;
+  formatVersion: 2;
   id: string;
   project: { name: string; createdAt: string; updatedAt: string };
   levels: Level[];
   sheets: Sheet[];
   layers: Layer[];
   systems: PipeSystem[];
+  entities: Record<string, Entity>;
   mep: Record<string, MepElement>;
   ports: Record<string, Port>;
 }
