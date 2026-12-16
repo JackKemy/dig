@@ -11,6 +11,8 @@ import { newId } from '../core/ids';
 import { entityProblem } from '../core/entities';
 import { SIZES, SYSTEM_DEFS, TOL } from '../core/catalog';
 import { readDxf, xdataOf, type DxfRaw } from './dxf-import';
+import { pipeAngle } from '../core/geom';
+import { ANGLE_TOL } from '../core/pipe';
 
 export type RestoreReport = {
   segments: number; fittings: number; links: number;
@@ -166,7 +168,7 @@ export function openCadmixDxf(bytes: Uint8Array, fileName: string): { doc: Cadmi
     const [p, q] = list;
     if (list.length === 2 && segOfPort.get(p!.id)!.systemId === segOfPort.get(q!.id)!.systemId && p!.size === q!.size) {
       const a = dirOut(p!), b = dirOut(q!);
-      if (a.x * b.x + a.y * b.y + a.z * b.z < -0.99999) { link(p!, q!); continue; }
+      if (pipeAngle(a, b) >= 180 - ANGLE_TOL) { link(p!, q!); continue; } // 向かい合う＝まっすぐ（勾配の分の傾きは水平とみなす）
     }
     report.unconnected += list.length;
   }

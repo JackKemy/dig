@@ -21,6 +21,18 @@ export function turnAngle3(a: Vec3, b: Vec3, c: Vec3): number {
   return (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI;
 }
 
+/** 排水の勾配ぐらいの傾き（1/10 まで）は、継手を決める時に「水平」とみなす */
+export const SLOPE_AS_FLAT = 0.1;
+/** 2本の管の向きの間の角（0〜180°）。どちらも水平に近い（勾配の分だけ傾いた）時は、平面の上の角で測る。
+ *  勾配の付いた管の端から平らな管を続けても、まっすぐ・90° と分かるようにするため */
+export function pipeAngle(u: Vec3, v: Vec3): number {
+  const hu = Math.hypot(u.x, u.y), hv = Math.hypot(v.x, v.y);
+  const flat = (h: number, z: number) => h > TOL && Math.abs(z) <= SLOPE_AS_FLAT * h;
+  const [a, b] = flat(hu, u.z) && flat(hv, v.z) ? [{ ...u, z: 0 }, { ...v, z: 0 }] : [u, v];
+  const cos = (a.x * b.x + a.y * b.y + a.z * b.z) / (Math.hypot(a.x, a.y, a.z) * Math.hypot(b.x, b.y, b.z));
+  return (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI;
+}
+
 /** 点と線分の距離（クリックした管を探す時に使う） */
 export function distToSegment(p: Vec2, a: Vec2, b: Vec2): number {
   const ab = sub(b, a), ap = sub(p, a);

@@ -1,6 +1,6 @@
 import type { CadmixDocument, Fitting, FittingType, MaterialCode, NominalSize, PipeSegment, Port, SystemKind, Vec2, Vec3 } from './types';
 import { MATERIALS, SIZES } from './catalog';
-import { samePoint2, samePoint3, turnAngle3 } from './geom';
+import { pipeAngle, samePoint2, samePoint3, turnAngle3 } from './geom';
 import { TOL } from './catalog';
 import { newId } from './ids';
 import { Draft } from './draft';
@@ -16,7 +16,7 @@ export type RouteInput = {
   points: RoutePoint[]; systemKind: SystemKind; size: NominalSize; material: MaterialCode; z: number; sheetId?: string;
 };
 
-const ANGLE_TOL = 0.5; // 度
+export const ANGLE_TOL = 0.5; // 度
 
 /** 点の並びに高さを入れる（書いていない点は前の点の高さ） */
 export function withZ(points: RoutePoint[], z0: number): Vec3[] {
@@ -44,10 +44,7 @@ export function checkCorner(a: RoutePoint, b: RoutePoint, c: RoutePoint): string
 }
 
 const sub3 = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
-const angle3 = (u: Vec3, v: Vec3) => {
-  const c = (u.x * v.x + u.y * v.y + u.z * v.z) / (Math.hypot(u.x, u.y, u.z) * Math.hypot(v.x, v.y, v.z));
-  return (Math.acos(Math.max(-1, Math.min(1, c))) * 180) / Math.PI;
-};
+const angle3 = pipeAngle; // 勾配の分の傾きは水平とみなす
 const near = (ang: number, target: number) => Math.abs(ang - target) <= ANGLE_TOL;
 const sizeRank = (s: string) => SIZES.indexOf(s as (typeof SIZES)[number]);
 
