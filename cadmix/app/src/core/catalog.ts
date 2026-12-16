@@ -1,0 +1,24 @@
+// 部品マスタ（最初の範囲：VP の給水・排水など、20A〜150A）。
+// 実務の決まりはオーナーに確認しながら増やす（推測で継手を作らない）。
+import type { SystemKind } from './types';
+
+export const SIZES = ['20A', '25A', '30A', '40A', '50A', '65A', '75A', '100A', '125A', '150A'] as const;
+
+export const MATERIALS = [
+  { code: 'VP', name: 'VP（硬質ポリ塩化ビニル管）' },
+  { code: 'HIVP', name: 'HIVP（耐衝撃性硬質ポリ塩化ビニル管）' },
+] as const;
+
+/** 系統の決まり。color は DXF の色番号（ACI）、lineType は DXF の線の種類 */
+export const SYSTEM_DEFS: Record<SystemKind, { name: string; mark: string; aci: number; lineType: string }> = {
+  supply: { name: '給水', mark: 'W', aci: 5, lineType: 'CONTINUOUS' },
+  hot: { name: '給湯', mark: 'HW', aci: 1, lineType: 'DASHED' },
+  drain: { name: '排水', mark: 'D', aci: 30, lineType: 'CONTINUOUS' },
+  vent: { name: '通気', mark: 'V', aci: 6, lineType: 'DOT' },
+  rain: { name: '雨水', mark: 'RD', aci: 4, lineType: 'DASHDOT' },
+};
+
+export const FITTING_NAMES = { elbow90: 'エルボ 90°', elbow45: 'エルボ 45°' } as const;
+
+/** 長さ・位置の許容差（mm）。比較はすべてこれを使う */
+export const TOL = 0.001;
