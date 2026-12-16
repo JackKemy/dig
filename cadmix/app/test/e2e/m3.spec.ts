@@ -103,3 +103,19 @@ test('G で出口をクリックし -300 と打つと、勾配が入って属性
   await expect(page.getByRole('row', { name: /勾配 1\/100/ })).toBeVisible();
   await expect(page.getByRole('row', { name: /管底高 FL−300〜FL−260/ })).toBeVisible();
 });
+
+test('確認タブの項目を押すと、その管が選ばれる（axe も）', async ({ page }) => {
+  await enter(page, '0,0', '@4000,0');
+  await cmd(page).press('Enter');
+  await page.getByRole('tab', { name: /確認/ }).click();
+  await expect(page.getByRole('tab', { name: '確認（1）' })).toBeVisible();
+  const list = page.getByRole('list', { name: /結果/ });
+  await expect(list.getByText('排水の横管に勾配がありません')).toBeVisible();
+  await expect(list.getByText('排水の出口（いちばん低い端）')).toBeVisible();
+  expect(await axe(page)).toEqual([]);
+  await shot(page, 'S08-M3-check');
+  await list.getByRole('listitem').filter({ hasText: '勾配がありません' }).getByRole('button', { name: '図で見る' }).click();
+  await expect(page.locator('.statusbar')).toContainText('の場所を選びました');
+  await page.getByRole('tab', { name: '属性' }).click();
+  await expect(page.getByText('属性（管 1 本を選択中）')).toBeVisible();
+});

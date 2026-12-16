@@ -8,13 +8,14 @@ import {
 import { IconButton, Button } from '../ui/components/Button';
 import { NumberField, Select, TextField } from '../ui/components/Field';
 import { CommandLine, Empty, Panel, StatusBar, Tabs, ToolGroup, Toolbar } from '../ui/components/Layout';
-import { PropertyTable, TakeoffTable, type PropRow } from '../ui/components/Data';
+import { PropertyTable, ResultList, TakeoffTable, type PropRow } from '../ui/components/Data';
 import { Dialog, useToast } from '../ui/components/Overlay';
 import { createDocument, parseDocument, serializeDocument } from '../core/doc';
 import { History } from '../core/history';
 import { invertAt, slopeText } from '../core/slope';
 import { checkCorner, routePipe, setProps, withZ, RouteError, type PropChange, type RoutePoint } from '../core/pipe';
 import { computeTakeoff } from '../core/takeoff';
+import { checkConnections } from '../core/check';
 import { pickAt, rectSelect, snapCandidates } from '../core/pick';
 import { changeLayer, drawLayerId, entityBox, setText } from '../core/entities';
 import { addLayer, setLayer } from '../core/layers';
@@ -488,6 +489,20 @@ export function App() {
 
   // ---------- 右の箱 ----------
   const takeoff = useMemo(() => computeTakeoff(doc), [doc]);
+  const checks = useMemo(() => checkConnections(doc), [doc]);
+  const nProblems = checks.filter((c) => c.level !== 'info').length;
+  /** 確認の項目から図へ：その物を選んで、画面の真ん中に持ってくる */
+  const jumpTo = (itemId: string) => {
+    const item = checks.find((c) => c.id === itemId);
+    const e = item && doc.mep[item.targetId];
+    const c = canvasRef.current;
+    if (!item || !e || !c || !view) return;
+    const p = e.kind === 'segment' ? { x: (e.start.x + e.end.x) / 2, y: (e.start.y + e.end.y) / 2 } : e.at;
+    setTool('select'); setPts([]);
+    setSelection(new Set([e.id]));
+    setView({ ...view, ox: c.clientWidth / 2 - p.x * view.scale, oy: c.clientHeight / 2 + p.y * view.scale });
+    setMessage(`「${item.title}」の場所を選びました`);
+  };
   const sysLayerIds = new Set(doc.systems.map((s) => s.layerId));
   const drawLayerOptions = doc.layers.filter((l) => !sysLayerIds.has(l.id) && (!l.locked || l.id === layerId)).map((l) => ({ value: l.id, label: `${l.name}${l.locked ? '（ロック中）' : ''}` }));
   const propsPanel = () => {
@@ -662,7 +677,7 @@ export function App() {
             </div>
           )}
         </div>
-        <aside class="shell__panel" aria-label="属性・レイヤー・材料表">
+        <aside class="shell__panel" aria-label="属性・レイヤー・確認・材料表">
           <Tabs label="右の箱" tabs={[
             { id: 'props', title: '属性', content: propsPanel() },
             { id: 'layers', title: 'レイヤー', content: (
@@ -682,6 +697,12 @@ export function App() {
                   try { const r = addLayer(doc, name); commit('レイヤーを足す', r.doc); setCurrentLayer(r.id); setMessage(`レイヤー「${name.trim()}」を足しました`); return true; }
                   catch (err) { toast('danger', (err as Error).message); return false; }
                 }} />
+            ) },
+            { id: 'check', title: `確認（${nProblems}）`, content: (
+              <Panel title="つながりの確認">
+                <ResultList items={checks} onJump={jumpTo} />
+                <p class="panel-note">開いた端・管径の食い違い・排水の勾配（無い・緩い・逆）を調べます。図を変えるたびに調べ直します。</p>
+              </Panel>
             ) },
             { id: 'takeoff', title: `材料表（${takeoff.length}）`, content: (
               <Panel title="材料表（図面全体）">
