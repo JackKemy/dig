@@ -225,6 +225,24 @@ describe('M5 往復の試験：本物の Jw_cad が保存し直したファイ�
     expect(r.notes.join('\n')).toContain('設定の文字 6 個');
   });
 
+  test('JWW：Jw_cad で文字「洗面器」を消して保存した物は、消えた文字 1 個だけを見つけ、ほかの 14 個は同じ位置のまま', () => {
+    const r = checkRoundTrip({ original: original(), resaved: { bytes: new Uint8Array(readFileSync(join(M5, 'jwcad-edited.jww'))), name: 'jwcad-edited.jww' } });
+    expect(item(r, 'ファイル認識').verdict).toBe('合格');
+    expect(item(r, '図面表示').verdict).toBe('不合格');
+    expect(r.shapes.missing).toHaveLength(1);
+    expect(r.shapes.missing[0]).toMatchObject({ kind: 'text', layer: '1階 平面図_作図' });
+    expect(r.shapes.missing[0]!.label).toContain('洗面器');
+    expect(r.shapes.moved).toEqual([]);
+    expect(r.shapes.added).toEqual([]);
+    expect(r.shapes.matched).toBe(14);
+    expect(r.shapes.maxDeviation).toBeLessThan(1e-6);
+    expect(item(r, '座標・寸法').verdict).toBe('合格');
+    expect(item(r, '図形編集').detail).toContain('消えた図形 1');
+    expect(r.points).toEqual({ expected: 3, actual: 3 });
+    expect(item(r, '情報欠損').verdict).toBe('要確認');
+    expect(item(r, '再読み込み').verdict).toBe('合格');
+  });
+
   test('DXF：Jw_cad は原点を用紙の左下に動かす（A3・1/50 で 10500, 7425 mm）。形と寸法は同じ。管の情報は消える', () => {
     const r = checkRoundTrip({ original: original(), resaved: { bytes: new Uint8Array(readFileSync(join(M5, 'jwcad-resaved.dxf'))), name: 'jwcad-resaved.dxf' } });
     expect(r.version).toBe('AC1009');
