@@ -119,3 +119,12 @@ describe('伸ばす（extendAt）', () => {
     expect(() => extendAt(d, r.id, P(250, 0))).toThrow('伸ばす先が見つかりません');
   });
 });
+
+describe('見直しで見つかった点', () => {
+  test('交点の上ちょうどをクリックすると、理由を出して何も変えない（長さ0の線を作らない）', () => {
+    let d = createDocument('a');
+    const r = add(d, { kind: 'line', a: P(0, 0), b: P(100, 0) }); d = r.doc;
+    d = add(d, { kind: 'line', a: P(50, -50), b: P(50, 50) }).doc;
+    expect(() => trimAt(deepFreeze(d), r.id, P(50, 0))).toThrow('交わる点の上ではなく、消したい部分をクリックしてください');
+  });
+});

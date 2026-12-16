@@ -137,3 +137,46 @@ describe('つなげない時', () => {
     expect(() => routePipe(d, drain([P(3000, 0), P(3000, 3000)], '75A'))).toThrow(/高さが合いません/);
   });
 });
+
+describe('見直しで見つかった点（高さ）', () => {
+  test('既存の管のあいた端から、立て管だけを描ける', () => {
+    const d = routePipe(createDocument('a'), drain([P(0, 0), P(1000, 0)])).doc;
+    const r = routePipe(d, drain([P(0, 0), { x: 0, y: 0, z: 3000 }]));
+    expect(fits(r.doc).map((f) => f.type)).toEqual(['elbow90']);
+    expect(validateDocument(r.doc)).toEqual([]);
+  });
+
+  test('既存の管の途中から、立て管を上にも下にも描ける（チーズ）', () => {
+    const d = routePipe(createDocument('a'), drain([P(0, 0), P(1000, 0)])).doc;
+    for (const z of [3000, -2000]) {
+      const r = routePipe(d, drain([P(500, 0), { x: 500, y: 0, z }]));
+      expect(fits(r.doc).map((f) => f.type)).toEqual(['tee']);
+      expect(validateDocument(r.doc)).toEqual([]);
+    }
+  });
+
+  test('打った高さ（z）は、つないでもずらさない', () => {
+    const d = routePipe(createDocument('a'), drain([P(0, 0), P(1000, 0)], '100A', -300)).doc;
+    const r = routePipe(d, drain([P(1000, 0), { x: 1000, y: 0, z: 2500 }, P(1000, 2000)], '100A', 0));
+    const riser = segs(r.doc).find((s) => s.start.x === 1000 && s.end.x === 1000 && s.end.y === 0)!;
+    expect([riser.start.z, riser.end.z]).toEqual([-300, 2500]);
+    expect(segs(r.doc).find((s) => s.end.y === 2000)!.end.z).toBe(2500);
+    expect(validateDocument(r.doc)).toEqual([]);
+  });
+
+  test('エルボの高さで描き始めると、ほかの高さにあいた端があっても断る', () => {
+    // 立て管 (0,0) z0→3000、上にエルボ、下の端はあいている
+    const d = deepFreeze(routePipe(createDocument('a'), drain([{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 3000 }, P(2000, 0)])).doc);
+    expect(() => routePipe(d, drain([{ x: 0, y: 0, z: 3000 }, P(0, 2000)]))).toThrow('継手の位置にはつなげません');
+  });
+
+  test('高さが合わない時の文は、本当の高さを出す', () => {
+    let d = main(0);
+    d = routePipe(d, drain([P(0, 3000), P(6000, 3000)], '100A', 1000)).doc;
+    expect(() => routePipe(d, drain([P(3000, 0), P(3000, 3000)], '75A'))).toThrow('両端の高さが合いません（終わりの点 FL+0・つなぐ管 FL+1000）');
+  });
+  test('高さを合わせると点が1つになる時は、理由を出す（落ちない）', () => {
+    const d = routePipe(createDocument('a'), drain([P(0, 0), P(1000, 0)], '100A', -300)).doc;
+    expect(() => routePipe(d, drain([P(0, 0), { x: 0, y: 0, z: -300 }]))).toThrow('2つ以上の違う点が必要です');
+  });
+});

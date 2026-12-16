@@ -28,6 +28,8 @@ export function trimAt(doc: CadmixDocument, lineId: string, p: Vec2): { doc: Cad
   const ts = lineCrossings(doc, lineId).filter((t) => t > IN && t < 1 - IN);
   if (!ts.length) throw new Error('切る所が見つかりません（ほかの線や円と交わっていません）');
   const tc = Math.max(0, Math.min(1, paramOf(e, p)));
+  // 交点の真上だと、消す範囲が決まらず長さ0の線ができる（開けなくなるファイルになる）
+  if (ts.some((t) => Math.abs(t - tc) <= IN)) throw new Error('交わる点の上ではなく、消したい部分をクリックしてください');
   const lo = Math.max(0, ...ts.filter((t) => t < tc));
   const hi = Math.min(1, ...ts.filter((t) => t > tc));
   const d = new Draft(doc);

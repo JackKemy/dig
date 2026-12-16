@@ -62,9 +62,10 @@ const ATTACH_TOL = 1; // mm。画面の吸着で点はぴったり合うので�
 
 /**
  * 点 p（高さ込み）で、同じ系統の既存の配管につなげる場所を探す。ほかの系統は見ない（平面で交差するのは普通）。
- * 順番：立て管の途中（高さが間にある）→ あいている端（高さが近い方）→ つながった端（継手の位置）→ 管の途中
+ * まず同じ高さで探す：立て管の途中（高さが間にある）→ 端（あいていればそこ、つながっていれば継手の位置）→ 管の途中。
+ * anyHeight の時だけ、見つからなければ高さを問わずに探す（あいた端は高さが近い方）
  */
-export function findAttach(doc: CadmixDocument, p: Vec3, systemId: string, exclude: Set<string> = new Set()): Attach {
+export function findAttach(doc: CadmixDocument, p: Vec3, systemId: string, exclude: Set<string> = new Set(), opts: { anyHeight?: boolean } = {}): Attach {
   const segsOf = Object.values(doc.mep).filter((e): e is PipeSegment => e.kind === 'segment' && e.systemId === systemId && !exclude.has(e.id));
   const at2 = (q: Vec2) => Math.hypot(q.x - p.x, q.y - p.y) <= ATTACH_TOL;
   for (const s of segsOf) {
@@ -76,18 +77,29 @@ export function findAttach(doc: CadmixDocument, p: Vec3, systemId: string, exclu
     const o = doc.mep[q.ownerId];
     return o && o.systemId === systemId && !exclude.has(o.id) && at2(q.at);
   });
-  const free = ports.filter((q) => !q.connectedTo).sort((a, b) => Math.abs(a.at.z - p.z) - Math.abs(b.at.z - p.z));
-  if (free.length) return { kind: 'port', portId: free[0]!.id };
-  if (ports.length) return { kind: 'fitting' };
+  const mids: { segId: string; at: Vec3 }[] = [];
   for (const s of segsOf) {
     if (isRiser(s)) continue;
     const L = Math.hypot(s.end.x - s.start.x, s.end.y - s.start.y);
     const t = ((p.x - s.start.x) * (s.end.x - s.start.x) + (p.y - s.start.y) * (s.end.y - s.start.y)) / (L * L);
     if (t * L <= ATTACH_TOL || (1 - t) * L <= ATTACH_TOL) continue;
     const q = { x: s.start.x + t * (s.end.x - s.start.x), y: s.start.y + t * (s.end.y - s.start.y) };
-    if (!at2(q)) continue;
-    return { kind: 'mid', segId: s.id, at: { ...q, z: s.start.z + t * (s.end.z - s.start.z) } };
+    if (at2(q)) mids.push({ segId: s.id, at: { ...q, z: s.start.z + t * (s.end.z - s.start.z) } });
   }
+  const level = (z: number) => Math.abs(z - p.z) <= ATTACH_TOL;
+  // 同じ高さ
+  const here = ports.filter((q) => level(q.at.z));
+  const hereFree = here.find((q) => !q.connectedTo);
+  if (hereFree) return { kind: 'port', portId: hereFree.id };
+  if (here.length) return { kind: 'fitting' };
+  const hereMid = mids.find((m) => level(m.at.z));
+  if (hereMid) return { kind: 'mid', ...hereMid };
+  if (!opts.anyHeight) return null;
+  // 高さを問わない（描き始めの点など。新しい管の高さを既存の管に合わせる）
+  const free = ports.filter((q) => !q.connectedTo).sort((a, b) => Math.abs(a.at.z - p.z) - Math.abs(b.at.z - p.z));
+  if (free.length) return { kind: 'port', portId: free[0]!.id };
+  if (ports.length) return { kind: 'fitting' };
+  if (mids.length) return { kind: 'mid', ...mids[0]! };
   return null;
 }
 
@@ -107,23 +119,39 @@ export function routePipe(doc: CadmixDocument, input: RouteInput): { doc: Cadmix
   if (!system) throw new RouteError('系統が見つかりません');
   const sheetId = input.sheetId ?? doc.sheets[0]!.id;
 
-  // 同じ点の連続を消す
-  let pts: Vec3[] = [];
-  for (const p of withZ(input.points, input.z)) if (!pts.length || !samePoint3(pts[pts.length - 1]!, p)) pts.push(p);
+  // 点に高さをつけ、同じ点の連続を消す
+  const resolve = (points: RoutePoint[], z: number): Vec3[] => {
+    const out: Vec3[] = [];
+    for (const p of withZ(points, z)) if (!out.length || !samePoint3(out[out.length - 1]!, p)) out.push(p);
+    return out;
+  };
+  let pts = resolve(input.points, input.z);
   if (pts.length < 2) throw new RouteError('2つ以上の違う点が必要です');
+  const fittingErr = '継手の位置にはつなげません（管の途中か、つながっていない管の端につないでください）';
+
+  // 始まりが既存の管にあれば、その高さから描く（高さを打っていない点だけがついてくる。打った z はそのまま）
+  const first = findAttach(doc, pts[0]!, system.id, undefined, { anyHeight: true });
+  if (first?.kind === 'fitting') throw new RouteError(fittingErr);
+  const z0 = attachZ(doc, first);
+  if (z0 !== null && Math.abs(z0 - pts[0]!.z) > TOL) pts = resolve([{ ...input.points[0]!, z: z0 }, ...input.points.slice(1)], input.z);
+  if (pts.length < 2) throw new RouteError('2つ以上の違う点が必要です');
+
+  // 終わり：横の管で終わる時だけ、高さを問わずに探す（立て管で終わる時は、その高さの物だけ）
+  const n = pts.length;
+  const endHorizontal = !samePoint2(pts[n - 2]!, pts[n - 1]!);
+  const last = findAttach(doc, pts[n - 1]!, system.id, undefined, { anyHeight: endHorizontal });
+  if (last?.kind === 'fitting') throw new RouteError(fittingErr);
+  const z1 = attachZ(doc, last);
+  if (z1 !== null && Math.abs(pts[n - 1]!.z - z1) > TOL) {
+    if (z0 !== null || input.points.some((p) => p.z !== undefined)) {
+      throw new RouteError(`両端の高さが合いません（終わりの点 FL${fmtZ(pts[n - 1]!.z)}・つなぐ管 FL${fmtZ(z1)}）。途中で z を入れて立て管にしてください`);
+    }
+    pts = resolve(input.points, z1); // 高さを打っていなければ、全部を終わりの管の高さで描く
+  }
+
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1]!, b = pts[i]!;
     if (!samePoint2(a, b) && Math.abs(a.z - b.z) > TOL) throw new RouteError('斜めに上がる管は描けません（高さを変える時は、同じ位置で z を入れて立て管にしてください）');
-  }
-
-  // 両端が既存の管にあれば、その高さに合わせる（始まりを優先）
-  const first = findAttach(doc, pts[0]!, system.id), last = findAttach(doc, pts[pts.length - 1]!, system.id);
-  if (first?.kind === 'fitting' || last?.kind === 'fitting') throw new RouteError('継手の位置にはつなげません（管の途中か、つながっていない管の端につないでください）');
-  const z0 = attachZ(doc, first), z1 = attachZ(doc, last);
-  const dz = z0 !== null ? z0 - pts[0]!.z : z1 !== null ? z1 - pts[pts.length - 1]!.z : 0;
-  if (dz) pts = pts.map((p) => ({ ...p, z: p.z + dz }));
-  if (z1 !== null && Math.abs(pts[pts.length - 1]!.z - z1) > TOL) {
-    throw new RouteError(`両端の高さが合いません（始まり FL${fmtZ(pts[0]!.z)}・終わり FL${fmtZ(z1)}）。途中で z を入れて立て管にしてください`);
   }
 
   // 一直線の途中の点を消し、残った曲がり角の角度を調べる
