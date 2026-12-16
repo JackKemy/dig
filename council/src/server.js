@@ -16,6 +16,7 @@ export { loadDotEnv, KEY_ENV };
 import { createMuseBridge } from './museBridge.js';
 import { createMemory } from './memory.js';
 import { startRelaySync } from './relaySync.js';
+import { createMuseCall, launchMuseScript } from './museCall.js';
 import { Council } from './council.js';
 import { Store } from './store.js';
 
@@ -168,7 +169,7 @@ export function resolveOfficialVoices(env, designed = {}, designedEleven = {}) {
   return out;
 }
 
-export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data'), call, port = Number(env.PORT) || 8787, ttsImpl, pcExec } = {}) {
+export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data'), call, port = Number(env.PORT) || 8787, ttsImpl, pcExec, museLaunch } = {}) {
   const configs = providerConfigs(env);
   const hostCheck = makeHostCheck(env, () => server.address()?.port || port);
   // MUSE（ノリ）は Meta のAPIキーが無いと会議室から呼べない。ノリ本人が来ていない間は、
@@ -492,6 +493,15 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     if (m && clients.size && env.TTS_PREFETCH !== 'off' && officialVoice[m.speaker]) prepareMessage(m);
   });
 
+  // オーナーが会議室を開いたら、デスクトップの Muse でノリに声をかける（.env の MUSE_CALL_ON_OPEN=on の時だけ）
+  const museCall = createMuseCall({
+    enabled: env.MUSE_CALL_ON_OPEN === 'on' && (Boolean(museLaunch) || process.platform === 'win32'),
+    isPresent: () => council.isPresent('muse'),
+    launch: museLaunch || (() => launchMuseScript({ root: ROOT, env, dataDir })),
+    cooldownMs: (Number(env.MUSE_CALL_COOLDOWN_MIN) || 180) * 60 * 1000,
+    onCalled: () => council.system('ノリに声をかけました（PCのデスクトップの Muse から）。'),
+  });
+
   const authed = (req) => {
     const cookie = parseCookies(req.headers.cookie).council_token;
     const bearer = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
@@ -587,6 +597,7 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
       });
       res.write(`data: ${JSON.stringify({ type: 'state', state: council.publicState() })}\n\n`);
       clients.add(res);
+      museCall.ownerOpened();
       const ping = setInterval(() => res.write(': ping\n\n'), 25000);
       req.on('close', () => {
         clearInterval(ping);
