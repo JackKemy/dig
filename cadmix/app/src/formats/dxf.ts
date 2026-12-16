@@ -90,6 +90,7 @@ export function exportDxf(doc: CadmixDocument): string {
       w.g(0, 'CIRCLE').g(8, layer).g(10, s.start.x).g(20, s.start.y).g(30, 0).g(40, r);
       xdata([`kind=segment`, `id=${s.id}`, `system=${sysOf(s.systemId).kind}`, `size=${s.size}`, `material=${s.material}`, `z=${n(s.start.z)}`, `z2=${n(s.end.z)}`]);
       w.g(0, 'TEXT').g(8, layer).g(10, s.start.x + r + h * 0.3).g(20, s.start.y - h / 2).g(30, 0).g(40, h).g(1, `${def.mark} ${s.size}`).g(50, 0).g(7, 'STANDARD');
+      xdata(['kind=label']);
       continue;
     }
     w.g(0, 'LINE').g(8, layer).g(10, s.start.x).g(20, s.start.y).g(30, 0).g(11, s.end.x).g(21, s.end.y).g(31, 0);
@@ -102,6 +103,7 @@ export function exportDxf(doc: CadmixDocument): string {
     const ox = -Math.sin(ang) * h * 0.6, oy = Math.cos(ang) * h * 0.6;
     w.g(0, 'TEXT').g(8, layer).g(10, mx + ox).g(20, my + oy).g(30, 0).g(40, h).g(1, pipeLabel(s, def.mark))
       .g(50, (ang * 180) / Math.PI).g(7, 'STANDARD').g(72, 1).g(11, mx + ox).g(21, my + oy).g(31, 0);
+    xdata(['kind=label']); // 管の文字（戻す時は読まず、管から作り直す）
   }
   for (const f of fits) {
     w.g(0, 'POINT').g(8, layerOf(f.systemId).name).g(10, f.at.x).g(20, f.at.y).g(30, 0);

@@ -161,7 +161,7 @@ type Ctx = {
   skipped: Record<string, number>;
   truncated: boolean;
 };
-type DistEntity = Entity extends infer T ? (T extends unknown ? Omit<T, 'id' | 'layerId' | 'sheetId'> : never) : never;
+export type DistEntity = Entity extends infer T ? (T extends unknown ? Omit<T, 'id' | 'layerId' | 'sheetId'> : never) : never;
 
 const skip = (ctx: Ctx, why: string) => { ctx.skipped[why] = (ctx.skipped[why] ?? 0) + 1; };
 
@@ -332,11 +332,24 @@ function walk(ctx: Ctx, list: Node[], m: M, inheritLayer: string | null, depth: 
   }
 }
 
-/**
- * DXF を下図として読み込む。元の図面は変えない。
- * opts.unitsMm を渡すと、ファイルの単位の代わりにそれを使う（1単位が何 mm か）。
- */
-export function importDxf(doc: CadmixDocument, bytes: Uint8Array, opts: { unitsMm?: number; prefix?: string } = {}): { doc: CadmixDocument; report: ImportReport } {
+export type DxfRaw = Raw;
+export type DxfRead = {
+  encoding: DxfEncoding; version: string; unitsMm: number; header: [number, string][];
+  srcLayers: Map<string, { color: number; ltype: string; frozen: boolean; off: boolean; locked: boolean }>;
+  entities: Raw[]; out: { layer: string; e: DistEntity }[]; skipped: Record<string, number>; truncated: boolean;
+};
+
+/** おまけ情報（XDATA）のうち、アプリ名 app の 1000 の値の並び。無ければ null */
+export function xdataOf(e: Raw, app = 'CADMIX'): string[] | null {
+  const i = e.g.findIndex(([c, v]) => c === 1001 && v.trim() === app);
+  if (i < 0) return null;
+  const out: string[] = [];
+  for (let k = i + 1; k < e.g.length && e.g[k]![0] !== 1001; k++) if (e.g[k]![0] === 1000) out.push(e.g[k]![1]);
+  return out;
+}
+
+/** DXF を読み、図形を「元のレイヤー名と形」の並びにする（レイヤーはまだ作らない）。keep が false の図形は読まない */
+export function readDxf(bytes: Uint8Array, opts: { unitsMm?: number } = {}, keep: (e: Raw) => boolean = () => true): DxfRead {
   const { text, encoding, version } = decodeDxf(bytes);
   if (!/^\s*0\s*\r?\n\s*SECTION/.test(text) && !text.includes('\nSECTION')) throw new Error('DXF ファイルではないか、壊れています');
   const sections = parseSections(text);
@@ -348,10 +361,11 @@ export function importDxf(doc: CadmixDocument, bytes: Uint8Array, opts: { unitsM
   const unitsMm = opts.unitsMm ?? UNITS[insunits] ?? 1;
 
   // 元のレイヤー
-  const srcLayers = new Map<string, { color: number; ltype: string; frozen: boolean }>();
+  const srcLayers: DxfRead['srcLayers'] = new Map();
   for (const e of sections.get('TABLES') ?? []) {
     if (e.type !== 'LAYER') continue;
-    srcLayers.set(str(e, 2), { color: num(e, 62, 7), ltype: str(e, 6, 'CONTINUOUS').toUpperCase(), frozen: (num(e, 70) & 1) === 1 });
+    const flags = num(e, 70), color = num(e, 62, 7);
+    srcLayers.set(str(e, 2), { color, ltype: str(e, 6, 'CONTINUOUS').toUpperCase(), frozen: (flags & 1) === 1, off: color < 0, locked: (flags & 4) === 4 });
   }
 
   // ブロック
@@ -364,7 +378,18 @@ export function importDxf(doc: CadmixDocument, bytes: Uint8Array, opts: { unitsM
   }
 
   const ctx: Ctx = { blocks, out: [], skipped: {}, truncated: false };
-  walk(ctx, groupSeq(sections.get('ENTITIES')!), scale(unitsMm, unitsMm), null, 0, []);
+  const entities = sections.get('ENTITIES')!;
+  walk(ctx, groupSeq(entities).filter(keep), scale(unitsMm, unitsMm), null, 0, []);
+  return { encoding, version, unitsMm, header, srcLayers, entities, out: ctx.out, skipped: ctx.skipped, truncated: ctx.truncated };
+}
+
+/**
+ * DXF を下図として読み込む。元の図面は変えない。
+ * opts.unitsMm を渡すと、ファイルの単位の代わりにそれを使う（1単位が何 mm か）。
+ */
+export function importDxf(doc: CadmixDocument, bytes: Uint8Array, opts: { unitsMm?: number; prefix?: string } = {}): { doc: CadmixDocument; report: ImportReport } {
+  const { encoding, version, unitsMm, srcLayers, out: items, skipped, truncated } = readDxf(bytes, opts);
+  const ctx = { skipped, truncated };
 
   // レイヤーを作り、図形を入れる
   const d = new Draft(doc);
@@ -395,9 +420,9 @@ export function importDxf(doc: CadmixDocument, bytes: Uint8Array, opts: { unitsM
   };
   const sheetId = out.sheets[0]!.id;
   let added = 0;
-  for (const { layer, e } of ctx.out) {
+  for (const { layer, e } of items) {
     const ent = { ...e, id: newId(), layerId: '', sheetId } as Entity;
-    if (entityProblem(ent)) { skip(ctx, '長さ0などの形'); continue; }
+    if (entityProblem(ent)) { ctx.skipped['長さ0などの形'] = (ctx.skipped['長さ0などの形'] ?? 0) + 1; continue; }
     ent.layerId = layerFor(layer);
     d.addEnt(ent);
     added++;
