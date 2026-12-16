@@ -33,10 +33,10 @@ export function createMuseCall({ enabled, isPresent, launch, cooldownMs = 3 * 60
   };
 }
 
-// PowerShell の手順ファイルを、会議室とは切り離して動かす（終わるのを待たない）
+// PowerShell の手順ファイルを動かす（終わるのを待たない）。
+// detached にすると Windows では PowerShell が何もせずにすぐ終わってしまうので、使わない（2026-12-17 PCで確認）
 export function launchMuseScript({ root, env, dataDir }) {
   const child = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'scripts', 'call_muse.ps1')], {
-    detached: true,
     stdio: 'ignore',
     windowsHide: true,
     env: {
