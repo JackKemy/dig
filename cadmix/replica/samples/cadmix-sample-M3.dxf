@@ -1,0 +1,732 @@
+  0
+SECTION
+  2
+HEADER
+  9
+$ACADVER
+  1
+AC1009
+  9
+$DWGCODEPAGE
+  3
+ANSI_932
+  9
+$INSBASE
+ 10
+0
+ 20
+0
+ 30
+0
+  9
+$LTSCALE
+ 40
+50
+  9
+$TEXTSIZE
+ 40
+125
+  0
+ENDSEC
+  0
+SECTION
+  2
+TABLES
+  0
+TABLE
+  2
+LTYPE
+ 70
+4
+  0
+LTYPE
+  2
+CONTINUOUS
+ 70
+0
+  3
+Solid line
+ 72
+65
+ 73
+0
+ 40
+0
+  0
+LTYPE
+  2
+DASHED
+ 70
+0
+  3
+__ __ __
+ 72
+65
+ 73
+2
+ 40
+6
+ 49
+4
+ 49
+-2
+  0
+LTYPE
+  2
+DOT
+ 70
+0
+  3
+. . . .
+ 72
+65
+ 73
+2
+ 40
+1.5
+ 49
+0
+ 49
+-1.5
+  0
+LTYPE
+  2
+DASHDOT
+ 70
+0
+  3
+__ . __ .
+ 72
+65
+ 73
+4
+ 40
+9
+ 49
+6
+ 49
+-1.5
+ 49
+0
+ 49
+-1.5
+  0
+ENDTAB
+  0
+TABLE
+  2
+LAYER
+ 70
+8
+  0
+LAYER
+  2
+0
+ 70
+0
+ 62
+7
+  6
+CONTINUOUS
+  0
+LAYER
+  2
+â∫ê}
+ 70
+4
+ 62
+8
+  6
+CONTINUOUS
+  0
+LAYER
+  2
+çÏê}
+ 70
+0
+ 62
+7
+  6
+CONTINUOUS
+  0
+LAYER
+  2
+ããêÖ
+ 70
+0
+ 62
+5
+  6
+CONTINUOUS
+  0
+LAYER
+  2
+ããìí
+ 70
+0
+ 62
+1
+  6
+DASHED
+  0
+LAYER
+  2
+îrêÖ
+ 70
+0
+ 62
+30
+  6
+CONTINUOUS
+  0
+LAYER
+  2
+í ãC
+ 70
+0
+ 62
+6
+  6
+DOT
+  0
+LAYER
+  2
+âJêÖ
+ 70
+0
+ 62
+4
+  6
+DASHDOT
+  0
+ENDTAB
+  0
+TABLE
+  2
+STYLE
+ 70
+1
+  0
+STYLE
+  2
+STANDARD
+ 70
+0
+ 40
+0
+ 41
+1
+ 50
+0
+ 71
+0
+ 42
+125
+  3
+txt
+  4
+
+  0
+ENDTAB
+  0
+TABLE
+  2
+APPID
+ 70
+1
+  0
+APPID
+  2
+CADMIX
+ 70
+0
+  0
+ENDTAB
+  0
+ENDSEC
+  0
+SECTION
+  2
+BLOCKS
+  0
+ENDSEC
+  0
+SECTION
+  2
+ENTITIES
+  0
+LINE
+  8
+îrêÖ
+ 10
+0
+ 20
+0
+ 30
+0
+ 11
+3000
+ 21
+0
+ 31
+0
+1001
+CADMIX
+1002
+{
+1000
+kind=segment
+1000
+id=8aa6e406-3acb-4866-9abe-bb7614272413
+1000
+system=drain
+1000
+size=100A
+1000
+material=VP
+1000
+z=-443
+1000
+z2=-413
+1002
+}
+  0
+TEXT
+  8
+îrêÖ
+ 10
+1500
+ 20
+75
+ 30
+0
+ 40
+125
+  1
+D 100A 1/100
+ 50
+0
+  7
+STANDARD
+ 72
+1
+ 11
+1500
+ 21
+75
+ 31
+0
+  0
+LINE
+  8
+îrêÖ
+ 10
+6000
+ 20
+0
+ 30
+0
+ 11
+6000
+ 21
+3000
+ 31
+0
+1001
+CADMIX
+1002
+{
+1000
+kind=segment
+1000
+id=9c504445-15eb-42b2-b791-e7af430a0a2b
+1000
+system=drain
+1000
+size=100A
+1000
+material=VP
+1000
+z=-383
+1000
+z2=-353
+1002
+}
+  0
+TEXT
+  8
+îrêÖ
+ 10
+5925
+ 20
+1500
+ 30
+0
+ 40
+125
+  1
+D 100A 1/100
+ 50
+90
+  7
+STANDARD
+ 72
+1
+ 11
+5925
+ 21
+1500
+ 31
+0
+  0
+CIRCLE
+  8
+îrêÖ
+ 10
+6000
+ 20
+3000
+ 30
+0
+ 40
+57
+1001
+CADMIX
+1002
+{
+1000
+kind=segment
+1000
+id=8dff3ac9-4f1e-4194-8ac3-8b3ea3ec9f7f
+1000
+system=drain
+1000
+size=100A
+1000
+material=VP
+1000
+z=-353
+1000
+z2=-53
+1002
+}
+  0
+TEXT
+  8
+îrêÖ
+ 10
+6094.5
+ 20
+2937.5
+ 30
+0
+ 40
+125
+  1
+D 100A
+ 50
+0
+  7
+STANDARD
+  0
+LINE
+  8
+îrêÖ
+ 10
+3000
+ 20
+0
+ 30
+0
+ 11
+3000
+ 21
+2000
+ 31
+0
+1001
+CADMIX
+1002
+{
+1000
+kind=segment
+1000
+id=8dc4c3de-9b93-4c74-b800-767316de222d
+1000
+system=drain
+1000
+size=75A
+1000
+material=VP
+1000
+z=-413
+1000
+z2=-393
+1002
+}
+  0
+TEXT
+  8
+îrêÖ
+ 10
+2925
+ 20
+1000
+ 30
+0
+ 40
+125
+  1
+D 75A 1/100
+ 50
+90
+  7
+STANDARD
+ 72
+1
+ 11
+2925
+ 21
+1000
+ 31
+0
+  0
+LINE
+  8
+îrêÖ
+ 10
+3000
+ 20
+0
+ 30
+0
+ 11
+6000
+ 21
+0
+ 31
+0
+1001
+CADMIX
+1002
+{
+1000
+kind=segment
+1000
+id=74acd3da-afaa-46d0-b46b-58da59e669b3
+1000
+system=drain
+1000
+size=100A
+1000
+material=VP
+1000
+z=-413
+1000
+z2=-383
+1002
+}
+  0
+TEXT
+  8
+îrêÖ
+ 10
+4500
+ 20
+75
+ 30
+0
+ 40
+125
+  1
+D 100A 1/100
+ 50
+0
+  7
+STANDARD
+ 72
+1
+ 11
+4500
+ 21
+75
+ 31
+0
+  0
+POINT
+  8
+îrêÖ
+ 10
+6000
+ 20
+0
+ 30
+0
+1001
+CADMIX
+1002
+{
+1000
+kind=fitting
+1000
+id=c62ec9af-2528-4d8d-ad4e-ee5474029ef9
+1000
+type=elbow90
+1000
+system=drain
+1000
+size=100A
+1000
+material=VP
+1000
+z=-383
+1002
+}
+  0
+POINT
+  8
+îrêÖ
+ 10
+6000
+ 20
+3000
+ 30
+0
+1001
+CADMIX
+1002
+{
+1000
+kind=fitting
+1000
+id=91f89650-029a-493b-bded-e75523ac6236
+1000
+type=elbow90
+1000
+system=drain
+1000
+size=100A
+1000
+material=VP
+1000
+z=-353
+1002
+}
+  0
+POINT
+  8
+îrêÖ
+ 10
+3000
+ 20
+0
+ 30
+0
+1001
+CADMIX
+1002
+{
+1000
+kind=fitting
+1000
+id=0e37c231-f5a5-4ee7-8a53-131034e09f86
+1000
+type=tee
+1000
+system=drain
+1000
+size=100Ax75A
+1000
+material=VP
+1000
+z=-413
+1002
+}
+  0
+LINE
+  8
+çÏê}
+ 10
+-500
+ 20
+-800
+ 30
+0
+ 11
+7000
+ 21
+-800
+ 31
+0
+  0
+LINE
+  8
+çÏê}
+ 10
+7000
+ 20
+-800
+ 30
+0
+ 11
+7000
+ 21
+4000
+ 31
+0
+  0
+LINE
+  8
+çÏê}
+ 10
+7000
+ 20
+4000
+ 30
+0
+ 11
+-500
+ 21
+4000
+ 31
+0
+  0
+TEXT
+  8
+çÏê}
+ 10
+5300
+ 20
+3400
+ 30
+0
+ 40
+150
+  1
+ëÂï÷äÌ
+ 50
+0
+  7
+STANDARD
+  0
+TEXT
+  8
+çÏê}
+ 10
+2600
+ 20
+2200
+ 30
+0
+ 40
+150
+  1
+êÙñ äÌ
+ 50
+0
+  7
+STANDARD
+  0
+ENDSEC
+  0
+EOF

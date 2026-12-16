@@ -34,6 +34,7 @@ describe('Excel（xlsx）', () => {
 
   test.skipIf(!hasOpenpyxl)('openpyxl で開け、シート名・見出し・数量が合う', () => {
     const r = readBack(takeoffXlsx(sample()));
+    expect(r.warnings).toEqual([]);
     expect(r.sheets).toEqual(['材料表', '系統別']);
     const main = r.rows['材料表'];
     expect(main[0]).toEqual(['物件名', '小さな現場']);

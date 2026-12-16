@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297" font-family="'BIZ UDGothic', 'BIZ UDPGothic', sans-serif" stroke-linecap="round" stroke-linejoin="round">
+<rect width="420" height="297" fill="#ffffff"/>
+<defs><clipPath id="cadmix-frame"><rect x="10" y="10" width="400" height="277"/></clipPath></defs>
+<g clip-path="url(#cadmix-frame)">
+<line x1="135" y1="196.5" x2="285" y2="196.5" stroke="#000000" stroke-width="0.18"/>
+<line x1="285" y1="196.5" x2="285" y2="100.5" stroke="#000000" stroke-width="0.18"/>
+<line x1="285" y1="100.5" x2="135" y2="100.5" stroke="#000000" stroke-width="0.18"/>
+<text x="251" y="112.5" font-size="3" fill="#000000" text-anchor="start" transform="rotate(0 251 112.5)">大便器</text>
+<text x="197" y="136.5" font-size="3" fill="#000000" text-anchor="start" transform="rotate(0 197 136.5)">洗面器</text>
+<line x1="145" y1="180.5" x2="205" y2="180.5" stroke="#ff7f00" stroke-width="0.5" data-kind="pipe"/>
+<text x="175" y="179" font-size="2.5" fill="#ff7f00" text-anchor="middle" transform="rotate(0 175 179)">D 100A 1/100</text>
+<line x1="265" y1="180.5" x2="265" y2="120.5" stroke="#ff7f00" stroke-width="0.5" data-kind="pipe"/>
+<text x="263.5" y="150.5" font-size="2.5" fill="#ff7f00" text-anchor="middle" transform="rotate(-90 263.5 150.5)">D 100A 1/100</text>
+<circle cx="265" cy="120.5" r="1.14" fill="none" stroke="#ff7f00" stroke-width="0.5" data-kind="riser"/>
+<text x="267.14" y="121.75" font-size="2.5" fill="#ff7f00" text-anchor="start" transform="rotate(0 267.14 121.75)">D 100A</text>
+<line x1="205" y1="180.5" x2="205" y2="140.5" stroke="#ff7f00" stroke-width="0.5" data-kind="pipe"/>
+<text x="203.5" y="160.5" font-size="2.5" fill="#ff7f00" text-anchor="middle" transform="rotate(-90 203.5 160.5)">D 75A 1/100</text>
+<line x1="205" y1="180.5" x2="265" y2="180.5" stroke="#ff7f00" stroke-width="0.5" data-kind="pipe"/>
+<text x="235" y="179" font-size="2.5" fill="#ff7f00" text-anchor="middle" transform="rotate(0 235 179)">D 100A 1/100</text>
+<circle cx="265" cy="180.5" r="0.6" fill="#ff7f00"/>
+<circle cx="265" cy="120.5" r="0.6" fill="#ff7f00"/>
+<circle cx="205" cy="180.5" r="0.6" fill="#ff7f00"/>
+</g>
+<rect x="10" y="10" width="400" height="277" fill="none" stroke="#000000" stroke-width="0.5"/>
+<rect x="290" y="263" width="120" height="24" fill="#ffffff" stroke="#000000" stroke-width="0.5"/>
+<line x1="290" y1="273" x2="410" y2="273" stroke="#000000" stroke-width="0.25"/>
+<line x1="380" y1="273" x2="380" y2="287" stroke="#000000" stroke-width="0.25"/>
+<text x="293" y="270" font-size="4" fill="#000000">小さな現場（便所1か所）</text>
+<text x="293" y="282" font-size="5" fill="#000000">1階 平面図</text>
+<text x="383" y="278" font-size="2.5" fill="#000000">縮尺</text>
+<text x="383" y="284" font-size="4.5" fill="#000000">1/50</text>
+</svg>

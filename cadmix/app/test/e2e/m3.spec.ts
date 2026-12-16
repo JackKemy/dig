@@ -115,7 +115,7 @@ test('確認タブの項目を押すと、その管が選ばれる（axe も）'
   await expect(list.getByText('排水の横管に勾配がありません')).toBeVisible();
   await expect(list.getByText('排水の出口（いちばん低い端）')).toBeVisible();
   expect(await axe(page)).toEqual([]);
-  await shot(page, 'S08-M3-check');
+  await shot(page, 'S09-M3-check');
   await list.getByRole('listitem').filter({ hasText: '勾配がありません' }).getByRole('button', { name: '図で見る' }).click();
   await expect(page.locator('.statusbar')).toContainText('の場所を選びました');
   await page.getByRole('tab', { name: '属性' }).click();
@@ -167,4 +167,47 @@ test('材料表：系統ごとに分けられ、Excel で保存できる（openp
   const r = JSON.parse(execFileSync('python3', ['-I', join(here, '..', 'check_xlsx.py'), file], { encoding: 'utf8' }));
   expect(r.sheets).toEqual(['材料表', '系統別']);
   expect(r.rows['系統別']).toContainEqual(['給水', '直管', '20A', 'VP', 1.5, 'm']);
+});
+
+test('小さな現場（便所1か所）をキーボードだけで描き、材料表が手計算と一致する', async ({ page }) => {
+  // 本管 100A：出口 (0,0) → (6000,0) → (6000,3000) → 大便器の立て管 300 上がる
+  await enter(page, '100A', '0,0', '@6000,0', '@0,3000', 'z300');
+  await cmd(page).press('Enter');
+  await expect(page.locator('.statusbar')).toContainText('配管を描きました（管 3 本・エルボ 2 個）');
+  // 枝 75A：本管の途中 (3000,0) から 2000
+  await key(page, 'p');
+  await enter(page, '75A', '3000,0', '@0,2000');
+  await cmd(page).press('Enter');
+  await expect(page.locator('.statusbar')).toContainText('既存の管につなぎました（チーズ 100A×75A）');
+  await key(page, 'f');
+  await shot(page, 'S06-M3-branch');
+  // 勾配：出口の管底 FL-500
+  await key(page, 'g');
+  await enter(page, '0,0', '-500');
+  await expect(page.locator('.statusbar')).toContainText('勾配をつけました（管 5 本、出口の管底 FL-500）');
+  await expect(page.getByRole('tab', { name: '確認（0）' })).toBeVisible();
+  await takeoffTab(page).click();
+  const table = page.getByRole('table', { name: '材料表' });
+  const rows = await table.locator('tbody tr').allInnerTexts();
+  expect(rows.map((r) => r.replace(/\s+/g, ' ').trim())).toEqual([
+    '直管 75A VP 2.00 m',
+    '直管 100A VP 9.30 m',
+    'エルボ 90° 100A VP 2 個',
+    'チーズ 100A×75A VP 1 個',
+  ]);
+  // 枝を選ぶと、勾配と管底高が見える
+  await page.getByRole('tab', { name: '属性' }).click();
+  await key(page, 's');
+  const box = (await canvas(page).boundingBox())!;
+  const scale = Math.min(box.width / 6000, box.height / 3000) * 0.92;
+  await page.mouse.click(box.x + box.width / 2 + (3000 - 3000) * scale, box.y + box.height / 2 - (1000 - 1500) * scale);
+  await expect(page.getByRole('row', { name: /勾配 1\/100/ })).toBeVisible();
+  await shot(page, 'S03-M3-slope');
+});
+
+test('右の箱のタブの名前は1行に収まる（4つに増えても折り返さない）', async ({ page }) => {
+  const tabs = page.getByRole('tablist', { name: '右の箱' }).getByRole('tab');
+  await expect(tabs).toHaveCount(4);
+  const wrapped = await tabs.evaluateAll((els) => els.filter((e) => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
+  expect(wrapped).toEqual([]);
 });

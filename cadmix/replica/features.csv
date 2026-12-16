@@ -3,20 +3,20 @@ feature,area,priority,original,clone,notes
 寸法線を入れる,基本作図,must,全7種,partial,M2：平行寸法（2点＋位置）。DXF では線と文字に分けて書く。角度・半径の寸法はまだ
 縮尺と用紙を決める,基本作図,must,全7種,yes,M2：印刷画面で 1/1〜1/1000・A1〜A4。DXF の文字の大きさも合わせて変わる
 数値・座標で正確に描く（命令入力欄・スナップ）,基本作図,must,AutoCAD/Jw_cad/Tfas/Rebro,partial,"M2：すべての道具で座標入力（1500,0／@dx,dy／@長さ<角度）、円の半径・回転の角度も数字で。吸着は線の端・中点・円の中心・配管の端。交点・垂線の吸着はまだ"
-移動・複写・回転・伸縮・トリミング,図面編集,must,全7種,partial,M2：移動・複写・回転・消す（配管はつながり全体で動く）。伸縮・トリミングは M3
+移動・複写・回転・伸縮・トリミング,図面編集,must,全7種,yes,M2：移動・複写・回転・消す（配管はつながり全体）。M3：伸縮（E）・トリミング（X）を線で。折れ線・円弧の切りはまだ
 元に戻す・やり直す,図面編集,must,全7種,yes,M1：Ctrl+Z／Ctrl+Y。図面を変える操作はすべて対象
 レイヤー（画層）の表示・ロック・色,図面編集,must,全7種,partial,M2：表示・ロック・足す・今のレイヤー。色と名前を変える画面はまだ
 平面図の作図,2D CAD,must,全7種,partial,M2：配管＋線・円・文字・寸法。円弧・折れ線を描く道具はまだ
 DXF・JWW・PDFの建築図を下図として読み込む,ファイル変換,must,Rebro/Tfas/FILDER,partial,M2：DXF（R12〜2018、UTF-8／Shift_JIS、単位、ブロック展開、MTEXT、寸法）。JWW・PDF はまだ
-給水・給湯・排水・通気の配管を描く,配管,must,Rebro/Tfas/Linx/FILDER/Revit,partial,M1：水平の配管だけ（雨水も可）。立て管・枝分かれは M3
-管径・材質・系統・高さを属性として持つ,部材管理,must,Rebro/Tfas/Linx/FILDER/Revit,yes,M1：系統は描いた後に変えられない（M3）
-複数の部材を選んで属性を一括変更,部材管理,must,Rebro/Tfas/Linx/Revit,yes,M1：Shift＋クリックで複数選択。高さはつながり全体に入る
-継手（エルボ・チーズ・レジューサ）を自動で入れる,自動接続,must,Rebro/Tfas/Linx/FILDER/Revit,partial,M1：エルボ90°・45°だけ。チーズ・Y・レジューサは M3
-異径の接続,自動接続,must,Rebro/Tfas/Linx/Revit,no,
-接続口（ポート）で部材同士のつながりを持つ,部材管理,must,Revit/Rebro/Linx,yes,M1：描いた配管の中だけ。既存の管へのつなぎ込みは M3
-排水勾配と管底高の計算,勾配管理,must,Rebro/Tfas/FILDER,no,
+給水・給湯・排水・通気の配管を描く,配管,must,Rebro/Tfas/Linx/FILDER/Revit,yes,M1：水平の配管。M3：立て管（z で高さを変える）・既存の管からの枝分かれ
+管径・材質・系統・高さを属性として持つ,部材管理,must,Rebro/Tfas/Linx/FILDER/Revit,yes,M3：系統も描いた後に変えられる（つながり全体）
+複数の部材を選んで属性を一括変更,部材管理,must,Rebro/Tfas/Linx/Revit,yes,M1：Shift＋クリックで複数選択。M3：系統・高さはつながり全体（高さは同じだけ上げ下げ、立て管の長さは保つ）
+継手（エルボ・チーズ・レジューサ）を自動で入れる,自動接続,must,Rebro/Tfas/Linx/FILDER/Revit,yes,M3：エルボ90°・45°、チーズ（90°の枝）、Y管（45°の枝）、レジューサ（まっすぐで管径が違う時）。継手の呼び方は会社に確認
+異径の接続,自動接続,must,Rebro/Tfas/Linx/Revit,partial,M3：レジューサ・異径エルボ・異径チーズが自動で入る。曲がりながら管径が変わる継手（異径エルボを描く時に直接）は断る
+接続口（ポート）で部材同士のつながりを持つ,部材管理,must,Revit/Rebro/Linx,yes,M3：既存の管の端・途中（チーズ）・立て管の途中につなげる
+排水勾配と管底高の計算,勾配管理,must,Rebro/Tfas/FILDER,yes,M3：出口の管底高から上流へ自動（SHASE-S206 の最小勾配：65A以下1/50・75/100A 1/100・125A 1/150・150A 1/200。オーナーに確認）。管底高＝中心−外径/2
 配管長・継手数の材料拾い,材料拾い,must,Rebro/Tfas/Linx/FILDER,yes,M1：管の中心線の長さ。継手の差し込み分の差し引きは会社の決まりを確認してから
-材料表をCSV・Excelで出す,材料拾い,must,Rebro/Tfas/Linx/FILDER,partial,M1：CSV（Excelで文字化けしない）。xlsx は M3
+材料表をCSV・Excelで出す,材料拾い,must,Rebro/Tfas/Linx/FILDER,yes,M3：Excel（xlsx、シート「材料表」「系統別」）。openpyxl で警告0で開ける
 DXFで保存（相手のCADで開ける）,ファイル変換,must,Rebro/AutoCAD/Revit/Jw_cad,partial,M1：R12・Shift_JIS。ezdxf の厳しい読み込みでエラー0。Jw_cad・Rebro 実機での確認はまだ
 DXFを開いて編集を続ける,ファイル変換,must,Rebro/Tfas/AutoCAD/Revit/Jw_cad,partial,M2：下図として読める（ロックを外せば線は直せる）。CAD MIX の配管として読み戻すのは M4
 JWWで保存・JWWを開く,ファイル変換,must,Rebro/Jw_cad/Tfas,no,JWWの公式な形式説明を要確認
@@ -67,3 +67,4 @@ FILDER専用形式を直接読み書き,ファイル変換,could,FILDER,skip,同
 各社の画面デザイン・アイコンをそのまま使う,操作モード,could,全7種,skip,権利があるので写さない。操作の考え方だけ参考
 メーカー部品カタログを丸ごと取り込む,部材管理,could,各メーカー,skip,配布条件の範囲だけ
 各社の販売網・サポート網,事業,could,全7種,skip,製品の機能ではない
+つながりの確認（開いた端・管径の食い違い・勾配）,自動接続,should,Rebro/Tfas/Linx,yes,M3：右の箱「確認」タブ。項目を押すとその管を選んで画面の真ん中へ。逆勾配は「いちばん低いあいた端＝出口」とみて判定
