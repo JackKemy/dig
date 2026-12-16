@@ -89,3 +89,17 @@ test('系統を変えると、材料表はそのまま、元に戻せる', async
   await takeoffTab(page).click();
   await expect(page.getByRole('row', { name: /直管 75A VP 4\.00 m/ })).toBeVisible();
 });
+
+test('G で出口をクリックし -300 と打つと、勾配が入って属性に 1/100 と出る', async ({ page }) => {
+  await drawAndSelectOne(page); // (0,0)→(4000,0) 75A 排水、全体表示
+  await key(page, 'g');
+  await expect(page.locator('.cmdline__prompt')).toContainText('勾配：出口');
+  await enter(page, '0,0'); // 座標でも出口を選べる
+  await expect(page.locator('.statusbar')).toContainText('出口を選びました');
+  await enter(page, '-300');
+  await expect(page.locator('.statusbar')).toContainText('勾配をつけました（管 1 本、出口の管底 FL-300）');
+  const box = (await canvas(page).boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.getByRole('row', { name: /勾配 1\/100/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /管底高 FL−300〜FL−260/ })).toBeVisible();
+});

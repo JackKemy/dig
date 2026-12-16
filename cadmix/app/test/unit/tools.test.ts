@@ -2,7 +2,8 @@ import { describe, expect, test } from 'vitest';
 import { createDocument } from '../../src/core/doc';
 import { addEntity, drawLayerId } from '../../src/core/entities';
 import { clickPoint, enterNumber, enterText, ghostFor, type ToolCtx } from '../../src/app/tools';
-import type { CadmixDocument, Entity } from '../../src/core/types';
+import type { CadmixDocument, Entity, PipeSegment } from '../../src/core/types';
+import { routePipe } from '../../src/core/pipe';
 
 const ctx = (doc: CadmixDocument, selection: string[] = []): ToolCtx => ({ doc, selection, layerId: drawLayerId(doc), textHeight: 125 });
 const ents = (d: CadmixDocument) => Object.values(d.entities);
@@ -75,5 +76,37 @@ describe('道具の動き', () => {
     const a = addEntity(d, { kind: 'line', a: P(0, 0), b: P(100, 0), layerId: drawLayerId(d) }); d = a.doc;
     const g = ghostFor('move', [P(0, 0)], P(10, 10), ctx(d, [a.id]));
     expect(g).toEqual([[P(10, 10), P(110, 10)]]);
+  });
+});
+
+describe('勾配の道具', () => {
+  test('勾配の道具：端をクリック→数字で管底高', () => {
+    const d = routePipe(createDocument('a'), { systemKind: 'drain', size: '75A', material: 'VP', z: 0, points: [P(0, 0), P(3000, 0)] }).doc;
+    const c = { ...ctx(d), pickTol: 50 };
+    const r1 = clickPoint('slope', [], P(10, 10), c);
+    expect(r1.pts).toEqual([P(0, 0)]);
+    expect(r1.error).toBeFalsy();
+    const r2 = enterNumber('slope', r1.pts, -300, c)!;
+    expect(r2.label).toBe('勾配');
+    expect(r2.message).toBe('勾配をつけました（管 1 本、出口の管底 FL-300）');
+    expect(r2.finished).toBe(true);
+    const s = Object.values(r2.doc!.mep)[0] as PipeSegment;
+    expect(s.end.z - s.start.z).toBeCloseTo(30);
+  });
+
+  test('近くに排水の端が無ければ理由を出す', () => {
+    const d = createDocument('a');
+    const r = clickPoint('slope', [], P(10, 10), { ...ctx(d), pickTol: 50 });
+    expect(r.error).toBe(true);
+    expect(r.message).toBe('近くに、何もつながっていない排水・雨水の管の端がありません');
+  });
+
+  test('勾配がつけられない時（輪など）は理由を出し、図面は変えない', () => {
+    let d = routePipe(createDocument('a'), { systemKind: 'drain', size: '100A', material: 'VP', z: 0, points: [P(0, 0), P(6000, 0)] }).doc;
+    d = routePipe(d, { systemKind: 'drain', size: '100A', material: 'VP', z: 0, points: [P(1000, 0), P(1000, 2000), P(5000, 2000), P(5000, 0)] }).doc;
+    const c = { ...ctx(d), pickTol: 50 };
+    const r = enterNumber('slope', clickPoint('slope', [], P(0, 0), c).pts, -300, c)!;
+    expect(r.error).toBe(true);
+    expect(r.doc).toBeUndefined();
   });
 });

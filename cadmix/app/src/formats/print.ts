@@ -4,6 +4,7 @@
 import type { CadmixDocument, Entity, Sheet, Vec2 } from '../core/types';
 import { LINE_TYPES, OD_MM, SYSTEM_DEFS } from '../core/catalog';
 import { isRiser } from '../core/pipe';
+import { pipeLabel } from '../core/slope';
 import { dimLabel, dimLine, entitySegments } from '../core/entities';
 import { boxOf, type Box } from '../core/geom';
 
@@ -115,7 +116,7 @@ export function sheetToSvg(doc: CadmixDocument, opts: PrintOptions = {}): { svg:
     if (ang > Math.PI / 2 + 1e-9 || ang <= -Math.PI / 2 + 1e-9) ang += Math.PI;
     const off = TEXT_MM * s * 0.6;
     const mid = { x: (e.start.x + e.end.x) / 2 - Math.sin(ang) * off, y: (e.start.y + e.end.y) / 2 + Math.cos(ang) * off };
-    text(mid, `${SYSTEM_DEFS[sys.kind].mark} ${e.size}`, TEXT_MM, ang, stroke, 'middle');
+    text(mid, pipeLabel(e, SYSTEM_DEFS[sys.kind].mark), TEXT_MM, ang, stroke, 'middle');
   }
   for (const e of fits_) {
     if (e.kind !== 'fitting') continue;

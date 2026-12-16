@@ -187,3 +187,15 @@ describe('立て管の書き出し', () => {
     expect(r.counts).toMatchObject({ LINE: 2, CIRCLE: 1 });
   });
 });
+
+describe('勾配の書き出し', () => {
+  test('勾配のある管の文字は「D 75A 1/100」、XDATA の z と z2 は両端の高さ', async () => {
+    const { applySlope, findOutlet } = await import('../../src/core/slope');
+    let d = routePipe(createDocument('勾配'), { systemKind: 'drain', size: '75A', material: 'VP', z: 0, points: [{ x: 0, y: 0 }, { x: 3000, y: 0 }] }).doc;
+    d = applySlope(d, findOutlet(d, { x: 0, y: 0 }, 1)!, -300).doc;
+    const dxf = exportDxf(d);
+    expect(entities(dxf, 'TEXT').map((e) => val(e, 1))).toContain('D 75A 1/100');
+    const line = entities(dxf, 'LINE')[0]!.map(([, v]) => v);
+    expect(line).toEqual(expect.arrayContaining(['z=-255.5', 'z2=-225.5']));
+  });
+});

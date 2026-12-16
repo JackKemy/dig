@@ -4,6 +4,7 @@
 import type { CadmixDocument, Entity, SystemKind, Vec2 } from '../core/types';
 import { OD_MM, SYSTEM_DEFS } from '../core/catalog';
 import { isRiser } from '../core/pipe';
+import { pipeLabel } from '../core/slope';
 import { dimLabel, dimLine, entityBox } from '../core/entities';
 import { boxOverlap, type Box } from '../core/geom';
 import { SYSTEM_STYLE } from '../ui/components/CanvasPreview';
@@ -144,7 +145,7 @@ export function drawStatic(g: CanvasRenderingContext2D, w: number, h: number, c:
       g.translate((a.x + b.x) / 2, (a.y + b.y) / 2); g.rotate(ang);
       g.fillStyle = sel ? c.select : c.sys[k];
       g.textAlign = 'center';
-      g.fillText(`${SYSTEM_DEFS[k].mark} ${e.size}`, 0, -6);
+      g.fillText(pipeLabel(e, SYSTEM_DEFS[k].mark), 0, -6);
       g.restore();
     }
     if (sel) {

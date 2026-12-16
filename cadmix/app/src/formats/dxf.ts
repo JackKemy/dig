@@ -7,6 +7,7 @@ import Encoding from 'encoding-japanese';
 import type { CadmixDocument, Fitting, PipeSegment } from '../core/types';
 import { LINE_TYPES, OD_MM, SYSTEM_DEFS } from '../core/catalog';
 import { isRiser } from '../core/pipe';
+import { pipeLabel } from '../core/slope';
 import { dimLabel, dimLine } from '../core/entities';
 
 const PAPER_TEXT_MM = 2.5; // 用紙の上での文字の高さ
@@ -99,7 +100,7 @@ export function exportDxf(doc: CadmixDocument): string {
     if (ang > Math.PI / 2 + 1e-9 || ang <= -Math.PI / 2 + 1e-9) ang += Math.PI;
     const mx = (s.start.x + s.end.x) / 2, my = (s.start.y + s.end.y) / 2;
     const ox = -Math.sin(ang) * h * 0.6, oy = Math.cos(ang) * h * 0.6;
-    w.g(0, 'TEXT').g(8, layer).g(10, mx + ox).g(20, my + oy).g(30, 0).g(40, h).g(1, `${def.mark} ${s.size}`)
+    w.g(0, 'TEXT').g(8, layer).g(10, mx + ox).g(20, my + oy).g(30, 0).g(40, h).g(1, pipeLabel(s, def.mark))
       .g(50, (ang * 180) / Math.PI).g(7, 'STANDARD').g(72, 1).g(11, mx + ox).g(21, my + oy).g(31, 0);
   }
   for (const f of fits) {

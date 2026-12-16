@@ -4,9 +4,11 @@ import type { CadmixDocument, Vec2 } from '../core/types';
 import { addEntity, entitySegments } from '../core/entities';
 import { copyElements, moveElements, previewSegments, rotateElements } from '../core/edit';
 import { rotatePoint } from '../core/geom';
+import { applySlope, findOutlet } from '../core/slope';
 
-export type Tool = 'select' | 'pipe' | 'line' | 'circle' | 'text' | 'dim' | 'move' | 'copy' | 'rotate';
-export type ToolCtx = { doc: CadmixDocument; selection: string[]; layerId: string; textHeight: number };
+export type Tool = 'select' | 'pipe' | 'line' | 'circle' | 'text' | 'dim' | 'move' | 'copy' | 'rotate' | 'slope';
+/** pickTol：クリックで物を探す範囲（mm）。画面の拡大率から決める */
+export type ToolCtx = { doc: CadmixDocument; selection: string[]; layerId: string; textHeight: number; pickTol?: number };
 export type StepResult = {
   pts: Vec2[];
   doc?: CadmixDocument;   // 変わった図面（あれば履歴に入れる）
@@ -19,7 +21,7 @@ export type StepResult = {
 };
 
 export const TOOL_NAMES: Record<Tool, string> = {
-  select: '選ぶ', pipe: '配管', line: '線', circle: '円', text: '文字', dim: '寸法', move: '移動', copy: '複写', rotate: '回転',
+  select: '選ぶ', pipe: '配管', line: '線', circle: '円', text: '文字', dim: '寸法', move: '移動', copy: '複写', rotate: '回転', slope: '勾配',
 };
 
 /** 命令入力欄の左に出す案内 */
@@ -34,6 +36,7 @@ export function promptFor(tool: Tool, n: number, waitingText: boolean): string {
     case 'move': return n === 0 ? '移動：基準の点' : '移動：行き先の点（@1000,0 のような入力も可）';
     case 'copy': return n === 0 ? '複写：基準の点' : '複写：行き先の点（@1000,0 のような入力も可）';
     case 'rotate': return n === 0 ? '回転：中心の点' : '回転：角度を数字で（反時計回り・度）、またはクリック';
+    case 'slope': return n === 0 ? '勾配：出口（いちばん下流の、何もつながっていない管の端）をクリック' : '勾配：出口の管底高を数字で（FL からの mm、例：-300）';
   }
 }
 
@@ -86,6 +89,13 @@ export function clickPoint(tool: Tool, pts: Vec2[], p: Vec2, ctx: ToolCtx): Step
       const ang = Math.atan2(p.y - pts[0]!.y, p.x - pts[0]!.x);
       return { pts: [], doc: rotateElements(ctx.doc, ctx.selection, pts[0]!, ang), label: '回転', message: `回しました（${Math.round((ang * 180) / Math.PI)}°）`, finished: true };
     }
+    case 'slope': {
+      const o = findOutlet(ctx.doc, p, ctx.pickTol ?? 100);
+      if (!o) return { pts: [], message: '近くに、何もつながっていない排水・雨水の管の端がありません', error: true };
+      const s = ctx.doc.mep[o.segmentId]!;
+      const at = s.kind === 'segment' ? (o.end === 0 ? s.start : s.end) : p;
+      return { pts: [{ x: at.x, y: at.y }], message: '出口を選びました。管底高を数字で入れてください（例：-300）' };
+    }
     default:
       return { pts };
   }
@@ -100,6 +110,16 @@ export function enterNumber(tool: Tool, pts: Vec2[], n: number, ctx: ToolCtx): S
   if (tool === 'rotate' && pts.length === 1) {
     if (!ctx.selection.length) return { pts: [], message: '回転する物を選んでください', error: true, finished: true };
     return { pts: [], doc: rotateElements(ctx.doc, ctx.selection, pts[0]!, (n * Math.PI) / 180), label: '回転', message: `回しました（${n}°）`, finished: true };
+  }
+  if (tool === 'slope' && pts.length === 1) {
+    const o = findOutlet(ctx.doc, pts[0]!, 1);
+    if (!o) return { pts: [], message: '出口が見つかりません。もう一度クリックしてください', error: true };
+    try {
+      const r = applySlope(ctx.doc, o, n);
+      return { pts: [], doc: r.doc, label: '勾配', message: `勾配をつけました（管 ${r.count} 本、出口の管底 FL${n >= 0 ? '+' : ''}${n}）`, finished: true };
+    } catch (e) {
+      return { pts: [], message: (e as Error).message, error: true };
+    }
   }
   return null;
 }

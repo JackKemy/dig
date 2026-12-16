@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import {
   Circle, Copy, FileInput, FileOutput, FilePlus, FolderOpen, Maximize, Minus, MousePointer2, Move, Printer, Redo2,
-  RotateCw, Ruler, Save, Trash2, Type, Undo2, Waypoints,
+  RotateCw, Ruler, Save, Trash2, TrendingDown, Type, Undo2, Waypoints,
 } from 'lucide-preact';
 import { IconButton, Button } from '../ui/components/Button';
 import { NumberField, Select, TextField } from '../ui/components/Field';
@@ -12,6 +12,7 @@ import { PropertyTable, TakeoffTable, type PropRow } from '../ui/components/Data
 import { Dialog, useToast } from '../ui/components/Overlay';
 import { createDocument, parseDocument, serializeDocument } from '../core/doc';
 import { History } from '../core/history';
+import { invertAt, slopeText } from '../core/slope';
 import { checkCorner, routePipe, setProps, withZ, RouteError, type PropChange, type RoutePoint } from '../core/pipe';
 import { computeTakeoff } from '../core/takeoff';
 import { pickAt, rectSelect, snapCandidates } from '../core/pick';
@@ -44,7 +45,7 @@ const materialOptions = MATERIALS.map((m) => ({ value: m.code, label: m.name }))
 const systemOptions = (Object.keys(SYSTEM_DEFS) as SystemKind[]).map((k) => ({ value: k, label: SYSTEM_DEFS[k].name }));
 const fmt = (n: number) => n.toLocaleString('ja-JP', { maximumFractionDigits: 1 });
 const ENTITY_NAMES: Record<Entity['kind'], string> = { line: '線', circle: '円', arc: '円弧', polyline: '折れ線', text: '文字', dim: '寸法' };
-const DRAW_TOOLS: Tool[] = ['pipe', 'line', 'circle', 'text', 'dim'];
+const DRAW_TOOLS: Tool[] = ['pipe', 'line', 'circle', 'text', 'dim', 'slope'];
 const EDIT_TOOLS: Tool[] = ['move', 'copy', 'rotate'];
 
 function docBounds(d: CadmixDocument): Bounds | null {
@@ -99,7 +100,7 @@ export function App() {
 
   const commit = (label: string, next: CadmixDocument) => { hist.current.push(label, next); rerender(0); };
   const layerId = doc.layers.some((l) => l.id === currentLayer) ? currentLayer : drawLayerId(doc);
-  const ctx: ToolCtx = { doc, selection: [...selection], layerId, textHeight: LABEL_MM * doc.sheets[0]!.scale };
+  const ctx: ToolCtx = { doc, selection: [...selection], layerId, textHeight: LABEL_MM * doc.sheets[0]!.scale, pickTol: view ? 12 / view.scale : 100 };
 
   // ---------- 描画 ----------
   const routeError = useMemo(() => {
@@ -379,7 +380,7 @@ export function App() {
       if (e.key === 'F8') { e.preventDefault(); setSnapAngle((x) => !x); return; }
       if (e.key === 'F9') { e.preventDefault(); setSnapGrid((x) => !x); return; }
       if (isTyping(e.target) || ctrl || e.altKey || document.querySelector('dialog[open]')) return;
-      const keys: Record<string, Tool> = { p: 'pipe', s: 'select', l: 'line', c: 'circle', t: 'text', d: 'dim', m: 'move', k: 'copy', r: 'rotate' };
+      const keys: Record<string, Tool> = { p: 'pipe', s: 'select', l: 'line', c: 'circle', t: 'text', d: 'dim', m: 'move', k: 'copy', r: 'rotate', g: 'slope' };
       const k = e.key.toLowerCase();
       if (keys[k]) switchTool(keys[k]!);
       else if (k === 'f') fit();
@@ -518,6 +519,17 @@ export function App() {
         { kind: 'row', label: '高さ', control: <NumberField hideLabel size="sm" label="高さ（FLから）" value={zs.length === 1 ? zs[0]! : null} mixed={zs.length > 1} unit="mm（FL）" step={50} min={-5000} max={20000} onCommit={(v) => applyProps({ z: v })} /> },
         { kind: 'row', label: '長さ（合計）', control: <span class="num">{fmt(total)} mm</span> },
       ];
+      const sloped = selSegs.filter((x) => slopeText(x));
+      if (sloped.length) {
+        const slopes = uniq(sloped.map(slopeText));
+        const inv = selSegs.flatMap((x) => [invertAt(x, 0), invertAt(x, 1)]);
+        const fl = (z: number) => `FL${z >= 0 ? '+' : '−'}${fmt(Math.abs(Math.round(z * 10) / 10))}`;
+        rows.push(
+          { kind: 'group', title: '勾配' },
+          { kind: 'row', label: '勾配', control: <span class="num">{slopes.join('・')}</span> },
+          { kind: 'row', label: '管底高', control: <span class="num">{fl(Math.min(...inv))}〜{fl(Math.max(...inv))}</span> },
+        );
+      }
       return (
         <Panel title={`属性（管 ${selSegs.length} 本を選択中）`}>
           <PropertyTable caption="選んだ管の属性" rows={rows} />
@@ -609,6 +621,7 @@ export function App() {
           <IconButton label="移動" shortcut="M" pressed={tool === 'move'} onClick={() => switchTool('move')}><Move size={18} /></IconButton>
           <IconButton label="複写" shortcut="K" pressed={tool === 'copy'} onClick={() => switchTool('copy')}><Copy size={18} /></IconButton>
           <IconButton label="回転" shortcut="R" pressed={tool === 'rotate'} onClick={() => switchTool('rotate')}><RotateCw size={18} /></IconButton>
+          <IconButton label="勾配をつける" shortcut="G" pressed={tool === 'slope'} onClick={() => switchTool('slope')}><TrendingDown size={18} /></IconButton>
           <IconButton label="消す" shortcut="Del" disabled={!selection.size} onClick={deleteSelected}><Trash2 size={18} /></IconButton>
         </ToolGroup>
         <ToolGroup label="履歴">
