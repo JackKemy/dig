@@ -175,7 +175,7 @@ test('M2 の画面の見本（線・円・文字・寸法・配管）', async ({
   await key(page, 'p');
   await enter(page, '500,5000', '@4000,0', '@0,-3000');
   await cmd(page).press('Enter');
-  await page.getByLabel('系統').selectOption('supply');
+  await page.getByLabel('系統', { exact: true }).selectOption('supply');
   await enter(page, '5500,5500', '@3500,0');
   await cmd(page).press('Enter');
   await key(page, 'c');
