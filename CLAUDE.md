@@ -35,8 +35,13 @@
 | 会議の記録・メモを探す、読む | Meeting.ai コネクタ |
 | アプリやサイトを作って公開する | Floot コネクタ |
 | PCのファイルを見る・PCで命令を動かす | Remote Desktop Commander / desktop-commander |
+| YouTubeの字幕、Reddit・X・GitHubなどの中身を調べる | agent-reach（Agent Reach。PCのClaude Codeに入っている。この会話がPCで動いている時だけ） |
+| とても大きな作業を、たくさんの助手に一気に手分けさせる | Dynamic Workflow（PCのClaude Codeでオン済み。使用量をかなり使うので、使う前に必ず伝えて許可をもらう。ultracode はオンにしない） |
+| スマホからPCのClaudeを動かす | Remote Control（PCのClaudeアプリでオン済み） |
 | メール・予定・Googleドライブ・Notion など | そのコネクタがつながっていれば使う。つながっていなければ、つなぎ方を伝える |
 | 上にないもの（グラフ、Word・Excel・PDF・スライド、PCの操作など） | その時に使える一覧の中から一番合うものを選ぶ |
 
 - コネクタ（ほかのサービスとの接続）や Claude in Chrome も、スキルと同じように場面で選び、返事の最初の1行で知らせる。
 - 新しいコネクタは、オーナーが claude.ai の設定（https://claude.ai/customize/connectors）で許可しないとつながらない。役に立ちそうなものがあれば、名前とつなぎ方を伝える。
+
+- Gmail・Googleカレンダー・Googleドライブのコネクタはつながっている（2026-12-15）。メール・予定・ファイルの話が出たら使う。メールの送信、予定の追加・削除、ファイルの共有・削除のように外に出る操作や消す操作は、先にオーナーに確認する。
