@@ -152,4 +152,17 @@ describe('DXF から配管に戻す', () => {
     expect(r.report.unconnected).toBe(0);
     expect(links(r.doc)).toBe(links(d));
   });
+  test('単位（$INSUNITS）が cm に変わっていても、管とほかの図形を同じ倍率で戻す', () => {
+    const d = site();
+    const text = exportDxf(d, { version: 'R2018' }).replace('$INSUNITS\r\n 70\r\n4\r\n', '$INSUNITS\r\n 70\r\n5\r\n');
+    expect(text).toContain('$INSUNITS\r\n 70\r\n5\r\n');
+    const r = openCadmixDxf(encodeDxf(text, 'R2018'), 'a.dxf');
+    const maxX = Math.max(...segs(r.doc).flatMap((s) => [s.start.x, s.end.x]));
+    const line = Object.values(r.doc.entities).find((e) => e.kind === 'line')!;
+    expect(line.kind === 'line' && Math.max(line.a.x, line.b.x)).toBe(70000); // 7000 × 10
+    expect(maxX).toBe(60000); // 6000 × 10（管も同じ倍率）
+    expect(r.report.unconnected).toBe(0);
+    // 高さ（おまけ情報の mm）は倍率を掛けない
+    expect(Math.min(...segs(r.doc).flatMap((s) => [s.start.z, s.end.z]))).toBeCloseTo(Math.min(...segs(d).flatMap((s) => [s.start.z, s.end.z])), 6);
+  });
 });
