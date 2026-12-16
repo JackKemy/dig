@@ -115,9 +115,10 @@ test('DXF で書き出したファイルを、ほかのソフト（ezdxf）で�
   await page.getByLabel('これから描く管径').selectOption('100A');
   await cmd(page).fill('0,0'); await cmd(page).press('Enter');
   await typeRoute(page, ['@3000,0', '@1000,1000']);
-  await page.getByRole('button', { name: 'DXF で書き出す' }).click();
-  const dlg = page.getByRole('dialog', { name: 'DXF で書き出す' });
-  await expect(dlg.getByText('管と管のつながり（接続口）')).toBeVisible();
+  await page.getByRole('button', { name: '書き出す（DXF・JWW・IFC）' }).click();
+  const dlg = page.getByRole('dialog', { name: '書き出す' });
+  await expect(dlg.getByLabel('形式')).toHaveValue('dxf-r12');
+  await expect(dlg.getByText(/CAD MIX で開けば配管に戻せます（管 2 本・継手 1 個）/)).toBeVisible();
   const [dl] = await Promise.all([page.waitForEvent('download'), dlg.getByRole('button', { name: '書き出す' }).click()]);
   expect(dl.suggestedFilename()).toBe('無題の物件.dxf');
   const file = await dl.path();

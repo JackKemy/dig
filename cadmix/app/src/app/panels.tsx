@@ -59,13 +59,13 @@ const UNIT_OPTIONS = [
 const ENC_NAME = { 'utf-8': 'UTF-8', shift_jis: 'Shift_JIS', 'utf-16': 'UTF-16' } as const;
 const SKIP_NAME: Record<string, string> = { HATCH: 'ハッチ（塗りつぶし）', POINT: '点', IMAGE: '画像', MTEXT: '複数行の文字', VIEWPORT: 'ビューポート', '3DFACE': '3D の面', REGION: '領域', WIPEOUT: 'ワイプアウト' };
 
-export function ImportDialog({ open, fileName, report, units, onUnits, onCancel, onConfirm }: {
-  open: boolean; fileName: string; report: ImportReport | null; units: string;
+export function ImportDialog({ open, kind, fileName, report, units, onUnits, onCancel, onConfirm }: {
+  open: boolean; kind: 'DXF' | 'JWW'; fileName: string; report: ImportReport | null; units: string;
   onUnits: (v: string) => void; onCancel: () => void; onConfirm: () => void;
 }) {
   const skipped = report ? Object.entries(report.skipped) : [];
   return (
-    <Dialog open={open} title="下図を読み込む（DXF）" onClose={onCancel} footer={
+    <Dialog open={open} title={`下図を読み込む（${kind}）`} onClose={onCancel} footer={
       <>
         <Button onClick={onCancel}>キャンセル</Button>
         <Button variant="primary" disabled={!report?.added} onClick={onConfirm}>読み込む</Button>
@@ -75,11 +75,17 @@ export function ImportDialog({ open, fileName, report, units, onUnits, onCancel,
         <>
           <p>ファイル：{fileName}</p>
           <ul class="panel-note">
-            <li>文字コード：{ENC_NAME[report.encoding]}（DXF の版 {report.version}）</li>
+            <li>文字コード：{ENC_NAME[report.encoding]}（{kind === 'DXF' ? `DXF の版 ${report.version}` : report.version}）</li>
             <li>読み込む図形：{report.added.toLocaleString('ja-JP')} 個（レイヤー {report.layers.length} 枚を新しく作ります）</li>
           </ul>
-          <Select label="単位" value={units} options={UNIT_OPTIONS} onChange={onUnits} />
-          <p class="panel-note">いまは 1単位 = {report.unitsMm} mm として読みます。建物の大きさがおかしい時は、ここを変えてください。</p>
+          {kind === 'DXF' ? (
+            <>
+              <Select label="単位" value={units} options={UNIT_OPTIONS} onChange={onUnits} />
+              <p class="panel-note">いまは 1単位 = {report.unitsMm} mm として読みます。建物の大きさがおかしい時は、ここを変えてください。</p>
+            </>
+          ) : (
+            <p class="panel-note">JWW は用紙の上の長さと縮尺から、実際の長さ（mm）に直して読みます。</p>
+          )}
           <p class="panel-note">読み込んだ図形は「下図_元のレイヤー名」に入り、ロックされます（配管を描く時に誤って動かさないため）。</p>
           {(skipped.length > 0 || report.truncated) && (
             <div class="notice notice--warning" role="note">

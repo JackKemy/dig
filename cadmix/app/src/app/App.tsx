@@ -1,5 +1,5 @@
 // CAD MIX の作図画面
-// S02 作図メイン、S03 属性、S04 レイヤー、S05 下図の読み込み、S06 配管の作図、S07 印刷、S10 材料表、S12 外部ファイルへ保存、S01 新規
+// S02 作図メイン、S03 属性、S04 レイヤー、S05 下図の読み込み、S06 配管の作図、S07 印刷、S10 材料表、S11 DXF・JWW を開く、S12 外部ファイルへ保存、S01 新規
 import { useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import {
   Circle, Copy, FileInput, FileOutput, FilePlus, FolderOpen, Maximize, Minus, MousePointer2, Move, Printer, Redo2,
@@ -27,6 +27,11 @@ import { dist3 } from '../core/geom';
 import type { CadmixDocument, Entity, PipeSegment, SystemKind, Vec2 } from '../core/types';
 import { encodeDxf, exportDxf } from '../formats/dxf';
 import { importDxf, type ImportReport } from '../formats/dxf-import';
+import { hasCadmixPipes, openCadmixDxf } from '../formats/dxf-restore';
+import { importJww } from '../formats/jww-import';
+import { exportJww } from '../formats/jww';
+import { exportIfc } from '../formats/ifc';
+import { exportLosses, type ExportFormat } from '../formats/losses';
 import { takeoffCsv } from '../formats/csv';
 import { drawOverlay, drawStatic, readColors } from '../render/draw';
 import { fitView, screenToWorld, zoomAt, type Bounds, type View } from '../render/view';
@@ -49,6 +54,15 @@ const fmt = (n: number) => n.toLocaleString('ja-JP', { maximumFractionDigits: 1 
 const ENTITY_NAMES: Record<Entity['kind'], string> = { line: '線', circle: '円', arc: '円弧', polyline: '折れ線', text: '文字', dim: '寸法' };
 const DRAW_TOOLS: Tool[] = ['pipe', 'line', 'circle', 'text', 'dim', 'slope', 'trim', 'extend'];
 const EDIT_TOOLS: Tool[] = ['move', 'copy', 'rotate'];
+type ImportKind = 'DXF' | 'JWW';
+const FORMAT_NAME: Record<ExportFormat, string> = { 'dxf-r12': 'DXF R12', 'dxf-r2018': 'DXF R2018', jww: 'JWW', ifc4: 'IFC4', ifc2x3: 'IFC2x3' };
+const EXPORT_OPTIONS: { value: ExportFormat; label: string }[] = [
+  { value: 'dxf-r12', label: 'DXF R12・Shift_JIS（Jw_cad など日本の CAD 向け）' },
+  { value: 'dxf-r2018', label: 'DXF R2018・UTF-8（AutoCAD など新しい CAD 向け）' },
+  { value: 'jww', label: 'JWW（Jw_cad の形式）' },
+  { value: 'ifc4', label: 'IFC4（Rebro などの BIM ソフト向け）' },
+  { value: 'ifc2x3', label: 'IFC2x3（IFC4 が読めない少し古い BIM ソフト向け）' },
+];
 
 function docBounds(d: CadmixDocument): Bounds | null {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -81,10 +95,12 @@ export function App() {
   const [cmdError, setCmdError] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [dlgNew, setDlgNew] = useState(false);
-  const [dlgDxf, setDlgDxf] = useState(false);
+  const [dlgExport, setDlgExport] = useState(false);
+  const [exportFmt, setExportFmt] = useState<ExportFormat>('dxf-r12');
+  const [restoreAsk, setRestoreAsk] = useState<{ name: string; bytes: Uint8Array } | null>(null);
   const [dlgPrint, setDlgPrint] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [imp, setImp] = useState<{ name: string; bytes: Uint8Array; units: string; report: ImportReport; doc: CadmixDocument } | null>(null);
+  const [imp, setImp] = useState<{ name: string; kind: ImportKind; bytes: Uint8Array; units: string; report: ImportReport; doc: CadmixDocument } | null>(null);
   const [newName, setNewName] = useState('');
   const [editText, setEditText] = useState('');
   const [panning, setPanning] = useState(false);
@@ -319,17 +335,29 @@ export function App() {
     void clearDraft();
     setMessage('新しい図面を作りました');
   };
-  const exportDxfFile = () => {
-    download(`${fileBase}.dxf`, encodeDxf(exportDxf(doc)) as BlobPart, 'application/dxf');
-    setDlgDxf(false);
-    toast('success', `DXF を書き出しました（${fileBase}.dxf）`);
+  const exportName = (f: ExportFormat) => (f === 'jww' ? `${fileBase}.jww` : f === 'ifc4' ? `${fileBase}.ifc` : f === 'ifc2x3' ? `${fileBase}-IFC2x3.ifc` : `${fileBase}.dxf`);
+  const exportFile = () => {
+    const name = exportName(exportFmt);
+    try {
+      if (exportFmt === 'dxf-r12' || exportFmt === 'dxf-r2018') {
+        const version = exportFmt === 'dxf-r12' ? 'R12' : 'R2018';
+        download(name, encodeDxf(exportDxf(doc, { version }), version) as BlobPart, 'application/dxf');
+      } else if (exportFmt === 'jww') {
+        download(name, exportJww(doc).bytes as BlobPart, 'application/octet-stream');
+      } else {
+        download(name, exportIfc(doc, { schema: exportFmt === 'ifc4' ? 'IFC4' : 'IFC2X3' }), 'application/x-step');
+      }
+      setDlgExport(false);
+      toast('success', `${FORMAT_NAME[exportFmt]} で書き出しました（${name}）`);
+    } catch (e) { toast('danger', `書き出せませんでした：${(e as Error).message}`); }
   };
+  const losses = useMemo(() => (dlgExport ? exportLosses(doc, exportFmt) : []), [dlgExport, doc, exportFmt]);
 
   // 下図の読み込み
-  const runImport = (name: string, bytes: Uint8Array, units: string) => {
+  const runImport = (name: string, kind: ImportKind, bytes: Uint8Array, units: string) => {
     try {
-      const r = importDxf(doc, bytes, units === 'auto' ? {} : { unitsMm: Number(units) });
-      setImp({ name, bytes, units, report: r.report, doc: r.doc });
+      const r = kind === 'JWW' ? importJww(doc, bytes) : importDxf(doc, bytes, units === 'auto' ? {} : { unitsMm: Number(units) });
+      setImp({ name, kind, bytes, units, report: r.report, doc: r.doc });
     } catch (e) { toast('danger', `読み込めませんでした：${(e as Error).message}`); setImp(null); }
   };
   const onImportFile = async (e: Event) => {
@@ -337,7 +365,33 @@ export function App() {
     const f = input.files?.[0];
     input.value = '';
     if (!f) return;
-    runImport(f.name, new Uint8Array(await f.arrayBuffer()), 'auto');
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    if (/\.jww$/i.test(f.name)) { runImport(f.name, 'JWW', bytes, 'auto'); return; }
+    // CAD MIX が出した DXF なら、配管に戻すか下図にするかを聞く
+    if (hasCadmixPipes(bytes)) { setRestoreAsk({ name: f.name, bytes }); return; }
+    runImport(f.name, 'DXF', bytes, 'auto');
+  };
+  const restoreDxf = () => {
+    if (!restoreAsk) return;
+    try {
+      const { doc: d, report: r } = openCadmixDxf(restoreAsk.bytes, restoreAsk.name);
+      hist.current = new History(d);
+      fileHandle.current = null;
+      setSelection(new Set()); setCurrentLayer(drawLayerId(d)); resetView(); rerender(0);
+      void clearDraft();
+      toast('success', `配管に戻して開きました（管 ${r.segments} 本・継手 ${r.fittings} 個・つながり ${r.links} か所）`);
+      if (r.unconnected || r.lostFittings) {
+        const parts = [r.unconnected ? `つながらなかった口 ${r.unconnected} か所` : '', r.lostFittings ? `近くに管が無く消えた継手 ${r.lostFittings} 個` : ''].filter(Boolean);
+        toast('warning', `一部は元どおりに戻せませんでした（${parts.join('・')}）。「確認」で場所を見られます`);
+      }
+    } catch (e) { toast('danger', `開けませんでした：${(e as Error).message}`); }
+    setRestoreAsk(null);
+  };
+  const restoreAsUnderlay = () => {
+    if (!restoreAsk) return;
+    const { name, bytes } = restoreAsk;
+    setRestoreAsk(null);
+    runImport(name, 'DXF', bytes, 'auto');
   };
   const confirmImport = () => {
     if (!imp) return;
@@ -624,8 +678,8 @@ export function App() {
           <IconButton label="新しい図面" onClick={() => { setNewName(''); setDlgNew(true); }}><FilePlus size={18} /></IconButton>
           <IconButton label="開く" shortcut="Ctrl+O" onClick={() => void open()}><FolderOpen size={18} /></IconButton>
           <IconButton label="保存" shortcut="Ctrl+S" onClick={() => void save()}><Save size={18} /></IconButton>
-          <IconButton label="下図を読み込む（DXF）" onClick={() => importRef.current?.click()}><FileInput size={18} /></IconButton>
-          <IconButton label="DXF で書き出す" onClick={() => setDlgDxf(true)}><FileOutput size={18} /></IconButton>
+          <IconButton label="下図を読み込む（DXF・JWW）" onClick={() => importRef.current?.click()}><FileInput size={18} /></IconButton>
+          <IconButton label="書き出す（DXF・JWW・IFC）" onClick={() => setDlgExport(true)}><FileOutput size={18} /></IconButton>
           <IconButton label="印刷" onClick={() => setDlgPrint(true)}><Printer size={18} /></IconButton>
         </ToolGroup>
         <ToolGroup label="描く">
@@ -654,7 +708,7 @@ export function App() {
         </ToolGroup>
         <div class="shell__title"><strong>{doc.project.name}</strong>{hist.current.dirty ? '（未保存の変更あり）' : ''}</div>
       </Toolbar>
-      <input ref={importRef} type="file" accept=".dxf,.DXF" hidden onChange={(e) => void onImportFile(e)} aria-label="下図にする DXF ファイル" />
+      <input ref={importRef} type="file" accept=".dxf,.DXF,.jww,.JWW" hidden onChange={(e) => void onImportFile(e)} aria-label="下図にする DXF・JWW ファイル" />
 
       <div class="shell__main">
         <div class="shell__canvas" data-tool={tool} data-panning={panning ? 'true' : undefined}>
@@ -751,29 +805,45 @@ export function App() {
         {hist.current.dirty && <div class="notice notice--warning" role="note">保存していない変更は消えます。</div>}
       </Dialog>
 
-      <Dialog open={dlgDxf} title="DXF で書き出す" onClose={() => setDlgDxf(false)} footer={
+      <Dialog open={dlgExport} title="書き出す" onClose={() => setDlgExport(false)} footer={
         <>
-          <Button onClick={() => setDlgDxf(false)}>キャンセル</Button>
-          <Button variant="primary" onClick={exportDxfFile}>書き出す</Button>
+          <Button onClick={() => setDlgExport(false)}>キャンセル</Button>
+          <Button variant="primary" onClick={exportFile}>書き出す</Button>
         </>
       }>
-        <Select label="DXF の版と文字コード" value="r12" options={[{ value: 'r12', label: 'R12・Shift_JIS（Jw_cad など日本のCAD向け）' }]} />
-        <p class="panel-note">ファイル名：{fileBase}.dxf（管 {nSeg} 本・図形 {Object.keys(doc.entities).length} 個）</p>
-        <div class="notice notice--warning" role="note">
-          <div>
-            DXF には次の情報が「そのままの形」では入りません。管は系統のレイヤーの線＋「D 75A」のような文字になります。
-            <ul>
-              <li>管と管のつながり（接続口）</li>
-              <li>高さ（線には入れず、おまけ情報として付けます）</li>
-              <li>寸法は「線と文字」に分けて書きます（ほかの CAD で寸法として直すことはできません）</li>
-            </ul>
-            管径・材質・高さは、おまけ情報（XDATA）として線に付けます。AutoCAD などでは残りやすく、ほかのCADでは消えることがあります。
+        <Select label="形式" value={exportFmt} options={EXPORT_OPTIONS} onChange={(v) => setExportFmt(v as ExportFormat)} />
+        <p class="panel-note">ファイル名：{exportName(exportFmt)}（管 {nSeg} 本・図形 {Object.keys(doc.entities).length} 個）</p>
+        {losses.some((l) => l.level === 'warning') && (
+          <div class="notice notice--warning" role="note">
+            <div>
+              この形式では、次の情報が欠けたり形が変わったりします。
+              <ul>{losses.filter((l) => l.level === 'warning').map((l) => <li key={l.text}>{l.text}</li>)}</ul>
+            </div>
           </div>
-        </div>
+        )}
+        {losses.some((l) => l.level === 'info') && (
+          <ul class="panel-note" aria-label="書き出し方のお知らせ">
+            {losses.filter((l) => l.level === 'info').map((l) => <li key={l.text}>{l.text}</li>)}
+          </ul>
+        )}
+        {losses.length === 0 && <p class="panel-note">この形式では、欠ける情報はありません。</p>}
       </Dialog>
 
-      <ImportDialog open={!!imp} fileName={imp?.name ?? ''} report={imp?.report ?? null} units={imp?.units ?? 'auto'}
-        onUnits={(u) => imp && runImport(imp.name, imp.bytes, u)} onCancel={() => setImp(null)} onConfirm={confirmImport} />
+      <Dialog open={!!restoreAsk} title="CAD MIX の配管が入った DXF です" onClose={() => setRestoreAsk(null)} footer={
+        <>
+          <Button onClick={() => setRestoreAsk(null)}>キャンセル</Button>
+          <Button onClick={restoreAsUnderlay}>下図にする</Button>
+          <Button variant="primary" onClick={restoreDxf}>配管に戻して新しい図面として開く</Button>
+        </>
+      }>
+        <p>ファイル：{restoreAsk?.name}</p>
+        <p class="panel-note">このファイルは CAD MIX で書き出した物です。管径・材料・高さのおまけ情報から、管と継手とつながりを元どおりに戻せます。</p>
+        <p class="panel-note">「下図にする」を選ぶと、線と文字のまま、いまの図面の下に敷きます。</p>
+        {hist.current.dirty && <div class="notice notice--warning" role="note">配管に戻して開くと、いまの図面は閉じます。保存していない変更は消えます。</div>}
+      </Dialog>
+
+      <ImportDialog open={!!imp} kind={imp?.kind ?? 'DXF'} fileName={imp?.name ?? ''} report={imp?.report ?? null} units={imp?.units ?? 'auto'}
+        onUnits={(u) => imp && runImport(imp.name, imp.kind, imp.bytes, u)} onCancel={() => setImp(null)} onConfirm={confirmImport} />
 
       <PrintDialog open={dlgPrint} doc={doc} onClose={() => setDlgPrint(false)}
         onSheet={(change) => { try { commit('図面の設定', setSheet(doc, doc.sheets[0]!.id, change)); } catch (err) { toast('danger', (err as Error).message); } }}
