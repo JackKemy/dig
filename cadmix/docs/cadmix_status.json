@@ -288,5 +288,17 @@
         }
       ]
     }
-  ]
+  ],
+  "build": {
+    "version": "0.2.0（M1）",
+    "updated": "2026-12-16",
+    "done": "配管を描く→自動エルボ→属性の変更→材料表・CSV→DXF（R12・Shift_JIS）書き出し→保存・読み込み・元に戻す",
+    "tests": {
+      "engine": 57,
+      "browser": 20,
+      "all_passed": true
+    },
+    "not_verified": "Jw_cad・レブロビューアで実際に DXF を開く確認（オーナーのPCが必要）",
+    "next": "M2：線・円・文字・寸法、移動・複写・削除、レイヤー、DXF 下図の読み込み、自動保存、印刷"
+  }
 }

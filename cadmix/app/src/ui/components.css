@@ -121,9 +121,10 @@
 .tabs__panel { padding-top: var(--space-3); }
 
 /* ---------- 属性の表 ---------- */
-.props { width: 100%; border-collapse: collapse; font-size: var(--text-sm-size); }
+.props { width: 100%; border-collapse: collapse; font-size: var(--text-sm-size); table-layout: fixed; }
+.props td .field, .props td .select { width: 100%; min-width: 0; }
 .props th {
-  width: 40%; text-align: left; font-weight: 400; color: var(--color-text-muted);
+  width: 36%; text-align: left; font-weight: 400; color: var(--color-text-muted);
   padding: var(--space-1) var(--space-2) var(--space-1) 0; vertical-align: middle;
 }
 .props td { padding: var(--space-1) 0; }

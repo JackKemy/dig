@@ -2,31 +2,31 @@ feature,area,priority,original,clone,notes
 線・円・円弧・文字を描く,基本作図,must,全7種,no,v0.1 に一部あり（ソースはリポジトリ未登録）
 寸法線を入れる,基本作図,must,全7種,no,
 縮尺と用紙を決める,基本作図,must,全7種,no,
-数値・座標で正確に描く（命令入力欄・スナップ）,基本作図,must,AutoCAD/Jw_cad/Tfas/Rebro,no,
+数値・座標で正確に描く（命令入力欄・スナップ）,基本作図,must,AutoCAD/Jw_cad/Tfas/Rebro,partial,"M1：配管だけ。座標入力（1500,0／@dx,dy／@長さ<角度）、グリッド50mm・45°・端点スナップ"
 移動・複写・回転・伸縮・トリミング,図面編集,must,全7種,no,
-元に戻す・やり直す,図面編集,must,全7種,no,
+元に戻す・やり直す,図面編集,must,全7種,yes,M1：Ctrl+Z／Ctrl+Y。図面を変える操作はすべて対象
 レイヤー（画層）の表示・ロック・色,図面編集,must,全7種,no,
-平面図の作図,2D CAD,must,全7種,no,
+平面図の作図,2D CAD,must,全7種,partial,M1：配管だけ。線・円・文字は M2
 DXF・JWW・PDFの建築図を下図として読み込む,ファイル変換,must,Rebro/Tfas/FILDER,no,FILDERはPDF建築図・紙図面からの起こしが売り
-給水・給湯・排水・通気の配管を描く,配管,must,Rebro/Tfas/Linx/FILDER/Revit,no,v0.1 に簡易版あり
-管径・材質・系統・高さを属性として持つ,部材管理,must,Rebro/Tfas/Linx/FILDER/Revit,no,
-複数の部材を選んで属性を一括変更,部材管理,must,Rebro/Tfas/Linx/Revit,no,
-継手（エルボ・チーズ・レジューサ）を自動で入れる,自動接続,must,Rebro/Tfas/Linx/FILDER/Revit,no,Tfas 15 はルート時の継手切替
+給水・給湯・排水・通気の配管を描く,配管,must,Rebro/Tfas/Linx/FILDER/Revit,partial,M1：水平の配管だけ（雨水も可）。立て管・枝分かれは M3
+管径・材質・系統・高さを属性として持つ,部材管理,must,Rebro/Tfas/Linx/FILDER/Revit,yes,M1：系統は描いた後に変えられない（M3）
+複数の部材を選んで属性を一括変更,部材管理,must,Rebro/Tfas/Linx/Revit,yes,M1：Shift＋クリックで複数選択。高さはつながり全体に入る
+継手（エルボ・チーズ・レジューサ）を自動で入れる,自動接続,must,Rebro/Tfas/Linx/FILDER/Revit,partial,M1：エルボ90°・45°だけ。チーズ・Y・レジューサは M3
 異径の接続,自動接続,must,Rebro/Tfas/Linx/Revit,no,
-接続口（ポート）で部材同士のつながりを持つ,部材管理,must,Revit/Rebro/Linx,no,IFC の IfcDistributionPort に相当
+接続口（ポート）で部材同士のつながりを持つ,部材管理,must,Revit/Rebro/Linx,yes,M1：描いた配管の中だけ。既存の管へのつなぎ込みは M3
 排水勾配と管底高の計算,勾配管理,must,Rebro/Tfas/FILDER,no,
-配管長・継手数の材料拾い,材料拾い,must,Rebro/Tfas/Linx/FILDER,no,v0.1 に簡易版あり
-材料表をCSV・Excelで出す,材料拾い,must,Rebro/Tfas/Linx/FILDER,no,v0.1 はCSVのみ
-DXFで保存（相手のCADで開ける）,ファイル変換,must,Rebro/AutoCAD/Revit/Jw_cad,no,配管は線になる→属性の扱いを決める
+配管長・継手数の材料拾い,材料拾い,must,Rebro/Tfas/Linx/FILDER,yes,M1：管の中心線の長さ。継手の差し込み分の差し引きは会社の決まりを確認してから
+材料表をCSV・Excelで出す,材料拾い,must,Rebro/Tfas/Linx/FILDER,partial,M1：CSV（Excelで文字化けしない）。xlsx は M3
+DXFで保存（相手のCADで開ける）,ファイル変換,must,Rebro/AutoCAD/Revit/Jw_cad,partial,M1：R12・Shift_JIS。ezdxf の厳しい読み込みでエラー0。Jw_cad・Rebro 実機での確認はまだ
 DXFを開いて編集を続ける,ファイル変換,must,Rebro/Tfas/AutoCAD/Revit/Jw_cad,no,
 JWWで保存・JWWを開く,ファイル変換,must,Rebro/Jw_cad/Tfas,no,JWWの公式な形式説明を要確認
 IFC（2x3・4）で配管・継手・属性を保存,ファイル変換,must,Rebro/Revit,no,Revitの公開プログラム revit-ifc を参考に読める
 IFCを開いて配管として編集を続ける,ファイル変換,must,Rebro/Revit,no,
-変換で欠ける情報を一覧で知らせる,ファイル変換,must,なし（CAD MIX独自）,no,仕様書3-1の合格条件
+変換で欠ける情報を一覧で知らせる,ファイル変換,must,なし（CAD MIX独自）,partial,M1：DXF 書き出し画面で決まった説明を出すだけ。図面ごとの一覧は M4
 相手のCAD固有の情報を消さずに保管する,ファイル変換,must,なし（CAD MIX独自）,no,ForeignData
 印刷・PDF出力（施工図）,成果物出力,must,全7種,no,
-図面の保存・読み込み・自動保存,図面管理,must,全7種,no,v0.1 は保存・読み込みあり
-ブラウザで動く,基本システム,must,AutoCAD Web のみ一部,no,他の6種はWindows専用→CAD MIXの違いになる
+図面の保存・読み込み・自動保存,図面管理,must,全7種,partial,M1：保存・読み込み（Chrome・Edgeは上書き保存）。自動保存は M2
+ブラウザで動く,基本システム,must,AutoCAD Web のみ一部,yes,M1：Chrome・Edge 推奨
 3Dで立体表示・回転,3D CAD,should,Rebro/Linx/Revit/FILDER/Tfas,no,v0.1 に簡易版あり
 平面から断面図・立面図を自動で作る,2D CAD,should,Rebro/Revit/Linx/FILDER,no,
 干渉チェック（配管・ダクト・梁・壁）,干渉検査,should,Rebro/Revit/Linx/FILDER,no,
@@ -46,7 +46,7 @@ DWGで保存・読み込み,ファイル変換,should,AutoCAD/Rebro/Revit/Tfas,n
 AIに日本語で頼んで図面を直す（確認してから適用）,AI操作,should,なし（CAD MIX独自）,no,7種どれにもない→最大の違い
 AIで干渉・勾配・材料を自動で再確認,AI操作,should,なし（CAD MIX独自）,no,
 画像を書き出す（PNG・SVG）,成果物出力,should,Jw_cad/AutoCAD,no,v0.1 にあり
-JSONで完全に保存・復元,図面管理,should,なし（CAD MIX独自）,no,v0.1 にあり
+JSONで完全に保存・復元,図面管理,should,なし（CAD MIX独自）,yes,M1：.cadmix（中身はJSON）。読み込み時に中身を確認
 PDFの建築図をCADの線に起こす,ファイル変換,should,FILDER/AutoCAD,no,
 相手のCADで直された図面との差分を表示,ファイル変換,should,なし（CAD MIX独自）,no,双方向の帰り道（F06）
 複数人で同時に作業,図面管理,could,Linx/Revit,no,

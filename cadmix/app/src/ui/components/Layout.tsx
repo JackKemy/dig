@@ -1,4 +1,4 @@
-import type { ComponentChildren } from 'preact';
+import type { ComponentChildren, Ref } from 'preact';
 import { useId, useRef, useState } from 'preact/hooks';
 
 /** 横の箱（属性・レイヤー・部品など） */
@@ -111,25 +111,37 @@ export function StatusBar({ children }: { children: ComponentChildren }) {
   return <div class="statusbar" role="status" aria-live="off">{children}</div>;
 }
 
-type CommandLineProps = { prompt: string; error?: boolean; onSubmit?: (text: string) => void };
+type CommandLineProps = {
+  prompt: string;
+  error?: boolean;
+  onSubmit?: (text: string) => void;
+  /** 外から中身を持つ時（作図中に数字を打つと、ここへ入れる） */
+  value?: string;
+  onValueChange?: (v: string) => void;
+  inputRef?: Ref<HTMLInputElement>;
+  onEscape?: () => void;
+};
 
-/** 命令入力欄。数字や座標を打って Enter。Esc で今の命令をやめる */
-export function CommandLine({ prompt, error, onSubmit }: CommandLineProps) {
+/** 命令入力欄。数字や座標を打って Enter。Esc で消す（空の時は onEscape） */
+export function CommandLine({ prompt, error, onSubmit, value, onValueChange, inputRef, onEscape }: CommandLineProps) {
   const id = useId();
-  const [text, setText] = useState('');
+  const [own, setOwn] = useState('');
+  const text = value ?? own;
+  const set = (v: string) => (onValueChange ? onValueChange(v) : setOwn(v));
   return (
     <div class="cmdline" data-error={error ? 'true' : undefined}>
       <label class="cmdline__prompt" for={id}>{prompt}</label>
       <input
         id={id}
+        ref={inputRef}
         value={text}
         autocomplete="off"
         spellcheck={false}
         placeholder="例：1500,0 ／ @2000<90 ／ 75A"
-        onInput={(e) => setText(e.currentTarget.value)}
+        onInput={(e) => set(e.currentTarget.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') { onSubmit?.(text); setText(''); }
-          if (e.key === 'Escape') setText('');
+          if (e.key === 'Enter') { onSubmit?.(text); set(''); }
+          if (e.key === 'Escape') { if (text) set(''); else onEscape?.(); }
         }}
       />
     </div>

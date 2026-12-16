@@ -1,0 +1,24 @@
+/* 作図画面の配置。値は tokens.css から */
+html, body, #app { height: 100%; overflow: hidden; }
+.shell {
+  display: grid; height: 100%;
+  grid-template-rows: var(--layout-toolbar) 1fr var(--layout-commandline) var(--layout-statusbar);
+}
+.shell__main { display: grid; grid-template-columns: 1fr var(--layout-panel); min-height: 0; }
+.shell__canvas { position: relative; min-width: 0; min-height: 0; background: var(--color-canvas-bg); }
+.shell__canvas canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+.shell__canvas canvas:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+.shell__canvas[data-tool='pipe'] canvas, .shell__canvas[data-tool='select'] canvas { cursor: crosshair; }
+.shell__canvas[data-panning='true'] canvas { cursor: grabbing; }
+.shell__panel { border-left: 1px solid var(--color-border); background: var(--color-bg); overflow: auto; min-height: 0; }
+.shell__panel .panel { width: 100%; max-width: none; min-width: 0; border: 0; }
+.shell__title { margin-left: auto; font-size: var(--text-sm-size); color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shell__title strong { color: var(--color-text); }
+.statusbar button { border: 0; background: transparent; font: inherit; color: inherit; cursor: pointer; padding: 0 var(--space-1); border-radius: var(--radius-sm); }
+.statusbar button[aria-pressed='true'] { color: var(--color-accent); font-weight: 700; }
+.statusbar button:hover { background: var(--color-surface); }
+.panel-note { font-size: var(--text-xs-size); color: var(--color-text-muted); margin: var(--space-2) 0 0; }
+.panel-actions { display: flex; gap: var(--space-2); margin-top: var(--space-3); flex-wrap: wrap; }
+.hint { position: absolute; left: var(--space-4); top: var(--space-4); max-width: 360px; padding: var(--space-3) var(--space-4);
+  background: var(--color-bg); color: var(--color-text); border-radius: var(--radius-md); box-shadow: var(--shadow-pop); font-size: var(--text-sm-size); }
+.hint ol { margin: var(--space-2) 0 0; padding-left: var(--space-5); }

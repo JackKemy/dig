@@ -13,6 +13,21 @@ export type RouteInput = {
 
 const ANGLE_TOL = 0.5; // 度
 
+/** a→b→c の曲がり角が使えるか。使えればその種類（まっすぐは null）、使えなければ理由の文 */
+function cornerType(a: Vec2, b: Vec2, c: Vec2): FittingType | null | string {
+  const ang = turnAngleDeg(a, b, c);
+  if (ang <= ANGLE_TOL) return null;
+  if (Math.abs(ang - 90) <= ANGLE_TOL) return 'elbow90';
+  if (Math.abs(ang - 45) <= ANGLE_TOL) return 'elbow45';
+  return `曲がり角は 45° か 90° にしてください（今は ${Math.round(ang)}°）`;
+}
+
+/** 画面で点を足す前の確認。問題なければ null、だめなら理由の文 */
+export function checkCorner(a: Vec2, b: Vec2, c: Vec2): string | null {
+  const t = cornerType(a, b, c);
+  return t === 'elbow90' || t === 'elbow45' || t === null ? null : t;
+}
+
 /** 点をつないで配管を描く。曲がり角にエルボを入れ、接続口どうしをつなぐ。元の図面は変えない */
 export function routePipe(doc: CadmixDocument, input: RouteInput): { doc: CadmixDocument; ids: string[] } {
   if (!SIZES.includes(input.size as (typeof SIZES)[number])) throw new RouteError(`使えない管径です：${input.size}`);
@@ -30,11 +45,10 @@ export function routePipe(doc: CadmixDocument, input: RouteInput): { doc: Cadmix
   const path: Vec2[] = [pts[0]!];
   for (let i = 1; i < pts.length - 1; i++) {
     const a = path[path.length - 1]!, b = pts[i]!, c = pts[i + 1]!;
-    const ang = turnAngleDeg(a, b, c);
-    if (ang <= ANGLE_TOL) continue;
-    if (Math.abs(ang - 90) <= ANGLE_TOL) corners.push({ at: b, type: 'elbow90' });
-    else if (Math.abs(ang - 45) <= ANGLE_TOL) corners.push({ at: b, type: 'elbow45' });
-    else throw new RouteError(`曲がり角は 45° か 90° にしてください（今は ${Math.round(ang)}°）`);
+    const t = cornerType(a, b, c);
+    if (t === null) continue;
+    if (t !== 'elbow90' && t !== 'elbow45') throw new RouteError(t);
+    corners.push({ at: b, type: t });
     path.push(b);
   }
   path.push(pts[pts.length - 1]!);

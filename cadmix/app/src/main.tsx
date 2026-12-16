@@ -1,5 +1,10 @@
-// CAD MIX 本体（M0 で作る）。今は部品の見本帳への案内だけ。
+// CAD MIX 本体
+import { render } from 'preact';
 import './ui/tokens.css';
 import './ui/base.css';
-document.getElementById('app')!.innerHTML =
-  '<main style="padding:24px"><h1>CAD MIX</h1><p>作図画面はこれから作ります（M0）。<a href="./design.html">部品の見本帳を見る</a></p></main>';
+import './ui/components.css';
+import './app/app.css';
+import { ToastProvider } from './ui/components/Overlay';
+import { App } from './app/App';
+
+render(<ToastProvider><App /></ToastProvider>, document.getElementById('app')!);

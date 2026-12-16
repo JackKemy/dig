@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { createContext } from 'preact';
-import { useCallback, useContext, useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useContext, useEffect, useId, useRef, useState } from 'preact/hooks';
 import { AlertTriangle, CheckCircle2, Sparkles, X, XCircle } from 'lucide-preact';
 import { Button } from './Button';
 
@@ -20,6 +20,7 @@ type DialogProps = {
 export function Dialog({ open, title, onClose, children, footer }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLElement | null>(null);
+  const titleId = useId(); // ダイアログが2つ以上あっても名前が混ざらないよう、毎回ちがう id
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
@@ -27,8 +28,8 @@ export function Dialog({ open, title, onClose, children, footer }: DialogProps) 
     if (!open && d.open) { d.close(); opener.current?.focus(); }
   }, [open]);
   return (
-    <dialog ref={ref} class="dialog" aria-labelledby="dlg-title" onCancel={(e) => { e.preventDefault(); onClose(); }}>
-      <div class="dialog__head" id="dlg-title">{title}</div>
+    <dialog ref={ref} class="dialog" aria-labelledby={titleId} onCancel={(e) => { e.preventDefault(); onClose(); }}>
+      <div class="dialog__head" id={titleId}>{title}</div>
       <div class="dialog__body">{children}</div>
       <div class="dialog__foot">{footer}</div>
     </dialog>

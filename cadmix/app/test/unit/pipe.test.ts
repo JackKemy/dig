@@ -125,3 +125,15 @@ describe('属性を変える（setProps）', () => {
     expect(() => setProps(d, [segs(d)[0]!.id], { size: '999A' })).toThrow('使えない管径です：999A');
   });
 });
+
+import { checkCorner } from '../../src/core/pipe';
+describe('曲がり角を1つだけ確かめる（checkCorner）', () => {
+  test('90°・45°・まっすぐは問題なし', () => {
+    expect(checkCorner({ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 1000, y: 500 })).toBeNull();
+    expect(checkCorner({ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 2000, y: 1000 })).toBeNull();
+    expect(checkCorner({ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 3000, y: 0 })).toBeNull();
+  });
+  test('それ以外は理由の文', () => {
+    expect(checkCorner({ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 1500, y: 2000 })).toBe('曲がり角は 45° か 90° にしてください（今は 76°）');
+  });
+});

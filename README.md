@@ -12,3 +12,4 @@
 - 7つのCADの調査地図（レプリカ）: [cadmix/replica/recon.md](cadmix/replica/recon.md) ／ 機能一覧: [cadmix/replica/features.csv](cadmix/replica/features.csv)
 - 作りの設計（レプリカ）: [cadmix/replica/architecture.md](cadmix/replica/architecture.md) ／ 販売段階のデータベース: [cadmix/replica/schema.sql](cadmix/replica/schema.sql)
 - 見た目の決まりと部品（レプリカ）: [cadmix/replica/design/components.md](cadmix/replica/design/components.md) ／ 部品の見本帳: `cadmix/start-cadmix.bat` で開く（`/design.html`）
+- 作った記録（レプリカ）: [cadmix/replica/build-log.md](cadmix/replica/build-log.md) ／ 起動：`cadmix/start-cadmix.bat`（作図画面）、部品の見本帳は `/design.html`
