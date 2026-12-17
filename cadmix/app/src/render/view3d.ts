@@ -184,3 +184,9 @@ export function projectFlat(flat: Float64Array, cam: Camera3D, vp: Viewport): Fl
   }
   return out;
 }
+
+/** 図面の X・Y・Z の向きが、画面でどちらを向くか（長さ 1 以下。画面の下が +y）。向きの印に使う */
+export function axisDirs(cam: Camera3D): Record<'x' | 'y' | 'z', { x: number; y: number }> {
+  const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+  return { x: { x: cy, y: -sp * sy }, y: { x: -sy, y: -sp * cy }, z: { x: 0, y: -cp } };
+}

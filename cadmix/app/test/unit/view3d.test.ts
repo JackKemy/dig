@@ -1,7 +1,7 @@
 // 3D 表示の計算（カメラ・画面への写し方・奥から順に並べる・全体を収める）
 import { describe, expect, test } from 'vitest';
 import {
-  buildScene, fitCamera, orbit, projectFlat, projectPoint, projectScene, sceneBounds, zoomCamera,
+  axisDirs, buildScene, fitCamera, orbit, projectFlat, projectPoint, projectScene, sceneBounds, zoomCamera,
   DEFAULT_PITCH, DEFAULT_YAW, MAX_PITCH, MIN_PITCH, type Camera3D,
 } from '../../src/render/view3d';
 import { createDocument } from '../../src/core/doc';
@@ -42,6 +42,19 @@ describe('画面への写し方', () => {
     expect(low.depth).toBeCloseTo(10000);
     expect(high.x - 400).toBeCloseTo((low.x - 400) * 2);
     expect(high.scale).toBeCloseTo(low.scale * 2);
+  });
+});
+
+describe('向きの印（X・Y・Z の矢印）', () => {
+  test('真上から見ると X は右、Y は上、Z は手前（画面では長さ 0）', () => {
+    const a = axisDirs({ yaw: 0, pitch: deg(90), dist: 1, target: { x: 0, y: 0, z: 0 } });
+    expect(a.x.x).toBeCloseTo(1); expect(a.x.y).toBeCloseTo(0);
+    expect(a.y.x).toBeCloseTo(0); expect(a.y.y).toBeCloseTo(-1);
+    expect(Math.hypot(a.z.x, a.z.y)).toBeCloseTo(0);
+  });
+  test('真横から見ると Z は画面の上', () => {
+    const a = axisDirs({ yaw: 0, pitch: 0, dist: 1, target: { x: 0, y: 0, z: 0 } });
+    expect(a.z.x).toBeCloseTo(0); expect(a.z.y).toBeCloseTo(-1);
   });
 });
 
