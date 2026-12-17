@@ -1,13 +1,15 @@
 // PDF の建築図を下図にする（pdf.js で読む。PDF を開く時にだけ読み込む）。
 // - 線：描く命令（getOperatorList）の constructPath を読み、save/restore/transform の行列を追いかけて実寸の線・折れ線にする。
-//   曲線は8つに分けた折れ線。塗りだけ（線を引かない）の形は読まず、数を知らせる。
+//   曲線は8つに分けた折れ線。塗りだけ（線を引かない）の形と画像は読まず、数を知らせる。
+//   線が上限（PDF_MAX_LINES）を超えたら、そこから先の線は読まない（文字は全部読む）。
 // - 文字：getTextContent（位置・高さ・向き）。
 // - 座標：PDF の 1pt = 25.4/72 mm（用紙の上）× 縮尺の分母＝実寸。ページの回転（/Rotate）も見たままの向きに直す。
 import type { CadmixDocument, Vec2 } from '../core/types';
 import type { ImportReport } from './dxf-import';
 import { addUnderlay, type UnderlayItem } from './underlay';
 
-export type PdfUnderlayReport = { pages: number; lines: number; texts: number; skipped: Record<string, number>; truncated: boolean };
+/** notes：画面に出す知らせ（線を切った・絵だけで読める物が無い、など）。images：画像を描く命令の数 */
+export type PdfUnderlayReport = { pages: number; lines: number; texts: number; images: number; skipped: Record<string, number>; truncated: boolean; notes: string[] };
 type Item = UnderlayItem;
 /** 読む線の上限（DXF の下図と同じく、重くなりすぎないように） */
 export const PDF_MAX_LINES = 50_000;
@@ -19,6 +21,8 @@ const OP = { save: 10, restore: 11, transform: 12, constructPath: 91, formBegin:
 const STROKE_OPS = new Set([20, 21, 24, 25, 26, 27]); // stroke・closeStroke・fillStroke など
 const CLOSE_OPS = new Set([21, 26, 27]);
 const FILL_OPS = new Set([22, 23]);
+// 画像を描く命令（paintImageMaskXObject 83 〜 paintSolidColorImageMask 90）
+const IMAGE_OPS = new Set([83, 84, 85, 86, 87, 88, 89, 90]);
 const D = { moveTo: 0, lineTo: 1, curveTo: 2, quadraticCurveTo: 3, closePath: 4 } as const;
 
 type M6 = [number, number, number, number, number, number];
@@ -55,9 +59,9 @@ export async function pdfToUnderlay(bytes: Uint8Array, opts: { page?: number; sc
   try {
     pdf = await task.promise;
   } catch (e) {
+    void task.destroy(); // 読めなかった時も、pdf.js が持っている物を片付ける
     const name = (e as { name?: string }).name;
     if (name === 'PasswordException') throw new Error('パスワードのかかった PDF は読めません。パスワードを外した PDF にしてください');
-    void task.destroy();
     throw new Error('PDF のファイルではないか、壊れています');
   }
   try {
@@ -72,7 +76,8 @@ export async function pdfToUnderlay(bytes: Uint8Array, opts: { page?: number; sc
       const q = rot === 90 ? { x: p.y - y0, y: x1 - p.x } : rot === 180 ? { x: x1 - p.x, y: y1 - p.y } : rot === 270 ? { x: y1 - p.y, y: p.x - x0 } : { x: p.x - x0, y: p.y - y0 };
       return { x: q.x * k, y: q.y * k };
     };
-    const report: PdfUnderlayReport = { pages: pdf.numPages, lines: 0, texts: 0, skipped: {}, truncated: false };
+    const report: PdfUnderlayReport = { pages: pdf.numPages, lines: 0, texts: 0, images: 0, skipped: {}, truncated: false, notes: [] };
+    let droppedLines = 0;
     const skip = (why: string) => { report.skipped[why] = (report.skipped[why] ?? 0) + 1; };
     const items: Item[] = [];
 
@@ -86,14 +91,16 @@ export async function pdfToUnderlay(bytes: Uint8Array, opts: { page?: number; sc
       if (closed && clean.length > 2 && Math.hypot(clean[0]!.x - clean[clean.length - 1]!.x, clean[0]!.y - clean[clean.length - 1]!.y) <= 1e-9) clean.pop();
       const nSeg = closed && clean.length > 2 ? clean.length : clean.length - 1;
       if (nSeg < 1) return;
-      if (report.lines + nSeg > PDF_MAX_LINES) { report.truncated = true; return; }
+      // 上限を超えたら、そこから先の線は全部読まない（数だけ数える）
+      if (report.truncated || report.lines + nSeg > PDF_MAX_LINES) { report.truncated = true; droppedLines += nSeg; return; }
       report.lines += nSeg;
       if (clean.length === 2) items.push({ layer, e: { kind: 'line', a: clean[0]!, b: clean[1]! } });
       else items.push({ layer, e: { kind: 'polyline', pts: clean, closed } });
     };
-    for (let i = 0; i < ops.fnArray.length && !report.truncated; i++) {
+    for (let i = 0; i < ops.fnArray.length; i++) {
       const fn = ops.fnArray[i]!, args = ops.argsArray[i] as unknown[];
-      if (fn === OP.save) stack.push(ctm);
+      if (IMAGE_OPS.has(fn)) { report.images++; skip('画像'); }
+      else if (fn === OP.save) stack.push(ctm);
       else if (fn === OP.restore) ctm = stack.pop() ?? I;
       else if (fn === OP.transform) ctm = mul(ctm, args as M6);
       else if (fn === OP.formBegin) { stack.push(ctm); if (Array.isArray(args[0])) ctm = mul(ctm, args[0] as M6); }
@@ -132,8 +139,8 @@ export async function pdfToUnderlay(bytes: Uint8Array, opts: { page?: number; sc
       }
     }
 
-    // ---- 文字 ----
-    if (!report.truncated) {
+    // ---- 文字（数が少ないので、線を切った時も全部読む） ----
+    {
       const tc = await page.getTextContent();
       for (const it of tc.items) {
         if (!('str' in it) || !it.str.trim()) continue;
@@ -144,6 +151,12 @@ export async function pdfToUnderlay(bytes: Uint8Array, opts: { page?: number; sc
         items.push({ layer, e: { kind: 'text', at: toWorld({ x: e, y: f }), text: it.str, height: h, angle: Math.atan2(Math.sin(angle), Math.cos(angle)) } });
         report.texts++;
       }
+    }
+    if (report.truncated) report.notes.push(`線が多すぎるため、${PDF_MAX_LINES.toLocaleString('ja-JP')} 本で止めました（残りの線 ${droppedLines.toLocaleString('ja-JP')} 本は読みません。文字は全部読みます）`);
+    if (!report.lines && !report.texts) {
+      report.notes.push(report.images
+        ? 'この PDF のページは絵（スキャンした図面など）だけで、読める線や文字がありません。CAD から書き出した PDF を使うか、ほかのページを選んでください'
+        : 'このページには、読める線や文字がありません。ほかのページを選んでください');
     }
     return { items, report };
   } finally {
@@ -160,6 +173,6 @@ export async function importPdf(doc: CadmixDocument, bytes: Uint8Array, opts: { 
   for (const [k, n] of Object.entries(u.skipped)) skipped[k] = (skipped[k] ?? 0) + n;
   return {
     doc: u.doc,
-    report: { encoding: 'utf-8', version: 'PDF', unitsMm: PT_MM * opts.scale, added: u.added, layers: u.layers, skipped, truncated: r.report.truncated, pdf: { pages: r.report.pages, page, scale: opts.scale, texts: r.report.texts } },
+    report: { encoding: 'utf-8', version: 'PDF', unitsMm: PT_MM * opts.scale, added: u.added, layers: u.layers, skipped, truncated: r.report.truncated, pdf: { pages: r.report.pages, page, scale: opts.scale, texts: r.report.texts, notes: r.report.notes } },
   };
 }

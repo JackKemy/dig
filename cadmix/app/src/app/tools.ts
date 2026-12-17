@@ -81,6 +81,8 @@ export function clickPoint(tool: Tool, pts: Vec2[], p: Vec2, ctx: ToolCtx): Step
       if (!pts.length) return { pts: [p] };
       return tryAdd(ctx, { kind: 'line', a: pts[0]!, b: p, layerId: L }, '線を描く', [p], '線を描きました');
     case 'arc': {
+      // 前に置いた点と同じ点は使わない（同じ点のままだと、3回目が何度でも「一直線」になってしまう）
+      if (pts.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 1e-9)) return { pts, message: '前と同じ点です。ちがう点をクリックしてください', error: true };
       if (pts.length < 2) return { pts: [...pts, p] };
       const a = arcFrom3(pts[0]!, pts[1]!, p);
       if (!a) return { pts: pts.slice(0, 2), message: '円弧になりません。3つの点を一直線にしないでください', error: true };

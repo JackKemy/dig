@@ -371,6 +371,7 @@ export function App() {
         r.unconnected ? `つながらなかった口 ${r.unconnected} か所` : '',
         r.lostFittings ? `近くに管が無く消えた継手 ${r.lostFittings} 個` : '',
         r.guessedSystem ? `系統が分からず排水にした物 ${r.guessedSystem} 個` : '',
+        r.missingTypes ? `型の情報が見つからず、型なしで読んだ物 ${r.missingTypes} 個` : '',
         other ? `管でない設備などで入れなかった物 ${other} 個` : '',
       ].filter(Boolean);
       if (!r.segments) toast('warning', 'この IFC には、読める管がありませんでした');

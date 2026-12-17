@@ -177,13 +177,18 @@ export function ImportDialog({ open, kind, fileName, report, units, onUnits, onP
               </div>
             </div>
           )}
-          {(skipped.length > 0 || report.truncated) && (
+          {report.pdf && report.pdf.notes.length > 0 && (
+            <div class="notice notice--warning" role="note" aria-label="PDF の知らせ">
+              <div><ul>{report.pdf.notes.map((t) => <li key={t}>{t}</li>)}</ul></div>
+            </div>
+          )}
+          {(skipped.length > 0 || (report.truncated && !report.pdf)) && (
             <div class="notice notice--warning" role="note" aria-label="読み込まない物">
               <div>
                 次の物は読み込みません（形が CAD MIX にまだ無いため）。
                 <ul>
                   {skipped.map(([k, n]) => <li key={k}>{SKIP_NAME[k] ?? k}：{n} 個</li>)}
-                  {report.truncated && <li>図形が多すぎるため、途中までにしました</li>}
+                  {report.truncated && !report.pdf && <li>図形が多すぎるため、途中までにしました</li>}
                 </ul>
               </div>
             </div>

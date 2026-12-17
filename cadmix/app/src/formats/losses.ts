@@ -1,18 +1,21 @@
 // 書き出す形式ごとに、欠ける（形が変わる）情報を、図面にある物だけ数えて知らせる（画面 S12 で保存の前に見せる）
-import type { CadmixDocument } from '../core/types';
+import type { CadmixDocument, ForeignItem } from '../core/types';
 import { isRiser } from '../core/pipe';
 import { sjis } from './jww';
+import { R12_FOREIGN, r12ForeignCodes } from './dxf';
 
 export type ExportFormat = 'dxf-r12' | 'dxf-r2018' | 'jww' | 'ifc4' | 'ifc2x3';
 export type LossItem = { level: 'warning' | 'info'; text: string; count?: number };
 
 /** Shift_JIS にない文字の数（DXF R12・JWW で ? になる）。そのファイルに書く名前と文字だけを数える。
  *  JWW：レイヤーは 256 枚まで、図面の名前は1枚目だけ、物件名はメモに入る */
-function nonSjis(doc: CadmixDocument, jww: boolean): number {
+function nonSjis(doc: CadmixDocument, jww: boolean, kept: ForeignItem[] = []): number {
   const c = { replaced: 0 };
   for (const l of jww ? doc.layers.slice(0, 256) : doc.layers) sjis(l.name, c);
   for (const e of Object.values(doc.entities)) if (e.kind === 'text') sjis(e.text, c);
   if (jww) { sjis(doc.project.name, c); if (doc.sheets[0]) sjis(doc.sheets[0].name, c); }
+  // DXF R12：保管した相手の CAD の情報のうち、書く物（おまけ情報と R12 にある図形）の文字も数える
+  for (const f of kept) for (const [code, v] of f.kind === 'entity' ? r12ForeignCodes(f.codes) : f.codes) if (code !== 1005) sjis(v, c);
   return c.replaced;
 }
 
@@ -30,7 +33,7 @@ export function exportLosses(doc: CadmixDocument, format: ExportFormat): LossIte
   // 相手の CAD の情報（持ち主の図形が消えたおまけ情報は、どの形式でも書かないので数えない）
   const foreign = (doc.foreign ?? []).filter((f) => f.kind === 'entity' || doc.entities[f.ownerId]);
   const notInR12 = new Map<string, number>();
-  for (const f of foreign) if (f.kind === 'entity' && f.type !== 'POINT' && f.type !== '3DFACE') notInR12.set(f.type, (notInR12.get(f.type) ?? 0) + 1);
+  for (const f of foreign) if (f.kind === 'entity' && !R12_FOREIGN.has(f.type)) notInR12.set(f.type, (notInR12.get(f.type) ?? 0) + 1);
   const foreignLost = () => { if (foreign.length) add('info', `相手の CAD の情報 ${foreign.length} 個は書き出せません（.cadmix と DXF には残ります）`, foreign.length); };
 
   if (format === 'dxf-r12' || format === 'dxf-r2018') {
@@ -40,7 +43,7 @@ export function exportLosses(doc: CadmixDocument, format: ExportFormat): LossIte
     if (risers) add('info', `立て管は平面の丸で書きます（${risers} 本）。高さはおまけ情報だけに入ります`, risers);
     if (dims) add('warning', `寸法は線と文字に分けて書きます（${dims} 個）。相手の CAD では寸法として直せません`, dims);
     if (format === 'dxf-r12') {
-      const n = nonSjis(doc, false);
+      const n = nonSjis(doc, false, foreign.filter((f) => f.kind === 'xdata' || R12_FOREIGN.has(f.type)));
       if (n) add('warning', `Shift_JIS にない文字を「?」（レイヤー名では「_」）にします（${n} 文字）`, n);
       const lost = [...notInR12.values()].reduce((a, b) => a + b, 0);
       if (lost) add('info', `R12 には無い種類の相手の CAD の図形（${[...notInR12].map(([t, c]) => `${t} ${c} 個`).join('・')}）は書けません。R2018 なら残ります`, lost);
