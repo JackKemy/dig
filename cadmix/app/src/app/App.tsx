@@ -16,6 +16,7 @@ import { invertAt, slopeText } from '../core/slope';
 import { checkCorner, routePipe, setProps, withZ, RouteError, type PropChange, type RoutePoint } from '../core/pipe';
 import { computeTakeoff } from '../core/takeoff';
 import { checkConnections } from '../core/check';
+import { findClashes, type Clash } from '../core/clash';
 import { takeoffXlsx } from '../formats/xlsx';
 import { pickAt, rectSelect, segmentIndex, snapCandidates } from '../core/pick';
 import { changeLayer, drawLayerId, entityBox, setText } from '../core/entities';
@@ -42,6 +43,7 @@ import { clickPoint, enterNumber, enterText, finishPolyline, ghostFor, promptFor
 import { clearDraft, loadDraft, saveDraft, type Draft } from './autosave';
 import { printPages } from './printing';
 import { ImportDialog, LayersPanel, PrintDialog } from './panels';
+import { ClashPanel } from './ClashPanel';
 
 const GRID = 50; // スナップの間隔（mm）
 const DEFAULT_AREA: Bounds = { minX: -1000, minY: -1000, maxX: 20000, maxY: 12000 };
@@ -636,6 +638,16 @@ export function App() {
     setView({ ...view, ox: c.clientWidth / 2 - p.x * view.scale, oy: c.clientHeight / 2 + p.y * view.scale });
     setMessage(`「${item.title}」の場所を選びました`);
   };
+  const clashes = useMemo(() => findClashes(doc), [doc]);
+  /** 干渉の項目から図へ：ぶつかっている2本を選んで、その場所を画面の真ん中に持ってくる */
+  const showClash = (k: Clash) => {
+    const c = canvasRef.current;
+    if (!c || !view || !doc.mep[k.a] || !doc.mep[k.b]) return;
+    setTool('select'); setPts([]);
+    setSelection(new Set([k.a, k.b]));
+    setView({ ...view, ox: c.clientWidth / 2 - k.at.x * view.scale, oy: c.clientHeight / 2 + k.at.y * view.scale });
+    setMessage('ぶつかっている2本を選びました');
+  };
   const sysLayerIds = new Set(doc.systems.map((s) => s.layerId));
   const drawLayerOptions = doc.layers.filter((l) => !sysLayerIds.has(l.id) && (!l.locked || l.id === layerId)).map((l) => ({ value: l.id, label: `${l.name}${l.locked ? '（ロック中）' : ''}` }));
   const propsPanel = () => {
@@ -847,11 +859,14 @@ export function App() {
                   setMessage(`保管していた相手の CAD の図形を ${r.removed} 個消しました（元に戻せます）`);
                 }} />
             ) },
-            { id: 'check', title: `確認（${nProblems}）`, content: (
+            { id: 'check', title: `確認（${nProblems + clashes.length}）`, content: (
+              <>
               <Panel title="つながりの確認">
                 <ResultList items={checks} onJump={jumpTo} />
                 <p class="panel-note">開いた端・管径の食い違い・排水の勾配（無い・緩い・逆）を調べます。図を変えるたびに調べ直します。</p>
               </Panel>
+              <ClashPanel doc={doc} clashes={clashes} onShow={showClash} />
+              </>
             ) },
             { id: 'takeoff', title: `材料表（${takeoff.length}）`, content: (
               <Panel title="材料表（図面全体）">
