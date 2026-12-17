@@ -2,7 +2,7 @@
 // ブラウザの印刷にそのまま渡せるよう、width/height は mm で書く。
 // 色は DXF の色番号（ACI）の標準色を使う。白い紙で読みにくい黄色・水色だけ暗くする。
 import type { CadmixDocument, Entity, Sheet, Vec2 } from '../core/types';
-import { LINE_TYPES, OD_MM, SYSTEM_DEFS } from '../core/catalog';
+import { ACI_COLORS, LINE_TYPES, OD_MM, SYSTEM_DEFS } from '../core/catalog';
 import { isRiser } from '../core/pipe';
 import { pipeLabel } from '../core/slope';
 import { dimLine, entitySegments, explodeDim } from '../core/entities';
@@ -14,9 +14,7 @@ const TITLE = { w: 120, h: 24 }; // 表題欄
 const TEXT_MM = 2.5;        // 管の横の文字（用紙の上）
 const W = { pipe: 0.5, line: 0.18, underlay: 0.13, frame: 0.5, thin: 0.25 }; // 線の太さ（mm）
 
-const ACI: Record<number, string> = {
-  1: '#ff0000', 2: '#a08000', 3: '#00a000', 4: '#008080', 5: '#0000ff', 6: '#c000c0', 7: '#000000', 8: '#808080', 9: '#808080', 30: '#ff7f00',
-};
+const ACI: Record<number, string> = Object.fromEntries(Object.entries(ACI_COLORS).map(([k, v]) => [k, v.hex]));
 const BLACK = '#000000', GRAY = '#808080', WHITE = '#ffffff';
 
 const f = (v: number) => (Math.round(v * 1000) / 1000).toString();

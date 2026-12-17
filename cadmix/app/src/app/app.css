@@ -25,3 +25,8 @@ html, body, #app { height: 100%; overflow: hidden; }
 .print-opts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); align-items: end; margin-bottom: var(--space-3); }
 .print-opts .check { grid-column: 1 / -1; }
 .print-preview { display: block; width: 100%; height: auto; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); }
+
+.color-choices { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--space-2); }
+.color-choices legend { margin-bottom: var(--space-2); }
+.color-choice { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; font-size: var(--text-sm-size); }
+.color-choice input { margin: 0; accent-color: var(--color-accent); }

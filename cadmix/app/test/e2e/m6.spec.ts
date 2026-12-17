@@ -2,6 +2,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
@@ -58,6 +59,21 @@ test('折れ線を描いている途中に作図領域で c を押すと閉じ�
   await expect(page.getByRole('button', { name: /^折れ線/ })).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('点を入れた直後（画面の描き終わりの前）に c を押しても、最新の点で閉じる', async ({ page }) => {
+  await key(page, 'o');
+  await enter(page, '0,0', '@2000,0');
+  // 3点目の入力と c を、ブラウザが画面を描く前に続けて送る（速く打つ人と同じ）
+  await page.evaluate(async () => {
+    const tick = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
+    const input = document.querySelector('.cmdline input') as HTMLInputElement;
+    input.value = '@0,1000'; input.dispatchEvent(new Event('input', { bubbles: true })); await tick();
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await tick();
+    const cv = document.querySelector('[role=application]') as HTMLElement;
+    cv.focus(); cv.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }));
+  });
+  await expect(page.locator('.statusbar')).toContainText('閉じた折れ線を描きました');
+});
+
 test('角度・半径の寸法を入れる', async ({ page }) => {
   await key(page, 'l');
   await enter(page, '0,0', '@3000,0');
@@ -76,4 +92,40 @@ test('角度・半径の寸法を入れる', async ({ page }) => {
   await enter(page, '6500,0', '6000,1000');
   await expect(page.locator('.statusbar')).toContainText('半径の寸法を入れました');
   expect(await axe(page)).toEqual([]);
+});
+
+test('レイヤーの名前・色・線種を変える。DXF のレイヤー表に出て、元に戻せる', async ({ page }) => {
+  await page.getByRole('tab', { name: 'レイヤー' }).click();
+  await page.getByRole('button', { name: '作図 の設定' }).click();
+  const dlg = page.getByRole('dialog', { name: /レイヤーの設定/ });
+  await expect(dlg.getByLabel('名前')).toHaveValue('作図');
+  await dlg.getByLabel('名前').fill('衛生器具');
+  await dlg.getByLabel('赤（1）').check();
+  await dlg.getByLabel('線種').selectOption('DASHED');
+  expect(await axe(page)).toEqual([]);
+  await shot(page, 'S13-layer-settings');
+  await dlg.getByRole('button', { name: '変える' }).click();
+  await expect(dlg).toBeHidden();
+  await expect(page.getByRole('button', { name: '衛生器具', exact: true })).toBeVisible();
+
+  // 同じ名前は断る（ダイアログは開いたまま）
+  await page.getByRole('button', { name: '衛生器具 の設定' }).click();
+  await dlg.getByLabel('名前').fill('排水');
+  await dlg.getByRole('button', { name: '変える' }).click();
+  await expect(page.getByText(/同じ名前のレイヤーがもうあります/)).toBeVisible();
+  await expect(dlg).toBeVisible();
+  await dlg.getByRole('button', { name: 'やめる' }).click();
+
+  // DXF（R2018）のレイヤー表
+  await page.getByRole('button', { name: '書き出す（DXF・JWW・IFC）' }).click();
+  const ex = page.getByRole('dialog', { name: '書き出す' });
+  await ex.getByLabel('形式').selectOption('dxf-r2018');
+  const [dl] = await Promise.all([page.waitForEvent('download'), ex.getByRole('button', { name: '書き出す' }).click()]);
+  const out = JSON.parse(execFileSync('python3', ['-I', join(here, '..', 'check_dxf.py'), (await dl.path())!], { encoding: 'utf8' }));
+  expect(out.errors).toEqual([]);
+  expect(out.layer_props['衛生器具']).toEqual([1, 'DASHED']);
+
+  // 元に戻す
+  await key(page, 'Control+z');
+  await expect(page.getByRole('button', { name: '作図', exact: true })).toBeVisible();
 });

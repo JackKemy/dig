@@ -1,11 +1,12 @@
 // 作図画面の右の箱「レイヤー」（S04）と、下図の読み込み・印刷の画面
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Button } from '../ui/components/Button';
 import { Checkbox, Select, TextField } from '../ui/components/Field';
 import { Panel } from '../ui/components/Layout';
 import { LayerList, type LayerItem } from '../ui/components/Data';
 import { Dialog } from '../ui/components/Overlay';
-import type { CadmixDocument, Sheet } from '../core/types';
+import type { CadmixDocument, Layer, Sheet } from '../core/types';
+import { ACI_COLORS, LINE_TYPES } from '../core/catalog';
 import { PAPERS, SCALES } from '../core/sheets';
 import type { ImportReport } from '../formats/dxf-import';
 import { PAPER_MM, sheetToSvg } from '../formats/print';
@@ -16,14 +17,23 @@ const SYS_TOKEN: Record<string, string> = {
 };
 const isUnderlay = (name: string) => name === '下図' || name.startsWith('下図_');
 
-export function LayersPanel({ doc, current, onToggle, onCurrent, onAdd }: {
+export type LayerChange = Partial<Pick<Layer, 'name' | 'color' | 'lineType'>>;
+
+const LINE_TYPE_NAME: Record<string, string> = { CONTINUOUS: '実線', DASHED: '破線', DOT: '点線', DASHDOT: '一点鎖線' };
+
+/** 色見本の色。7（白／黒）は背景で白黒が入れかわるので、作図の線の色にする */
+const swatchOf = (aci: number) => (aci === 7 ? 'var(--color-canvas-line)' : ACI_COLORS[aci]?.hex ?? 'var(--color-canvas-line)');
+
+export function LayersPanel({ doc, current, onToggle, onCurrent, onAdd, onChange }: {
   doc: CadmixDocument;
   current: string;
   onToggle: (id: string, what: 'visible' | 'locked') => void;
   onCurrent: (id: string) => void;
   onAdd: (name: string) => boolean;
+  onChange: (id: string, change: LayerChange) => boolean;
 }) {
   const [name, setName] = useState('');
+  const [editing, setEditing] = useState<string | null>(null);
   const items: LayerItem[] = useMemo(() => {
     const count = new Map<string, number>();
     for (const e of Object.values(doc.entities)) count.set(e.layerId, (count.get(e.layerId) ?? 0) + 1);
@@ -33,20 +43,52 @@ export function LayersPanel({ doc, current, onToggle, onCurrent, onAdd }: {
     }
     return doc.layers.map((l) => {
       const sys = doc.systems.find((s) => s.layerId === l.id);
-      const color = sys ? SYS_TOKEN[sys.kind]! : isUnderlay(l.name) ? 'var(--color-canvas-underlay)' : 'var(--color-canvas-line)';
+      const color = sys ? SYS_TOKEN[sys.kind]! : isUnderlay(l.name) ? 'var(--color-canvas-underlay)' : swatchOf(l.color);
       return { id: l.id, name: l.name, color, visible: l.visible, locked: l.locked, count: count.get(l.id) ?? 0 };
     });
   }, [doc]);
   const cur = doc.layers.find((l) => l.id === current);
+  const target = doc.layers.find((l) => l.id === editing) ?? null;
   return (
     <Panel title="レイヤー">
-      <LayerList layers={items} current={current} onToggle={onToggle} onSelect={onCurrent} />
-      <p class="panel-note">線・円・文字・寸法は「今のレイヤー」（{cur?.name ?? '—'}）に描きます。名前を押すと切り替わります。配管は系統のレイヤーに自動で入ります。</p>
+      <LayerList layers={items} current={current} onToggle={onToggle} onSelect={onCurrent} onSettings={setEditing} />
+      <p class="panel-note">線・円・文字・寸法は「今のレイヤー」（{cur?.name ?? '—'}）に描きます。名前を押すと切り替わります。配管は系統のレイヤーに自動で入ります。歯車のボタンで名前・色・線種を変えられます。</p>
       <div class="panel-actions">
         <TextField label="新しいレイヤーの名前" value={name} placeholder="例：衛生器具" onInput={setName} />
         <Button size="sm" disabled={!name.trim()} onClick={() => { if (onAdd(name)) setName(''); }}>レイヤーを足す</Button>
       </div>
+      <LayerDialog layer={target} onClose={() => setEditing(null)} onSave={(change) => { if (target && onChange(target.id, change)) setEditing(null); }} />
     </Panel>
+  );
+}
+
+function LayerDialog({ layer, onClose, onSave }: { layer: Layer | null; onClose: () => void; onSave: (change: LayerChange) => void }) {
+  const [name, setName] = useState('');
+  const [color, setColor] = useState(7);
+  const [lineType, setLineType] = useState('CONTINUOUS');
+  useEffect(() => { if (layer) { setName(layer.name); setColor(layer.color); setLineType(layer.lineType); } }, [layer?.id]);
+  const known = !!ACI_COLORS[color];
+  return (
+    <Dialog open={!!layer} title={`レイヤーの設定：${layer?.name ?? ''}`} onClose={onClose} footer={
+      <>
+        <Button onClick={onClose}>やめる</Button>
+        <Button variant="primary" disabled={!name.trim()} onClick={() => onSave({ name, color, lineType })}>変える</Button>
+      </>
+    }>
+      <TextField label="名前" value={name} onInput={setName} />
+      <fieldset class="color-choices">
+        <legend class="field__label">色（DXF の色番号）</legend>
+        {Object.entries(ACI_COLORS).map(([n, c]) => (
+          <label key={n} class="color-choice">
+            <input type="radio" name="layer-color" value={n} checked={color === Number(n)} onChange={() => setColor(Number(n))} />
+            <span class="swatch" style={{ background: swatchOf(Number(n)) }} aria-hidden="true" />
+            <span>{c.name}（{n}）</span>
+          </label>
+        ))}
+        {!known && <p class="panel-note">今の色は {color} 番です（ほかの CAD で付いた色）。変えなければそのまま残ります。</p>}
+      </fieldset>
+      <Select label="線種" value={lineType} options={LINE_TYPES.map((t) => ({ value: t.name, label: `${LINE_TYPE_NAME[t.name] ?? t.name}（${t.name}）` }))} onChange={setLineType} />
+    </Dialog>
   );
 }
 

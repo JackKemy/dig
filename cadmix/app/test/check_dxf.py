@@ -26,6 +26,7 @@ print(json.dumps({
     "errors": [str(e.message) for e in auditor.errors] + ([strict_error] if strict_error else []),
     "fixes": [str(f.message) for f in auditor.fixes],
     "layers": [l.dxf.name for l in doc.layers],
+    "layer_props": {l.dxf.name: [l.dxf.color, l.dxf.linetype] for l in doc.layers},
     "lines": len(lines),
     "lines_with_xdata": len(with_x),
     "counts": {t: len(msp.query(t)) for t in ("LINE", "CIRCLE", "ARC", "POLYLINE", "LWPOLYLINE", "TEXT", "POINT")},

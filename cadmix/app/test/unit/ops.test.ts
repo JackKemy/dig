@@ -42,3 +42,26 @@ describe('動かす途中の影（previewSegments）', () => {
     expect(previewSegments(r.doc, [r.ids[0]!])).toHaveLength(2);
   });
 });
+
+describe('レイヤーの設定（setLayer）', () => {
+  test('名前・色・線種を変える', () => {
+    const L = addLayer(createDocument('a'), '器具');
+    const out = setLayer(L.doc, L.id, { name: '衛生器具', color: 30, lineType: 'DASHED' });
+    expect(out.layers.find((l) => l.id === L.id)).toMatchObject({ name: '衛生器具', color: 30, lineType: 'DASHED' });
+  });
+
+  test('空の名前・同じ名前・無い線種・無い色番号を断る', () => {
+    const d = createDocument('a');
+    const L = addLayer(d, '器具');
+    expect(() => setLayer(L.doc, L.id, { name: '  ' })).toThrow('名前');
+    expect(() => setLayer(L.doc, L.id, { name: L.doc.layers[0]!.name })).toThrow('同じ名前');
+    expect(() => setLayer(L.doc, L.id, { lineType: 'ZIGZAG' })).toThrow('線種');
+    expect(() => setLayer(L.doc, L.id, { color: 0 })).toThrow('色');
+    expect(() => setLayer(L.doc, L.id, { color: 256 })).toThrow('色');
+  });
+
+  test('名前の前後の空白は取る', () => {
+    const L = addLayer(createDocument('a'), '器具');
+    expect(setLayer(L.doc, L.id, { name: ' 衛生 ' }).layers.find((l) => l.id === L.id)!.name).toBe('衛生');
+  });
+});

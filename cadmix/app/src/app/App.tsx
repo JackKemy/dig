@@ -114,6 +114,7 @@ export function App() {
   const cmdRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const spaceDown = useRef(false);
+  const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
   const panFrom = useRef<{ x: number; y: number; v: View } | null>(null);
 
   const commit = (label: string, next: CadmixDocument) => { hist.current.push(label, next); rerender(0); };
@@ -433,34 +434,36 @@ export function App() {
   const fit = () => { const c = canvasRef.current; if (c) setView(fitView(docBounds(doc) ?? DEFAULT_AREA, c.clientWidth, c.clientHeight)); };
 
   // ---------- キーボード ----------
+  // 受け手は毎回の描画で最新に差しかえる（useEffect だと画面を描き終わるまで古い状態を見るため）
+  keyRef.current = (e: KeyboardEvent) => {
+    if (e.key === ' ' && !isTyping(e.target)) { spaceDown.current = true; }
+    const ctrl = e.ctrlKey || e.metaKey;
+    if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); void save(); return; }
+    if (ctrl && e.key.toLowerCase() === 'o') { e.preventDefault(); void open(); return; }
+    if (ctrl && e.key.toLowerCase() === 'z' && !e.shiftKey) { if (isTyping(e.target)) return; e.preventDefault(); undo(); return; }
+    if (ctrl && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) { if (isTyping(e.target)) return; e.preventDefault(); redo(); return; }
+    if (e.key === 'F8') { e.preventDefault(); setSnapAngle((x) => !x); return; }
+    if (e.key === 'F9') { e.preventDefault(); setSnapGrid((x) => !x); return; }
+    if (isTyping(e.target) || ctrl || e.altKey || document.querySelector('dialog[open]')) return;
+    const keys: Record<string, Tool> = { p: 'pipe', s: 'select', l: 'line', a: 'arc', o: 'polyline', c: 'circle', t: 'text', d: 'dim', m: 'move', k: 'copy', r: 'rotate', g: 'slope', x: 'trim', e: 'extend' };
+    const k = e.key.toLowerCase();
+    if (tool === 'polyline' && pts.length && k === 'c') apply(finishPolyline(pts, true, ctx)); // 描いている途中の c は「閉じる」
+    else if (keys[k]) switchTool(keys[k]!);
+    else if (k === 'f') fit();
+    else if (e.key === 'Escape') cancel();
+    else if (e.key === 'Enter') finish();
+    else if (e.key === 'Delete' || e.key === 'Backspace') deleteSelected();
+    else if (/^[0-9@.\-０-９＠]$/.test(e.key) && tool !== 'select') {
+      e.preventDefault(); setCmd(cmd + e.key); cmdRef.current?.focus();
+    } else return;
+  };
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === ' ' && !isTyping(e.target)) { spaceDown.current = true; }
-      const ctrl = e.ctrlKey || e.metaKey;
-      if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); void save(); return; }
-      if (ctrl && e.key.toLowerCase() === 'o') { e.preventDefault(); void open(); return; }
-      if (ctrl && e.key.toLowerCase() === 'z' && !e.shiftKey) { if (isTyping(e.target)) return; e.preventDefault(); undo(); return; }
-      if (ctrl && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) { if (isTyping(e.target)) return; e.preventDefault(); redo(); return; }
-      if (e.key === 'F8') { e.preventDefault(); setSnapAngle((x) => !x); return; }
-      if (e.key === 'F9') { e.preventDefault(); setSnapGrid((x) => !x); return; }
-      if (isTyping(e.target) || ctrl || e.altKey || document.querySelector('dialog[open]')) return;
-      const keys: Record<string, Tool> = { p: 'pipe', s: 'select', l: 'line', a: 'arc', o: 'polyline', c: 'circle', t: 'text', d: 'dim', m: 'move', k: 'copy', r: 'rotate', g: 'slope', x: 'trim', e: 'extend' };
-      const k = e.key.toLowerCase();
-      if (tool === 'polyline' && pts.length && k === 'c') apply(finishPolyline(pts, true, ctx)); // 描いている途中の c は「閉じる」
-      else if (keys[k]) switchTool(keys[k]!);
-      else if (k === 'f') fit();
-      else if (e.key === 'Escape') cancel();
-      else if (e.key === 'Enter') finish();
-      else if (e.key === 'Delete' || e.key === 'Backspace') deleteSelected();
-      else if (/^[0-9@.\-０-９＠]$/.test(e.key) && tool !== 'select') {
-        e.preventDefault(); setCmd(cmd + e.key); cmdRef.current?.focus();
-      } else return;
-    };
+    const onKey = (e: KeyboardEvent) => keyRef.current(e);
     const onUp = (e: KeyboardEvent) => { if (e.key === ' ') spaceDown.current = false; };
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onUp);
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onUp); };
-  });
+  }, []);
 
   useEffect(() => {
     document.title = `${doc.project.name}${hist.current.dirty ? '（未保存）' : ''} - CAD MIX`;
@@ -779,6 +782,10 @@ export function App() {
                 }}
                 onAdd={(name) => {
                   try { const r = addLayer(doc, name); commit('レイヤーを足す', r.doc); setCurrentLayer(r.id); setMessage(`レイヤー「${name.trim()}」を足しました`); return true; }
+                  catch (err) { toast('danger', (err as Error).message); return false; }
+                }}
+                onChange={(id, change) => {
+                  try { commit('レイヤーの設定', setLayer(doc, id, change)); setMessage(`レイヤー「${change.name?.trim() ?? ''}」の設定を変えました`); return true; }
                   catch (err) { toast('danger', (err as Error).message); return false; }
                 }} />
             ) },
