@@ -94,6 +94,8 @@ type Base = { style: number; color: number; width: number; layer: number; glayer
 type Item = { g: number; l: number; color: number; e: DistEntity };
 type BlockRef = { base: Base; x: number; y: number; sx: number; sy: number; rot: number; number: number };
 type Ctx = { ver: number; items: Item[]; blocks: BlockRef[]; skipped: Record<string, number> };
+/** Jw_cad が設定を書く文字の形（「名前 = 値」。名前は英数字と _ だけ） */
+const JW_SETTING_TEXT = /^[A-Za-z][A-Za-z0-9_]* = \S*$/;
 const skip = (ctx: Ctx, why: string) => { ctx.skipped[why] = (ctx.skipped[why] ?? 0) + 1; };
 
 function readBase(ar: ArchiveReader, ver: number): Base {
@@ -157,6 +159,8 @@ function readRecord(ar: ArchiveReader, ctx: Ctx, cls: string, into: Item[], bloc
       ar.cstring(); // フォント
       const text = ar.cstring();
       if (text.startsWith('^@BM')) { skip(ctx, '画像'); return; }
+      // Jw_cad 10 は自分の設定（Printer_Orientation = 0 など）を、印刷しない補助線色（9）の文字として図面の外に書く
+      if (base.color === 9 && JW_SETTING_TEXT.test(text)) { skip(ctx, 'Jw_cad の設定の文字'); return; }
       if (!text.trim()) return;
       put({ kind: 'text', at: s, text, height: sy, angle: (deg * Math.PI) / 180 });
       return;
