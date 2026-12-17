@@ -30,3 +30,7 @@ html, body, #app { height: 100%; overflow: hidden; }
 .color-choices legend { margin-bottom: var(--space-2); }
 .color-choice { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; font-size: var(--text-sm-size); }
 .color-choice input { margin: 0; accent-color: var(--color-accent); }
+/* 3D 表示：平面の作図領域は見えなくする（大きさは保つので、3D の間に開いた図面の全体表示も正しく計算できる）。3D の画面はつかんで回す形のカーソル */
+.shell__canvas canvas.behind3d { visibility: hidden; }
+.shell__canvas canvas.canvas3d { cursor: grab; touch-action: none; }
+.shell__canvas canvas.canvas3d[data-dragging='true'] { cursor: grabbing; }
