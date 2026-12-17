@@ -9,6 +9,9 @@ import { encodeDxf, exportDxf, type DxfVersion } from '../../src/formats/dxf';
 import { exportLosses } from '../../src/formats/losses';
 import type { CadmixDocument, ForeignItem } from '../../src/core/types';
 import { toiletDrain } from './helpers/sites';
+import { createDocument } from '../../src/core/doc';
+import { drawLayerId } from '../../src/core/entities';
+import { clickPoint } from '../../src/app/tools';
 
 const fx = (name: string) => new Uint8Array(readFileSync(join(__dirname, '..', 'fixtures', 'm6', name)));
 const tmp = mkdtempSync(join(tmpdir(), 'cadmix-m7a-'));
@@ -119,5 +122,32 @@ describe('4. R12：保管したおまけ情報の文字も、Shift_JIS に無い
     const types = (hatch.foreign ?? []).filter((f) => f.kind === 'entity').map((f) => f.type).sort();
     expect(types).toEqual(['HATCH', 'POINT']);
     expect(count(hatch)).toBe(1 + 1);
+  });
+});
+
+describe('7. 円弧の道具：前と同じ点のクリックは使わない', () => {
+  const P = (x: number, y: number) => ({ x, y });
+  test('1点目と同じ点をクリックしても点を増やさず、短く知らせる。次のクリックで円弧が描ける', () => {
+    const d = createDocument('a');
+    const c = { doc: d, selection: [], layerId: drawLayerId(d), textHeight: 125 };
+    let r = clickPoint('arc', [], P(0, 0), c);
+    r = clickPoint('arc', r.pts, P(0, 0), c);
+    expect(r.pts).toEqual([P(0, 0)]);
+    expect(r.message).toContain('同じ点');
+    r = clickPoint('arc', r.pts, P(1000, 1000), c);
+    expect(r.pts).toHaveLength(2);
+    r = clickPoint('arc', r.pts, P(2000, 0), c);
+    expect(r.error).toBeFalsy();
+    expect(Object.values(r.doc!.entities).filter((e) => e.kind === 'arc')).toHaveLength(1);
+  });
+  test('2点目と同じ点を3回目にクリックしても、一直線の知らせにしない', () => {
+    const d = createDocument('a');
+    const c = { doc: d, selection: [], layerId: drawLayerId(d), textHeight: 125 };
+    let r = clickPoint('arc', [], P(0, 0), c);
+    r = clickPoint('arc', r.pts, P(1000, 1000), c);
+    r = clickPoint('arc', r.pts, P(1000, 1000), c);
+    expect(r.pts).toEqual([P(0, 0), P(1000, 1000)]);
+    expect(r.message).toContain('同じ点');
+    expect(r.message).not.toContain('一直線');
   });
 });
