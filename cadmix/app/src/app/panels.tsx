@@ -101,7 +101,7 @@ const UNIT_OPTIONS = [
   { value: '1000', label: 'm（1単位 = 1000mm）' },
 ];
 const ENC_NAME = { 'utf-8': 'UTF-8', shift_jis: 'Shift_JIS', 'utf-16': 'UTF-16' } as const;
-const SKIP_NAME: Record<string, string> = { 塗りだけの形: '塗りつぶしだけの形（線の無い物）', HATCH: 'ハッチ（塗りつぶし）', POINT: '点', IMAGE: '画像', MTEXT: '複数行の文字', VIEWPORT: 'ビューポート', '3DFACE': '3D の面', REGION: '領域', WIPEOUT: 'ワイプアウト' };
+const SKIP_NAME: Record<string, string> = { 塗りだけの形: '塗りつぶしだけの形（線の無い物）', HATCH: 'ハッチ（塗りつぶし）', POINT: '点', IMAGE: '画像', MTEXT: '複数行の文字', VIEWPORT: 'ビューポート', '3DFACE': '3D の面', RAY: '半直線', XLINE: '無限の線', REGION: '領域', WIPEOUT: 'ワイプアウト' };
 
 export function ImportDialog({ open, kind, fileName, report, units, onUnits, onPdf, onCancel, onConfirm }: {
   open: boolean; kind: 'DXF' | 'JWW' | 'PDF'; fileName: string; report: ImportReport | null; units: string;
@@ -111,6 +111,7 @@ export function ImportDialog({ open, kind, fileName, report, units, onUnits, onP
   onCancel: () => void; onConfirm: () => void;
 }) {
   const skipped = report ? Object.entries(report.skipped) : [];
+  const kept = report ? Object.entries(report.kept ?? {}) : [];
   return (
     <Dialog open={open} title={`下図を読み込む（${kind}）`} onClose={onCancel} footer={
       <>
@@ -147,8 +148,18 @@ export function ImportDialog({ open, kind, fileName, report, units, onUnits, onP
             </>
           )}
           <p class="panel-note">読み込んだ図形は{kind === 'PDF' ? '「下図_PDF」' : '「下図_元のレイヤー名」'}に入り、ロックされます（配管を描く時に誤って動かさないため）。</p>
+          {kept.length > 0 && (
+            <div class="notice" role="note" aria-label="保管する物">
+              <div>
+                次の物は描きませんが、図面に保管します。DXF で書き出すと戻ります。
+                <ul>
+                  {kept.map(([k, n]) => <li key={k}>{SKIP_NAME[k] ?? k}：{n} 個</li>)}
+                </ul>
+              </div>
+            </div>
+          )}
           {(skipped.length > 0 || report.truncated) && (
-            <div class="notice notice--warning" role="note">
+            <div class="notice notice--warning" role="note" aria-label="読み込まない物">
               <div>
                 次の物は読み込みません（形が CAD MIX にまだ無いため）。
                 <ul>

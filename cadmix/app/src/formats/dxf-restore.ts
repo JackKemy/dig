@@ -4,7 +4,7 @@
 //   継手が無いのに端が重なる所は、まっすぐ・同じ管径の時だけ直接つなぐ（CAD MIX の決まりと同じ）。
 // - 管の横の文字（kind=label）は読まない（管から作り直すため）。ほかの図形は編集できる図形にする。
 // - ほかの CAD で直されて、つながらなくなった所は数で知らせる（落ちない）。
-import type { CadmixDocument, Entity, FittingType, Layer, SystemKind, Vec3 } from '../core/types';
+import type { CadmixDocument, Entity, FittingType, ForeignItem, Layer, SystemKind, Vec3 } from '../core/types';
 import { createDocument } from '../core/doc';
 import { Draft } from '../core/draft';
 import { newId } from '../core/ids';
@@ -99,11 +99,20 @@ export function openCadmixDxf(bytes: Uint8Array, fileName: string): { doc: Cadmi
   const sheetId = out.sheets[0]!.id;
 
   // 一般の図形
+  const idOf: (string | undefined)[] = [];
   for (const { layer, e } of rd.out) {
     const ent = { ...e, id: newId(), layerId: byName.get(layer) ?? drawId, sheetId } as Entity;
+    idOf.push(undefined);
     if (entityProblem(ent)) { skip('長さ0などの形'); continue; }
     d.addEnt(ent);
+    idOf[idOf.length - 1] = ent.id;
     report.entities++;
+  }
+  // 保管していた相手の CAD の情報（ハッチ・点・ほかのアプリのおまけ情報）
+  if (rd.foreign) {
+    const kept: ForeignItem[] = rd.foreign.entities.map((f) => ({ source: 'dxf', kind: 'entity', type: f.type, layerId: byName.get(f.layer) ?? drawId, codes: f.codes }));
+    for (const x of rd.foreign.xdata) { const ownerId = idOf[x.index]; if (ownerId) kept.push({ source: 'dxf', kind: 'xdata', type: x.app, ownerId, codes: x.codes }); }
+    d.addForeign(kept);
   }
 
   // 管と継手

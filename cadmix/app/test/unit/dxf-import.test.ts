@@ -68,10 +68,11 @@ describe('建築図を下図として読み込む（新しい形・mm）', () =>
     expect(knobs.map((c) => [Math.round(c.c.x * 10) / 10, Math.round(c.c.y * 10) / 10, c.r]).sort()).toEqual([[1700, 50, 20], [7125, 5937.5, 25]]);
   });
 
-  test('文字・複数行の文字（MTEXT）・寸法の文字が読める。ハッチは読まずに数を知らせる', () => {
+  test('文字・複数行の文字（MTEXT）・寸法の文字が読める。ハッチは描かずに保管し、数を知らせる', () => {
     const texts = ents(d).filter(is('text')).map((t) => t.text);
     expect(texts).toEqual(expect.arrayContaining(['便所', '機械室', '天井高 2700', '10000']));
-    expect(r.report.skipped.HATCH).toBe(1);
+    expect(r.report.skipped.HATCH).toBeUndefined();
+    expect(r.report.kept?.HATCH).toBe(1);
   });
 
   test('寸法の矢印（SOLID の三角）は閉じた折れ線として読む', () => {

@@ -125,7 +125,10 @@ function readSide(bytes: Uint8Array, format: 'jww' | 'dxf'): Side {
     raw = rd; version = `JWW ${(rd.version / 100).toFixed(2)}`; encoding = rd.encoding; scale = jwwScale(bytes);
   } else {
     const rd = readDxf(bytes);
-    raw = { items: rd.out, skipped: rd.skipped, truncated: rd.truncated }; version = rd.version; encoding = rd.encoding;
+    // 保管した（描かない）図形は、読まなかった物として数える
+    const skipped = { ...rd.skipped };
+    for (const [k, n] of Object.entries(rd.foreign?.kept ?? {})) skipped[k] = (skipped[k] ?? 0) + n;
+    raw = { items: rd.out, skipped, truncated: rd.truncated }; version = rd.version; encoding = rd.encoding;
   }
   const skipped: Record<string, number> = {};
   let points = 0;

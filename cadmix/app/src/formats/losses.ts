@@ -27,6 +27,11 @@ export function exportLosses(doc: CadmixDocument, format: ExportFormat): LossIte
   const dims = ents.filter((e) => e.kind === 'dim' || e.kind === 'adim' || e.kind === 'rdim').length;
   const polys = ents.filter((e) => e.kind === 'polyline').length;
   const links = Object.values(doc.ports).filter((p) => p.connectedTo).length / 2;
+  // 相手の CAD の情報（持ち主の図形が消えたおまけ情報は、どの形式でも書かないので数えない）
+  const foreign = (doc.foreign ?? []).filter((f) => f.kind === 'entity' || doc.entities[f.ownerId]);
+  const notInR12 = new Map<string, number>();
+  for (const f of foreign) if (f.kind === 'entity' && f.type !== 'POINT' && f.type !== '3DFACE') notInR12.set(f.type, (notInR12.get(f.type) ?? 0) + 1);
+  const foreignLost = () => { if (foreign.length) add('info', `相手の CAD の情報 ${foreign.length} 個は書き出せません（.cadmix と DXF には残ります）`, foreign.length); };
 
   if (format === 'dxf-r12' || format === 'dxf-r2018') {
     if (nSeg) add('info', `管・継手は線・点と文字になります。管径・材料・高さはおまけ情報に入れるので、CAD MIX で開けば配管に戻せます（管 ${nSeg} 本・継手 ${nFit} 個）`, nSeg);
@@ -35,6 +40,8 @@ export function exportLosses(doc: CadmixDocument, format: ExportFormat): LossIte
     if (format === 'dxf-r12') {
       const n = nonSjis(doc, false);
       if (n) add('warning', `Shift_JIS にない文字を「?」（レイヤー名では「_」）にします（${n} 文字）`, n);
+      const lost = [...notInR12.values()].reduce((a, b) => a + b, 0);
+      if (lost) add('info', `R12 には無い種類の相手の CAD の図形（${[...notInR12].map(([t, c]) => `${t} ${c} 個`).join('・')}）は書けません。R2018 なら残ります`, lost);
     }
     return out;
   }
@@ -47,6 +54,7 @@ export function exportLosses(doc: CadmixDocument, format: ExportFormat): LossIte
     if (doc.layers.length > 256) add('warning', `Jw_cad のレイヤーは 256 までなので、超えた ${doc.layers.length - 256} 個は最後のレイヤー（F-F）にまとめます`, doc.layers.length - 256);
     if (polys) add('info', `折れ線は1本ずつの線に分けます（${polys} 本）`, polys);
     if (nSeg || ents.length) add('info', '色は Jw_cad の線色 1〜8 の近い色に、線の種類は近い線種になります');
+    foreignLost();
     return out;
   }
 
@@ -55,5 +63,6 @@ export function exportLosses(doc: CadmixDocument, format: ExportFormat): LossIte
   if (nSeg) add('info', `管 ${nSeg} 本・継手 ${nFit} 個・つながり ${links} か所を、形・接続口・系統つきで出します。CAD MIX の「開く」で IFC を開けば配管に戻せます`, nSeg);
   else if (ents.length) add('warning', '管がありません。IFC には管と継手だけが入るので、中身のないファイルになります');
   if (format === 'ifc2x3' && nSeg) add('info', 'IFC2x3 では、管と継手を IfcFlowSegment・IfcFlowFitting（管の型つき）として出します');
+  foreignLost();
   return out;
 }

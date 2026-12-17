@@ -233,3 +233,16 @@ test('壊れた PDF は理由を出す', async ({ page }) => {
   await chooser.setFiles({ name: 'x.pdf', mimeType: 'application/pdf', buffer: Buffer.from('not a pdf') });
   await expect(page.getByRole('alert').filter({ hasText: 'PDF のファイルではないか、壊れています' })).toBeVisible();
 });
+
+test('DXF のハッチ・点とほかのアプリのおまけ情報は、描かずに保管すると知らせる', async ({ page }) => {
+  await page.locator('input[type=file]').setInputFiles(join(here, '..', 'fixtures', 'm6', 'foreign-r2018.dxf'));
+  const dlg = page.getByRole('dialog', { name: '下図を読み込む（DXF）' });
+  const kept = dlg.getByRole('note', { name: '保管する物' });
+  await expect(kept).toContainText('ハッチ（塗りつぶし）：1 個');
+  await expect(kept).toContainText('点：1 個');
+  await expect(kept).toContainText('DXF で書き出すと戻ります');
+  await expect(dlg.getByRole('note', { name: '読み込まない物' })).toHaveCount(0);
+  expect(await axe(page)).toEqual([]);
+  await dlg.getByRole('button', { name: '読み込む' }).click();
+  await expect(page.getByText(/下図を読み込みました（図形 \d+ 個）/)).toBeVisible();
+});

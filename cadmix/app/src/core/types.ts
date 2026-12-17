@@ -54,4 +54,18 @@ export interface CadmixDocument {
   entities: Record<string, Entity>;
   mep: Record<string, MepElement>;
   ports: Record<string, Port>;
+  /** 相手の CAD 固有の情報（CAD MIX では描かないが、DXF に書き戻すために保管する）。無い図面もある */
+  foreign?: ForeignItem[];
 }
+
+/** DXF の組（グループコードと値）。値は読んだままの文字 */
+export type ForeignCodes = [number, string][];
+/**
+ * 相手の CAD 固有の情報。
+ * - entity：CAD MIX が読まない図形（ハッチ・点など）。持ち主・目印・レイヤー（8）は外して保管し、書く時に付け直す
+ * - xdata：CAD MIX が読んだ図形に付いていた、ほかのアプリのおまけ情報（1001 から次の 1001 の前まで）。type はアプリ名
+ * レイヤーは名前ではなく id で持つ（名前を変えても切れないように）
+ */
+export type ForeignItem =
+  | { source: 'dxf'; kind: 'entity'; type: string; layerId: string; codes: ForeignCodes }
+  | { source: 'dxf'; kind: 'xdata'; type: string; ownerId: string; codes: ForeignCodes };

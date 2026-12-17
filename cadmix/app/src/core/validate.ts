@@ -56,5 +56,11 @@ export function validateDocument(d: CadmixDocument): string[] {
     const a = d.mep[p.ownerId], b = d.mep[q.ownerId];
     if (a && b && a.systemId !== b.systemId) out.push(`違う系統の部材がつながっています（${p.id}）`);
   }
+  // 相手の CAD の情報：形と、図形ならレイヤー。持ち主の図形が消えたおまけ情報は、書き出さないだけで問題にしない
+  for (const f of d.foreign ?? []) {
+    const okCodes = Array.isArray(f?.codes) && f.codes.every((c) => Array.isArray(c) && c.length === 2 && Number.isInteger(c[0]) && typeof c[1] === 'string');
+    if (!f || f.source !== 'dxf' || typeof f.type !== 'string' || !okCodes || (f.kind !== 'entity' && f.kind !== 'xdata') || (f.kind === 'xdata' && typeof f.ownerId !== 'string')) { out.push('相手の CAD の情報の形が違います'); continue; }
+    if (f.kind === 'entity' && !layerIds.has(f.layerId)) out.push(`相手の CAD の図形（${f.type}）のレイヤーがありません`);
+  }
   return out;
 }
