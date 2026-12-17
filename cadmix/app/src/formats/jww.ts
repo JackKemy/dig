@@ -6,11 +6,11 @@
 // - 図形：線・円・円弧・点・文字。折れ線は線に、寸法は線と文字に分ける。管は系統の色の線＋文字、立て管は円、継手は点。
 // - レイヤー：CAD MIX のレイヤーを順に、レイヤーグループ0 のレイヤー0〜F、次にグループ1…に入れる（最大 256）。
 import Encoding from 'encoding-japanese';
-import type { CadmixDocument, Fitting, PipeSegment, Vec2 } from '../core/types';
+import type { CadmixDocument, Entity, Fitting, PipeSegment, Vec2 } from '../core/types';
 import { OD_MM, SYSTEM_DEFS } from '../core/catalog';
 import { isRiser } from '../core/pipe';
 import { pipeLabel } from '../core/slope';
-import { dimLabel, dimLine } from '../core/entities';
+import { explodeDim } from '../core/entities';
 
 export const JWW_VERSION = 700;
 const PAPER_TEXT_MM = 2.5;
@@ -213,7 +213,7 @@ export function exportJww(doc: CadmixDocument): { bytes: Uint8Array; replaced: n
     } });
   };
 
-  for (const e of Object.values(doc.entities)) {
+  const writeEnt = (e: Entity) => {
     switch (e.kind) {
       case 'line': line(e.layerId, e.a, e.b); break;
       case 'circle': arc(e.layerId, e.c, e.r, 0, Math.PI * 2, true); break;
@@ -224,15 +224,15 @@ export function exportJww(doc: CadmixDocument): { bytes: Uint8Array; replaced: n
         break;
       }
       case 'text': text(e.layerId, e.at, e.height, e.text, e.angle, false); break;
-      case 'dim': {
-        const [p, q] = dimLine(e);
-        line(e.layerId, p, q); line(e.layerId, e.a, p); line(e.layerId, e.b, q);
-        const lab = dimLabel(e, PAPER_TEXT_MM * scale);
-        text(e.layerId, lab.at, PAPER_TEXT_MM * scale, lab.text, lab.angle, true);
+      case 'dim': case 'adim': case 'rdim': {
+        const x = explodeDim(e, PAPER_TEXT_MM * scale);
+        x.parts.forEach(writeEnt);
+        if (x.label) text(e.layerId, x.label.at, PAPER_TEXT_MM * scale, x.label.text, x.label.angle, true);
         break;
       }
     }
-  }
+  };
+  Object.values(doc.entities).forEach(writeEnt);
   const sysOf = (id: string) => doc.systems.find((s) => s.id === id)!;
   const h = PAPER_TEXT_MM * scale;
   for (const s of Object.values(doc.mep).filter((e): e is PipeSegment => e.kind === 'segment')) {

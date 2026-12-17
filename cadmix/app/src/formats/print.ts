@@ -2,10 +2,10 @@
 // ブラウザの印刷にそのまま渡せるよう、width/height は mm で書く。
 // 色は DXF の色番号（ACI）の標準色を使う。白い紙で読みにくい黄色・水色だけ暗くする。
 import type { CadmixDocument, Entity, Sheet, Vec2 } from '../core/types';
-import { LINE_TYPES, OD_MM, SYSTEM_DEFS } from '../core/catalog';
+import { ACI_COLORS, LINE_TYPES, OD_MM, SYSTEM_DEFS } from '../core/catalog';
 import { isRiser } from '../core/pipe';
 import { pipeLabel } from '../core/slope';
-import { dimLabel, dimLine, entitySegments } from '../core/entities';
+import { dimLine, entitySegments, explodeDim } from '../core/entities';
 import { boxOf, type Box } from '../core/geom';
 
 export const PAPER_MM: Record<Sheet['paper'], [number, number]> = { A1: [841, 594], A2: [594, 420], A3: [420, 297], A4: [297, 210] };
@@ -14,9 +14,7 @@ const TITLE = { w: 120, h: 24 }; // 表題欄
 const TEXT_MM = 2.5;        // 管の横の文字（用紙の上）
 const W = { pipe: 0.5, line: 0.18, underlay: 0.13, frame: 0.5, thin: 0.25 }; // 線の太さ（mm）
 
-const ACI: Record<number, string> = {
-  1: '#ff0000', 2: '#a08000', 3: '#00a000', 4: '#008080', 5: '#0000ff', 6: '#c000c0', 7: '#000000', 8: '#808080', 9: '#808080', 30: '#ff7f00',
-};
+const ACI: Record<number, string> = Object.fromEntries(Object.entries(ACI_COLORS).map(([k, v]) => [k, v.hex]));
 const BLACK = '#000000', GRAY = '#808080', WHITE = '#ffffff';
 
 const f = (v: number) => (Math.round(v * 1000) / 1000).toString();
@@ -26,13 +24,16 @@ const dash = (lineType: string) => {
   return p.length ? ` stroke-dasharray="${p.map((v) => f(Math.max(Math.abs(v), 0.01))).join(' ')}"` : '';
 };
 
-export type PrintOptions = { color?: boolean; center?: Vec2; sheetId?: string };
+/** window：印刷する範囲（実寸）。範囲の中心を用紙の中心に置き、範囲の外は切る */
+/** idSuffix：切り抜き（clipPath）の名前の後ろに付ける文字。何ページも1つの HTML に入れる時、ページごとに名前を分けるため */
+export type PrintOptions = { color?: boolean; center?: Vec2; sheetId?: string; window?: Box; idSuffix?: string };
 
 /** 図面1枚の印刷用の SVG。fits=false は用紙の枠に入りきらないこと */
 export function sheetToSvg(doc: CadmixDocument, opts: PrintOptions = {}): { svg: string; fits: boolean; extents: Box | null } {
   const sheet = doc.sheets.find((s) => s.id === opts.sheetId) ?? doc.sheets[0]!;
   const [PW, PH] = PAPER_MM[sheet.paper];
   const color = opts.color ?? true;
+  const sfx = opts.idSuffix ?? '';
   const s = sheet.scale;
   const layer = (id: string) => doc.layers.find((l) => l.id === id);
   const sysLayer = (systemId: string) => layer(doc.systems.find((x) => x.id === systemId)?.layerId ?? '');
@@ -51,10 +52,15 @@ export function sheetToSvg(doc: CadmixDocument, opts: PrintOptions = {}): { svg:
 
   // 枠の中央に図面の中心を合わせる
   const frame = { x: MARGIN, y: MARGIN, w: PW - MARGIN * 2, h: PH - MARGIN * 2 };
-  const c = opts.center ?? (extents ? { x: (extents.minX + extents.maxX) / 2, y: (extents.minY + extents.maxY) / 2 } : { x: 0, y: 0 });
+  const win = opts.window;
+  const c = win ? { x: (win.minX + win.maxX) / 2, y: (win.minY + win.maxY) / 2 }
+    : opts.center ?? (extents ? { x: (extents.minX + extents.maxX) / 2, y: (extents.minY + extents.maxY) / 2 } : { x: 0, y: 0 });
   const ox = frame.x + frame.w / 2, oy = frame.y + frame.h / 2;
   const P = (p: Vec2) => ({ x: ox + (p.x - c.x) / s, y: oy - (p.y - c.y) / s });
-  const fits = !extents || ((extents.maxX - extents.minX) / s <= frame.w && (extents.maxY - extents.minY) / s <= frame.h);
+  const area = win ?? extents;
+  const fits = !area || ((area.maxX - area.minX) / s <= frame.w && (area.maxY - area.minY) / s <= frame.h);
+  // 範囲の四角（用紙の上）。枠からはみ出す分は枠で切れる
+  const winRect = win && (() => { const A = P({ x: win.minX, y: win.maxY }); return { x: A.x, y: A.y, w: (win.maxX - win.minX) / s, h: (win.maxY - win.minY) / s }; })();
 
   const out: string[] = [];
   const line = (a: Vec2, b: Vec2, stroke: string, w: number, extra = '') => {
@@ -80,12 +86,11 @@ export function sheetToSvg(doc: CadmixDocument, opts: PrintOptions = {}): { svg:
     switch (e.kind) {
       case 'text': text(e.at, e.text, e.height / s, e.angle, stroke); return;
       case 'circle': { const C = P(e.c); out.push(`<circle cx="${f(C.x)}" cy="${f(C.y)}" r="${f(e.r / s)}" fill="none" stroke="${stroke}" stroke-width="${w}"${d}/>`); return; }
-      case 'dim': {
-        const [p, q] = dimLine(e);
-        line(p, q, stroke, w); line(e.a, p, stroke, w); line(e.b, q, stroke, w);
-        for (const end of [p, q]) { const E = P(end); out.push(`<circle cx="${f(E.x)}" cy="${f(E.y)}" r="0.35" fill="${stroke}"/>`); }
-        const lab = dimLabel(e, TEXT_MM * s);
-        text(lab.at, lab.text, TEXT_MM, lab.angle, stroke, 'middle');
+      case 'dim': case 'adim': case 'rdim': {
+        const x = explodeDim(e, TEXT_MM * s);
+        for (const part of x.parts) drawEntity(part, stroke, w, '');
+        if (e.kind === 'dim') for (const end of dimLine(e)) { const E = P(end); out.push(`<circle cx="${f(E.x)}" cy="${f(E.y)}" r="0.35" fill="${stroke}"/>`); }
+        if (x.label) text(x.label.at, x.label.text, TEXT_MM, x.label.angle, stroke, 'middle');
         return;
       }
       default: {
@@ -140,10 +145,20 @@ export function sheetToSvg(doc: CadmixDocument, opts: PrintOptions = {}): { svg:
   const svg = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${PW}mm" height="${PH}mm" viewBox="0 0 ${PW} ${PH}" font-family="'BIZ UDGothic', 'BIZ UDPGothic', sans-serif" stroke-linecap="round" stroke-linejoin="round">`,
     `<rect width="${PW}" height="${PH}" fill="${WHITE}"/>`,
-    `<defs><clipPath id="cadmix-frame"><rect x="${frame.x}" y="${frame.y}" width="${frame.w}" height="${frame.h}"/></clipPath></defs>`,
-    `<g clip-path="url(#cadmix-frame)">`, ...out, `</g>`,
+    `<defs><clipPath id="cadmix-frame${sfx}"><rect x="${frame.x}" y="${frame.y}" width="${frame.w}" height="${frame.h}"/></clipPath>${winRect ? `<clipPath id="cadmix-window${sfx}"><rect x="${f(winRect.x)}" y="${f(winRect.y)}" width="${f(winRect.w)}" height="${f(winRect.h)}"/></clipPath>` : ''}</defs>`,
+    `<g clip-path="url(#cadmix-frame${sfx})">`, ...(winRect ? [`<g clip-path="url(#cadmix-window${sfx})">`, ...out, `</g>`] : out), `</g>`,
     ...frameSvg,
     `</svg>`,
   ].join('\n');
   return { svg, fits, extents };
+}
+
+/** 図面を何枚かまとめて、印刷のページにする（ページごとに用紙の大きさ）。無い図面は飛ばす */
+export function sheetsToPages(doc: CadmixDocument, sheetIds: string[], opts: Omit<PrintOptions, 'sheetId'>): { svg: string; widthMm: number; heightMm: number }[] {
+  return sheetIds.flatMap((id, i) => {
+    const sheet = doc.sheets.find((x) => x.id === id);
+    if (!sheet) return [];
+    const [widthMm, heightMm] = PAPER_MM[sheet.paper];
+    return [{ svg: sheetToSvg(doc, { ...opts, sheetId: id, idSuffix: `-p${i}` }).svg, widthMm, heightMm }];
+  });
 }

@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useRef, useState } from 'preact/hooks';
-import { ChevronDown, ChevronRight, Eye, EyeOff, Lock, LockOpen } from 'lucide-preact';
+import { ChevronDown, ChevronRight, Eye, EyeOff, Lock, LockOpen, Settings2 } from 'lucide-preact';
 
 /* ---------- 属性の表 ---------- */
 export type PropRow =
@@ -31,11 +31,12 @@ export function PropertyTable({ rows, caption }: { rows: PropRow[]; caption: str
 /* ---------- レイヤー一覧 ---------- */
 export type LayerItem = { id: string; name: string; color: string; visible: boolean; locked: boolean; count: number };
 
-export function LayerList({ layers, current, onToggle, onSelect }: {
+export function LayerList({ layers, current, onToggle, onSelect, onSettings }: {
   layers: LayerItem[];
   current: string;
   onToggle?: (id: string, what: 'visible' | 'locked') => void;
   onSelect?: (id: string) => void;
+  onSettings?: (id: string) => void;
 }) {
   if (!layers.length) return <div class="empty">レイヤーがありません</div>;
   return (
@@ -53,6 +54,11 @@ export function LayerList({ layers, current, onToggle, onSelect }: {
             {l.name}
           </button>
           <span class="muted num" aria-label={`図形 ${l.count} 個`}>{l.count}</span>
+          {onSettings && (
+            <button type="button" class="icon-btn icon-btn--plain" aria-label={`${l.name} の設定`} onClick={() => onSettings(l.id)}>
+              <Settings2 size={16} />
+            </button>
+          )}
         </li>
       ))}
     </ul>

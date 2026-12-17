@@ -5,7 +5,7 @@ import type { CadmixDocument, Entity, SystemKind, Vec2 } from '../core/types';
 import { OD_MM, SYSTEM_DEFS } from '../core/catalog';
 import { isRiser } from '../core/pipe';
 import { pipeLabel } from '../core/slope';
-import { dimLabel, dimLine, entityBox } from '../core/entities';
+import { dimLine, entityBox, explodeDim } from '../core/entities';
 import { boxOverlap, type Box } from '../core/geom';
 import { SYSTEM_STYLE } from '../ui/components/CanvasPreview';
 import { screenToWorld, worldToScreen, type View } from './view';
@@ -204,13 +204,11 @@ function drawEntity(g: CanvasRenderingContext2D, e: Entity, v: View, dimH: numbe
   switch (e.kind) {
     case 'line': case 'polyline': case 'circle': case 'arc': g.beginPath(); addToPath(g, e, v); g.stroke(); return;
     case 'text': text(e.at, e.text, e.height, e.angle, 'left'); return;
-    case 'dim': {
-      const [p, q] = dimLine(e);
-      const a = S(e.a), b = S(e.b), P = S(p), Q = S(q);
-      g.beginPath(); g.moveTo(P.x, P.y); g.lineTo(Q.x, Q.y); g.moveTo(a.x, a.y); g.lineTo(P.x, P.y); g.moveTo(b.x, b.y); g.lineTo(Q.x, Q.y); g.stroke();
-      for (const s of [P, Q]) { g.beginPath(); g.arc(s.x, s.y, 2.5, 0, Math.PI * 2); g.fill(); }
-      const lab = dimLabel(e, dimH);
-      text(lab.at, lab.text, dimH, lab.angle, 'center');
+    case 'dim': case 'adim': case 'rdim': {
+      const x = explodeDim(e, dimH);
+      g.beginPath(); for (const part of x.parts) addToPath(g, part, v); g.stroke();
+      if (e.kind === 'dim') { const [p, q] = dimLine(e); for (const s of [S(p), S(q)]) { g.beginPath(); g.arc(s.x, s.y, 2.5, 0, Math.PI * 2); g.fill(); } }
+      if (x.label) text(x.label.at, x.label.text, dimH, x.label.angle, 'center');
       return;
     }
   }

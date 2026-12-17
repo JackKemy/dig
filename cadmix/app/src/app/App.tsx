@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import {
   Circle, Copy, FileInput, FileOutput, FilePlus, FolderOpen, Maximize, Minus, MousePointer2, Move, Printer, Redo2,
-  ArrowRightToLine, RotateCw, Ruler, Save, Scissors, Trash2, TrendingDown, Type, Undo2, Waypoints,
+  ArrowRightToLine, RotateCw, Ruler, Save, Scissors, Spline, Trash2, TrendingDown, Type, Undo2, Waypoints, Activity,
 } from 'lucide-preact';
 import { IconButton, Button } from '../ui/components/Button';
 import { Checkbox, NumberField, Select, TextField } from '../ui/components/Field';
@@ -17,17 +17,18 @@ import { checkCorner, routePipe, setProps, withZ, RouteError, type PropChange, t
 import { computeTakeoff } from '../core/takeoff';
 import { checkConnections } from '../core/check';
 import { takeoffXlsx } from '../formats/xlsx';
-import { pickAt, rectSelect, snapCandidates } from '../core/pick';
+import { pickAt, rectSelect, segmentIndex, snapCandidates } from '../core/pick';
 import { changeLayer, drawLayerId, entityBox, setText } from '../core/entities';
-import { addLayer, setLayer } from '../core/layers';
+import { addLayer, removeKept, setLayer } from '../core/layers';
 import { deleteElements } from '../core/edit';
 import { setSheet } from '../core/sheets';
 import { FITTING_NAMES, MATERIALS, SIZES, SYSTEM_DEFS } from '../core/catalog';
-import { dist3 } from '../core/geom';
+import { dist3, type Box } from '../core/geom';
 import type { CadmixDocument, Entity, PipeSegment, SystemKind, Vec2 } from '../core/types';
 import { encodeDxf, exportDxf } from '../formats/dxf';
 import { importDxf, type ImportReport } from '../formats/dxf-import';
 import { hasCadmixPipes, openCadmixDxf, RESTORE_KEPT } from '../formats/dxf-restore';
+import { openIfc } from '../formats/ifc-import';
 import { importJww } from '../formats/jww-import';
 import { exportJww } from '../formats/jww';
 import { exportIfc } from '../formats/ifc';
@@ -35,11 +36,11 @@ import { exportLosses, type ExportFormat } from '../formats/losses';
 import { takeoffCsv } from '../formats/csv';
 import { drawOverlay, drawStatic, readColors } from '../render/draw';
 import { fitView, screenToWorld, zoomAt, type Bounds, type View } from '../render/view';
-import { parseCoord, parseHeight, snapPoint, snapToPoints, snapToSegment } from './input';
+import { parseCoord, parseHeight, snapIntersection, snapPerpendicular, snapPoint, snapToPoints, snapToSegment } from './input';
 import { download, openCadmix, saveCadmix, type Handle } from './files';
-import { clickPoint, enterNumber, enterText, ghostFor, promptFor, usesRubber, TOOL_NAMES, type StepResult, type Tool, type ToolCtx } from './tools';
+import { clickPoint, enterNumber, enterText, finishPolyline, ghostFor, promptFor, usesRubber, DIM_MODE_NAMES, TOOL_NAMES, type DimMode, type StepResult, type Tool, type ToolCtx } from './tools';
 import { clearDraft, loadDraft, saveDraft, type Draft } from './autosave';
-import { printSvg } from './printing';
+import { printPages } from './printing';
 import { ImportDialog, LayersPanel, PrintDialog } from './panels';
 
 const GRID = 50; // スナップの間隔（mm）
@@ -51,10 +52,10 @@ const sizeOptions = SIZES.map((s) => ({ value: s, label: s }));
 const materialOptions = MATERIALS.map((m) => ({ value: m.code, label: m.name }));
 const systemOptions = (Object.keys(SYSTEM_DEFS) as SystemKind[]).map((k) => ({ value: k, label: SYSTEM_DEFS[k].name }));
 const fmt = (n: number) => n.toLocaleString('ja-JP', { maximumFractionDigits: 1 });
-const ENTITY_NAMES: Record<Entity['kind'], string> = { line: '線', circle: '円', arc: '円弧', polyline: '折れ線', text: '文字', dim: '寸法' };
-const DRAW_TOOLS: Tool[] = ['pipe', 'line', 'circle', 'text', 'dim', 'slope', 'trim', 'extend'];
+const ENTITY_NAMES: Record<Entity['kind'], string> = { line: '線', circle: '円', arc: '円弧', polyline: '折れ線', text: '文字', dim: '寸法', adim: '角度の寸法', rdim: '半径・直径の寸法' };
+const DRAW_TOOLS: Tool[] = ['pipe', 'line', 'arc', 'polyline', 'circle', 'text', 'dim', 'slope', 'trim', 'extend'];
 const EDIT_TOOLS: Tool[] = ['move', 'copy', 'rotate'];
-type ImportKind = 'DXF' | 'JWW';
+type ImportKind = 'DXF' | 'JWW' | 'PDF';
 const FORMAT_NAME: Record<ExportFormat, string> = { 'dxf-r12': 'DXF R12', 'dxf-r2018': 'DXF R2018', jww: 'JWW', ifc4: 'IFC4', ifc2x3: 'IFC2x3' };
 const EXPORT_OPTIONS: { value: ExportFormat; label: string }[] = [
   { value: 'dxf-r12', label: 'DXF R12・Shift_JIS（Jw_cad など日本の CAD 向け）' },
@@ -99,6 +100,9 @@ export function App() {
   const [exportFmt, setExportFmt] = useState<ExportFormat>('dxf-r12');
   const [restoreAsk, setRestoreAsk] = useState<{ name: string; bytes: Uint8Array } | null>(null);
   const [dlgPrint, setDlgPrint] = useState(false);
+  const [printWin, setPrintWin] = useState<Box | null>(null);
+  /** 印刷の範囲を作図領域で指定している途中の点（null なら指定していない） */
+  const [printPick, setPrintPick] = useState<Vec2[] | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [imp, setImp] = useState<{ name: string; kind: ImportKind; bytes: Uint8Array; units: string; report: ImportReport; doc: CadmixDocument } | null>(null);
   const [newName, setNewName] = useState('');
@@ -114,11 +118,13 @@ export function App() {
   const cmdRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const spaceDown = useRef(false);
+  const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
   const panFrom = useRef<{ x: number; y: number; v: View } | null>(null);
 
   const commit = (label: string, next: CadmixDocument) => { hist.current.push(label, next); rerender(0); };
   const layerId = doc.layers.some((l) => l.id === currentLayer) ? currentLayer : drawLayerId(doc);
-  const ctx: ToolCtx = { doc, selection: [...selection], layerId, textHeight: LABEL_MM * doc.sheets[0]!.scale, pickTol: view ? 12 / view.scale : 100 };
+  const [dimMode, setDimMode] = useState<DimMode>('linear');
+  const ctx: ToolCtx = { doc, selection: [...selection], layerId, textHeight: LABEL_MM * doc.sheets[0]!.scale, pickTol: view ? 12 / view.scale : 100, dimMode };
 
   // ---------- 描画 ----------
   const routeError = useMemo(() => {
@@ -178,14 +184,14 @@ export function App() {
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       drawOverlay(g, colors, v, {
         pts, cursor: tool === 'select' ? null : cursor, cursorError: routeError,
-        rubber: usesRubber(tool, pts.length), ghost, rect: rect ? { a: rect.a, b: rect.b } : null,
+        rubber: usesRubber(tool, pts.length) && !(tool === 'dim' && dimMode !== 'linear'), ghost, rect: rect ? { a: rect.a, b: rect.b } : printPick?.length && cursor ? { a: printPick[0]!, b: cursor } : null,
       });
     };
     draw();
     const ro = new ResizeObserver(() => draw());
     ro.observe(c);
     return () => ro.disconnect();
-  }, [doc, view, selection, pts, cursor, routeError, ghost, rect, tool, redrawTick]);
+  }, [doc, view, selection, pts, cursor, routeError, ghost, rect, tool, redrawTick, printPick]);
   useEffect(() => () => clearTimeout(redrawTimer.current), []);
 
   // ---------- 道具の結果を画面に反映 ----------
@@ -233,9 +239,11 @@ export function App() {
   const finish = () => {
     if (tool === 'pipe') finishRoute();
     else if (tool === 'line' && pts.length) { setPts([]); setMessage('線を終えました'); }
+    else if (tool === 'polyline' && pts.length) apply(finishPolyline(pts, false, ctx));
   };
 
   const cancel = () => {
+    if (printPick) { endPrintPick(); setMessage('印刷の範囲の指定をやめました'); return; }
     if (pts.length || waitingText) { setPts([]); setWaitingText(false); setMessage(`${TOOL_NAMES[tool]}をやめました`); }
     else if (EDIT_TOOLS.includes(tool)) setTool('select');
     else if (selection.size) setSelection(new Set());
@@ -262,11 +270,30 @@ export function App() {
     setMessage(`${r.count} 個消しました${r.count < selection.size ? '（ロックされた物は残しました）' : ''}`);
   };
 
+  // ---------- 印刷の範囲（2点の四角） ----------
+  const endPrintPick = () => { setPrintPick(null); setCmdError(null); setDlgPrint(true); };
+  const addPrintPick = (p: Vec2) => {
+    if (!printPick) return;
+    if (!printPick.length) { setPrintPick([p]); setCmdError(null); return; }
+    const a = printPick[0]!;
+    if (Math.abs(p.x - a.x) < 1 || Math.abs(p.y - a.y) < 1) { setCmdError('幅と高さのある四角にしてください（反対の角を選びます）'); return; }
+    setPrintWin({ minX: Math.min(a.x, p.x), minY: Math.min(a.y, p.y), maxX: Math.max(a.x, p.x), maxY: Math.max(a.y, p.y) });
+    setMessage('印刷の範囲を決めました');
+    endPrintPick();
+  };
+
   // ---------- 命令入力欄 ----------
   const submitCmd = (text: string) => {
     const t = text.trim();
+    if (printPick) {
+      if (!t) { endPrintPick(); return; }
+      const p = parseCoord(t, printPick[printPick.length - 1]);
+      if (typeof p === 'string') { setCmdError(p); return; }
+      addPrintPick(p); return;
+    }
     if (waitingText && tool === 'text') { if (t) apply(enterText(pts, t, ctx)); return; }
     if (!t) { finish(); return; }
+    if (tool === 'polyline' && /^(c|ｃ|C|Ｃ|閉じる?)$/.test(t)) { apply(finishPolyline(pts, true, ctx)); return; }
     const size = t.toUpperCase().replace(/Ａ/g, 'A');
     if ((SIZES as readonly string[]).includes(size)) {
       if (selection.size) applyProps({ size }); else { setPipeDefaults({ ...pipeDefaults, size }); setMessage(`これから描く配管を ${size} にしました`); }
@@ -319,6 +346,7 @@ export function App() {
     if (hist.current.dirty && !confirm('保存していない変更があります。開くと消えますが、よいですか？')) return;
     const r = await openCadmix();
     if (!r) return;
+    if (/\.ifc$/i.test(r.name)) { openIfcFile(r.name, r.text); return; }
     try {
       const d = parseDocument(r.text);
       hist.current = new History(d); fileHandle.current = r.handle;
@@ -326,6 +354,25 @@ export function App() {
       void clearDraft();
       toast('success', `開きました（${r.name}）`);
     } catch (e) { toast('danger', (e as Error).message); }
+  };
+  /** IFC を配管に戻して、新しい図面として開く（元の IFC には上書きしない） */
+  const openIfcFile = (fileName: string, text: string) => {
+    try {
+      const { doc: d, report: r } = openIfc(new TextEncoder().encode(text), fileName);
+      hist.current = new History(d, { unsaved: true }); fileHandle.current = null;
+      setSelection(new Set()); setCurrentLayer(drawLayerId(d)); resetView(); rerender(0);
+      void clearDraft();
+      toast('success', `IFC から配管に戻して開きました（管 ${r.segments} 本・継手 ${r.fittings} 個・つながり ${r.links} か所）`);
+      const other = Object.values(r.skipped).reduce((a, b) => a + b, 0);
+      const parts = [
+        r.unconnected ? `つながらなかった口 ${r.unconnected} か所` : '',
+        r.lostFittings ? `近くに管が無く消えた継手 ${r.lostFittings} 個` : '',
+        r.guessedSystem ? `系統が分からず排水にした物 ${r.guessedSystem} 個` : '',
+        other ? `管でない設備などで入れなかった物 ${other} 個` : '',
+      ].filter(Boolean);
+      if (!r.segments) toast('warning', 'この IFC には、読める管がありませんでした');
+      else if (parts.length) toast('warning', `一部は元どおりに戻せませんでした（${parts.join('・')}）。「確認」で場所を見られます`);
+    } catch (e) { toast('danger', `開けませんでした：${(e as Error).message}`); }
   };
   const createNew = () => {
     const d = createDocument(newName.trim() || '無題の物件');
@@ -360,6 +407,13 @@ export function App() {
       setImp({ name, kind, bytes, units, report: r.report, doc: r.doc });
     } catch (e) { toast('danger', `読み込めませんでした：${(e as Error).message}`); setImp(null); }
   };
+  const runPdfImport = async (name: string, bytes: Uint8Array, scale: number, page: number) => {
+    try {
+      const { importPdf } = await import('../formats/pdf-import'); // pdf.js は PDF を開く時にだけ読み込む
+      const r = await importPdf(doc, bytes, { scale, page });
+      setImp({ name, kind: 'PDF', bytes, units: 'auto', report: r.report, doc: r.doc });
+    } catch (e) { toast('danger', `読み込めませんでした：${(e as Error).message}`); setImp(null); }
+  };
   const onImportFile = async (e: Event) => {
     const input = e.currentTarget as HTMLInputElement;
     const f = input.files?.[0];
@@ -367,6 +421,7 @@ export function App() {
     if (!f) return;
     const bytes = new Uint8Array(await f.arrayBuffer());
     if (/\.jww$/i.test(f.name)) { runImport(f.name, 'JWW', bytes, 'auto'); return; }
+    if (/\.pdf$/i.test(f.name)) { void runPdfImport(f.name, bytes, 100, 1); return; }
     // CAD MIX が出した DXF なら、配管に戻すか下図にするかを聞く
     if (hasCadmixPipes(bytes)) { setRestoreAsk({ name: f.name, bytes }); return; }
     runImport(f.name, 'DXF', bytes, 'auto');
@@ -430,33 +485,36 @@ export function App() {
   const fit = () => { const c = canvasRef.current; if (c) setView(fitView(docBounds(doc) ?? DEFAULT_AREA, c.clientWidth, c.clientHeight)); };
 
   // ---------- キーボード ----------
+  // 受け手は毎回の描画で最新に差しかえる（useEffect だと画面を描き終わるまで古い状態を見るため）
+  keyRef.current = (e: KeyboardEvent) => {
+    if (e.key === ' ' && !isTyping(e.target)) { spaceDown.current = true; }
+    const ctrl = e.ctrlKey || e.metaKey;
+    if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); void save(); return; }
+    if (ctrl && e.key.toLowerCase() === 'o') { e.preventDefault(); void open(); return; }
+    if (ctrl && e.key.toLowerCase() === 'z' && !e.shiftKey) { if (isTyping(e.target)) return; e.preventDefault(); undo(); return; }
+    if (ctrl && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) { if (isTyping(e.target)) return; e.preventDefault(); redo(); return; }
+    if (e.key === 'F8') { e.preventDefault(); setSnapAngle((x) => !x); return; }
+    if (e.key === 'F9') { e.preventDefault(); setSnapGrid((x) => !x); return; }
+    if (isTyping(e.target) || ctrl || e.altKey || document.querySelector('dialog[open]')) return;
+    const keys: Record<string, Tool> = { p: 'pipe', s: 'select', l: 'line', a: 'arc', o: 'polyline', c: 'circle', t: 'text', d: 'dim', m: 'move', k: 'copy', r: 'rotate', g: 'slope', x: 'trim', e: 'extend' };
+    const k = e.key.toLowerCase();
+    if (tool === 'polyline' && pts.length && k === 'c') apply(finishPolyline(pts, true, ctx)); // 描いている途中の c は「閉じる」
+    else if (keys[k]) switchTool(keys[k]!);
+    else if (k === 'f') fit();
+    else if (e.key === 'Escape') cancel();
+    else if (e.key === 'Enter') finish();
+    else if (e.key === 'Delete' || e.key === 'Backspace') deleteSelected();
+    else if (/^[0-9@.\-０-９＠]$/.test(e.key) && tool !== 'select') {
+      e.preventDefault(); setCmd(cmd + e.key); cmdRef.current?.focus();
+    } else return;
+  };
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === ' ' && !isTyping(e.target)) { spaceDown.current = true; }
-      const ctrl = e.ctrlKey || e.metaKey;
-      if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); void save(); return; }
-      if (ctrl && e.key.toLowerCase() === 'o') { e.preventDefault(); void open(); return; }
-      if (ctrl && e.key.toLowerCase() === 'z' && !e.shiftKey) { if (isTyping(e.target)) return; e.preventDefault(); undo(); return; }
-      if (ctrl && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) { if (isTyping(e.target)) return; e.preventDefault(); redo(); return; }
-      if (e.key === 'F8') { e.preventDefault(); setSnapAngle((x) => !x); return; }
-      if (e.key === 'F9') { e.preventDefault(); setSnapGrid((x) => !x); return; }
-      if (isTyping(e.target) || ctrl || e.altKey || document.querySelector('dialog[open]')) return;
-      const keys: Record<string, Tool> = { p: 'pipe', s: 'select', l: 'line', c: 'circle', t: 'text', d: 'dim', m: 'move', k: 'copy', r: 'rotate', g: 'slope', x: 'trim', e: 'extend' };
-      const k = e.key.toLowerCase();
-      if (keys[k]) switchTool(keys[k]!);
-      else if (k === 'f') fit();
-      else if (e.key === 'Escape') cancel();
-      else if (e.key === 'Enter') finish();
-      else if (e.key === 'Delete' || e.key === 'Backspace') deleteSelected();
-      else if (/^[0-9@.\-０-９＠]$/.test(e.key) && tool !== 'select') {
-        e.preventDefault(); setCmd(cmd + e.key); cmdRef.current?.focus();
-      } else return;
-    };
+    const onKey = (e: KeyboardEvent) => keyRef.current(e);
     const onUp = (e: KeyboardEvent) => { if (e.key === ' ') spaceDown.current = false; };
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onUp);
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onUp); };
-  });
+  }, []);
 
   useEffect(() => {
     document.title = `${doc.project.name}${hist.current.dirty ? '（未保存）' : ''} - CAD MIX`;
@@ -467,13 +525,24 @@ export function App() {
 
   // ---------- マウス ----------
   const snapPts = useMemo(() => snapCandidates(doc), [doc]);
+  const segIdx = useMemo(() => segmentIndex(doc), [doc]);
+  const snapKind = useRef<string | null>(null);
   const local = (e: MouseEvent) => { const r = canvasRef.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   const snapAt = (screen: Vec2): Vec2 => {
     const v = view!;
     const raw = screenToWorld(v, screen);
+    snapKind.current = null;
     const onPt = snapToPoints(raw, pts, 10 / v.scale) ?? snapToPoints(raw, snapPts, 10 / v.scale);
-    if (onPt) return onPt;
+    if (onPt) { snapKind.current = '点'; return onPt; }
     const last = EDIT_TOOLS.includes(tool) ? pts[0] : pts[pts.length - 1];
+    // 交点・垂線（カーソルの近くの線だけで探す）
+    const nearSegs = segIdx.near(raw, 10 / v.scale);
+    const x = snapIntersection(raw, nearSegs, 10 / v.scale);
+    if (x) { snapKind.current = '交点'; return x; }
+    if (last) {
+      const perp = snapPerpendicular(raw, last, nearSegs, 10 / v.scale);
+      if (perp) { snapKind.current = '垂線'; return perp; }
+    }
     const useAngle = snapAngle && tool !== 'circle' && tool !== 'text';
     const q = snapPoint(raw, { grid: snapGrid ? GRID : undefined, last: useAngle ? last : undefined, angleStep: 45 });
     if (tool === 'pipe') {
@@ -493,6 +562,7 @@ export function App() {
     if (e.button !== 0) return;
     canvasRef.current?.focus();
     const s = local(e);
+    if (printPick) { addPrintPick(snapAt(s)); return; }
     if (tool === 'select') {
       const w = screenToWorld(view, s);
       const id = pickAt(doc, w, 8 / view.scale);
@@ -658,21 +728,23 @@ export function App() {
         </Panel>
       );
     }
-    if (tool === 'line' || tool === 'circle' || tool === 'text' || tool === 'dim') {
+    if (tool === 'line' || tool === 'arc' || tool === 'polyline' || tool === 'circle' || tool === 'text' || tool === 'dim') {
       return (
         <Panel title={`これから描く${TOOL_NAMES[tool]}`}>
           <PropertyTable caption="これから描く図形の設定" rows={[
             { kind: 'row', label: 'レイヤー', control: <Select hideLabel size="sm" label="描くレイヤー" value={layerId} options={drawLayerOptions} onChange={setCurrentLayer} /> },
+            ...(tool === 'dim' ? [{ kind: 'row' as const, label: '寸法の種類', control: <Select hideLabel size="sm" label="寸法の種類" value={dimMode}
+              options={(Object.keys(DIM_MODE_NAMES) as DimMode[]).map((k) => ({ value: k, label: DIM_MODE_NAMES[k] }))} onChange={(v) => { setDimMode(v as DimMode); setPts([]); }} /> }] : []),
             ...(tool === 'text' || tool === 'dim' ? [{ kind: 'row' as const, label: '文字の高さ', control: <span class="num">{fmt(ctx.textHeight)} mm（用紙で {LABEL_MM}mm）</span> }] : []),
           ]} />
-          <p class="panel-note">{promptFor(tool, pts.length, waitingText)}</p>
+          <p class="panel-note">{promptFor(tool, pts.length, waitingText, dimMode)}</p>
         </Panel>
       );
     }
     return <Panel title="属性"><Empty>物をクリックすると、ここに属性が出ます。<br />ドラッグで四角に囲んで、まとめて選べます。</Empty></Panel>;
   };
 
-  const prompt = promptFor(tool, pts.length, waitingText);
+  const prompt = printPick ? (printPick.length ? '印刷の範囲：反対の角（Esc でやめる）' : '印刷の範囲：1つ目の角（Esc でやめる）') : promptFor(tool, pts.length, waitingText, dimMode);
   const nothingYet = Object.keys(doc.mep).length === 0 && Object.keys(doc.entities).length === 0 && pts.length === 0;
   const nSeg = Object.values(doc.mep).filter((e) => e.kind === 'segment').length;
 
@@ -683,7 +755,7 @@ export function App() {
           <IconButton label="新しい図面" onClick={() => { setNewName(''); setDlgNew(true); }}><FilePlus size={18} /></IconButton>
           <IconButton label="開く" shortcut="Ctrl+O" onClick={() => void open()}><FolderOpen size={18} /></IconButton>
           <IconButton label="保存" shortcut="Ctrl+S" onClick={() => void save()}><Save size={18} /></IconButton>
-          <IconButton label="下図を読み込む（DXF・JWW）" onClick={() => importRef.current?.click()}><FileInput size={18} /></IconButton>
+          <IconButton label="下図を読み込む（DXF・JWW・PDF）" onClick={() => importRef.current?.click()}><FileInput size={18} /></IconButton>
           <IconButton label="書き出す（DXF・JWW・IFC）" onClick={() => setDlgExport(true)}><FileOutput size={18} /></IconButton>
           <IconButton label="印刷" onClick={() => setDlgPrint(true)}><Printer size={18} /></IconButton>
         </ToolGroup>
@@ -691,6 +763,8 @@ export function App() {
           <IconButton label="選ぶ" shortcut="S" pressed={tool === 'select'} onClick={() => switchTool('select')}><MousePointer2 size={18} /></IconButton>
           <IconButton label="配管を描く" shortcut="P" pressed={tool === 'pipe'} onClick={() => switchTool('pipe')}><Waypoints size={18} /></IconButton>
           <IconButton label="線" shortcut="L" pressed={tool === 'line'} onClick={() => switchTool('line')}><Minus size={18} /></IconButton>
+          <IconButton label="円弧（3点）" shortcut="A" pressed={tool === 'arc'} onClick={() => switchTool('arc')}><Spline size={18} /></IconButton>
+          <IconButton label="折れ線" shortcut="O" pressed={tool === 'polyline'} onClick={() => switchTool('polyline')}><Activity size={18} /></IconButton>
           <IconButton label="円" shortcut="C" pressed={tool === 'circle'} onClick={() => switchTool('circle')}><Circle size={18} /></IconButton>
           <IconButton label="文字" shortcut="T" pressed={tool === 'text'} onClick={() => switchTool('text')}><Type size={18} /></IconButton>
           <IconButton label="寸法" shortcut="D" pressed={tool === 'dim'} onClick={() => switchTool('dim')}><Ruler size={18} /></IconButton>
@@ -713,7 +787,7 @@ export function App() {
         </ToolGroup>
         <div class="shell__title"><strong>{doc.project.name}</strong>{hist.current.dirty ? '（未保存の変更あり）' : ''}</div>
       </Toolbar>
-      <input ref={importRef} type="file" accept=".dxf,.DXF,.jww,.JWW" hidden onChange={(e) => void onImportFile(e)} aria-label="下図にする DXF・JWW ファイル" />
+      <input ref={importRef} type="file" accept=".dxf,.DXF,.jww,.JWW,.pdf,.PDF" hidden onChange={(e) => void onImportFile(e)} aria-label="下図にする DXF・JWW・PDF ファイル" />
 
       <div class="shell__main">
         <div class="shell__canvas" data-tool={tool} data-panning={panning ? 'true' : undefined}>
@@ -734,7 +808,7 @@ export function App() {
             <div class="hint" role="note">
               <strong>はじめかた</strong>
               <ol>
-                <li>建築図があれば、上の「下図を読み込む」で DXF を読み込む</li>
+                <li>建築図があれば、上の「下図を読み込む」で DXF・JWW・PDF を読み込む</li>
                 <li>右の箱で系統・管径・材質を選び、作図領域をクリックして点を置く（45°・90°に自動でそろいます）</li>
                 <li>Enter か右クリックで終わり。曲がり角にエルボが入ります</li>
                 <li>「材料表」タブで数量を確認、上のボタンで DXF 書き出し・印刷</li>
@@ -761,6 +835,16 @@ export function App() {
                 onAdd={(name) => {
                   try { const r = addLayer(doc, name); commit('レイヤーを足す', r.doc); setCurrentLayer(r.id); setMessage(`レイヤー「${name.trim()}」を足しました`); return true; }
                   catch (err) { toast('danger', (err as Error).message); return false; }
+                }}
+                onChange={(id, change) => {
+                  try { commit('レイヤーの設定', setLayer(doc, id, change)); setMessage(`レイヤー「${change.name?.trim() ?? ''}」の設定を変えました`); return true; }
+                  catch (err) { toast('danger', (err as Error).message); return false; }
+                }}
+                onRemoveKept={(id) => {
+                  const r = removeKept(doc, id);
+                  if (!r.removed) return;
+                  commit('保管した図形を消す', r.doc);
+                  setMessage(`保管していた相手の CAD の図形を ${r.removed} 個消しました（元に戻せます）`);
                 }} />
             ) },
             { id: 'check', title: `確認（${nProblems}）`, content: (
@@ -791,6 +875,7 @@ export function App() {
         {tool !== 'select' && pts.length > 0 && cursor && (
           <span class="num">長さ {fmt(Math.hypot(cursor.x - pts[pts.length - 1]!.x, cursor.y - pts[pts.length - 1]!.y))} mm</span>
         )}
+        {tool !== 'select' && cursor && snapKind.current && <span>吸着：{snapKind.current}</span>}
         <button type="button" aria-pressed={snapAngle ? 'true' : 'false'} onClick={() => setSnapAngle(!snapAngle)}>角度 45°（F8）</button>
         <button type="button" aria-pressed={snapGrid ? 'true' : 'false'} onClick={() => setSnapGrid(!snapGrid)}>グリッド {GRID}mm（F9）</button>
         <span class="spacer" />
@@ -848,11 +933,15 @@ export function App() {
       </Dialog>
 
       <ImportDialog open={!!imp} kind={imp?.kind ?? 'DXF'} fileName={imp?.name ?? ''} report={imp?.report ?? null} units={imp?.units ?? 'auto'}
-        onUnits={(u) => imp && runImport(imp.name, imp.kind, imp.bytes, u)} onCancel={() => setImp(null)} onConfirm={confirmImport} />
+        onUnits={(u) => imp && runImport(imp.name, imp.kind, imp.bytes, u)}
+        onPdf={(c) => imp?.report.pdf && void runPdfImport(imp.name, imp.bytes, c.scale ?? imp.report.pdf.scale, c.page ?? imp.report.pdf.page)} onCancel={() => setImp(null)} onConfirm={confirmImport} />
 
       <PrintDialog open={dlgPrint} doc={doc} onClose={() => setDlgPrint(false)}
+        window={printWin}
         onSheet={(change) => { try { commit('図面の設定', setSheet(doc, doc.sheets[0]!.id, change)); } catch (err) { toast('danger', (err as Error).message); } }}
-        onPrint={(svg, w, h) => printSvg(svg, w, h)}
+        onPickWindow={() => { setDlgPrint(false); setPts([]); setPrintPick([]); setCmdError(null); setTimeout(() => canvasRef.current?.focus(), 0); }}
+        onClearWindow={() => setPrintWin(null)}
+        onPrint={(pages) => printPages(pages)}
         onSaveSvg={(svg) => { download(`${fileBase}_印刷.svg`, svg, 'image/svg+xml'); toast('success', `SVG で保存しました（${fileBase}_印刷.svg）`); }} />
 
       <Dialog open={!!draft} title="前回の続きがあります" onClose={() => { setDraft(null); void clearDraft(); }} footer={

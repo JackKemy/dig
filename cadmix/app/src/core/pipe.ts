@@ -231,10 +231,11 @@ export function routePipe(doc: CadmixDocument, input: RouteInput): { doc: Cadmix
       }
       const type: FittingType | null = near(ang, 90) ? 'elbow90' : near(ang, 45) ? 'elbow45' : null;
       if (!type) throw new RouteError(`曲がり角は 45° か 90° にしてください（今は ${Math.round(ang)}°）`);
-      if (owner.size !== input.size) throw new RouteError('管径が違う時は、まっすぐつないでください（レジューサが入ります）');
-      const [f0, f1] = addFitting(type, target.at, [input.size], [input.size, input.size], owner.material);
+      // 管径が違えば異径エルボ（管径は太い順）。口の管径はそれぞれの管に合わせる
+      const sizes = owner.size === input.size ? [input.size] : sizeRank(owner.size) > sizeRank(input.size) ? [owner.size, input.size] : [input.size, owner.size];
+      const [f0, f1] = addFitting(type, target.at, sizes, [owner.size, input.size], owner.material);
       link(target.id, f0!.id); link(f1!.id, newPort.id);
-      attached.push({ end: which, type, sizes: [input.size] });
+      attached.push({ end: which, type, sizes });
       return;
     }
     // 管の途中：2本に分けて、チーズか Y 管を入れる

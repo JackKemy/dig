@@ -1,4 +1,5 @@
 import type { Vec2 } from '../core/types';
+import type { Seg, SegOwner } from '../core/geom';
 
 export type SnapOptions = { grid?: number; last?: Vec2; angleStep?: number };
 
@@ -87,3 +88,84 @@ export function snapToSegment(raw: Vec2, snapped: Vec2, last: Vec2 | undefined, 
   return { x: clean(a.x + t * (b.x - a.x)), y: clean(a.y + t * (b.y - a.y)) };
 }
 const e2 = (a: Vec2, b: Vec2) => (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+
+/** 2本の線分の交点（両方の線分の上にある時だけ） */
+function segCross(a: Vec2, b: Vec2, c: Vec2, d: Vec2): Vec2 | null {
+  const r = { x: b.x - a.x, y: b.y - a.y }, s = { x: d.x - c.x, y: d.y - c.y };
+  const den = r.x * s.y - r.y * s.x;
+  if (Math.abs(den) < 1e-12) return null;
+  const t = ((c.x - a.x) * s.y - (c.y - a.y) * s.x) / den;
+  const u = ((c.x - a.x) * r.y - (c.y - a.y) * r.x) / den;
+  const E = 1e-9;
+  if (t < -E || t > 1 + E || u < -E || u > 1 + E) return null;
+  return { x: a.x + t * r.x, y: a.y + t * r.y };
+}
+
+/** 直線（a→b をのばした線）と円の交点のうち、p に近い方 */
+function lineCircle(a: Vec2, b: Vec2, c: Vec2, r: number, p: Vec2): Vec2 | null {
+  const d = { x: b.x - a.x, y: b.y - a.y }, f = { x: a.x - c.x, y: a.y - c.y };
+  const A = d.x * d.x + d.y * d.y, B = 2 * (f.x * d.x + f.y * d.y), C = f.x * f.x + f.y * f.y - r * r;
+  const disc = B * B - 4 * A * C;
+  if (A === 0 || disc < 0) return null;
+  const q = Math.sqrt(disc);
+  const cands = [(-B - q) / (2 * A), (-B + q) / (2 * A)].map((t) => ({ x: a.x + t * d.x, y: a.y + t * d.y }));
+  return cands.sort((u, v) => Math.hypot(u.x - p.x, u.y - p.y) - Math.hypot(v.x - p.x, v.y - p.y))[0]!;
+}
+/** 2つの円の交点のうち、p に近い方 */
+function circleCircle(c1: { c: Vec2; r: number }, c2: { c: Vec2; r: number }, p: Vec2): Vec2 | null {
+  const dx = c2.c.x - c1.c.x, dy = c2.c.y - c1.c.y, D = Math.hypot(dx, dy);
+  if (D === 0 || D > c1.r + c2.r || D < Math.abs(c1.r - c2.r)) return null;
+  const a = (c1.r * c1.r - c2.r * c2.r + D * D) / (2 * D), h = Math.sqrt(Math.max(0, c1.r * c1.r - a * a));
+  const m = { x: c1.c.x + (a * dx) / D, y: c1.c.y + (a * dy) / D };
+  const cands = [{ x: m.x - (h * dy) / D, y: m.y + (h * dx) / D }, { x: m.x + (h * dy) / D, y: m.y - (h * dx) / D }];
+  return cands.sort((u, v) => Math.hypot(u.x - p.x, u.y - p.y) - Math.hypot(v.x - p.x, v.y - p.y))[0]!;
+}
+/** 細かく分けた辺どうしで見つけた交点を、円・円弧の本当の形での交点に直す（直せなければそのまま） */
+function exactCross(p: Vec2, s: Seg, t: Seg): Vec2 {
+  const cs = s[2]?.circle, ct = t[2]?.circle;
+  const q = cs && ct ? circleCircle(cs, ct, p) : cs ? lineCircle(t[0], t[1], cs.c, cs.r, p) : ct ? lineCircle(s[0], s[1], ct.c, ct.r, p) : p;
+  // 本当の交点が、見つけた交点から辺の長さほども離れていたら、別の交点なので使わない
+  const len = Math.max(Math.hypot(s[1].x - s[0].x, s[1].y - s[0].y), Math.hypot(t[1].x - t[0].x, t[1].y - t[0].y));
+  return q && Math.hypot(q.x - p.x, q.y - p.y) <= len ? q : p;
+}
+const sameOwner = (a?: SegOwner, b?: SegOwner) => !!a && !!b && a.id === b.id;
+
+/** 近く（tol 以内）にある線どうしの交点で、一番近い物に吸着する。同じ図形の辺どうし（円を分けた辺の継ぎ目など）は交点にしない */
+export function snapIntersection(raw: Vec2, segs: readonly Seg[], tol: number): Vec2 | null {
+  const near = segs.filter(([a, b]) => distSeg(raw, a, b) <= tol);
+  let best: Vec2 | null = null, bd = tol;
+  for (let i = 0; i < near.length; i++) {
+    for (let j = i + 1; j < near.length; j++) {
+      const s = near[i]!, t = near[j]!;
+      if (sameOwner(s[2], t[2])) continue;
+      const x = segCross(s[0], s[1], t[0], t[1]);
+      if (!x) continue;
+      const p = exactCross(x, s, t);
+      const d = Math.hypot(p.x - raw.x, p.y - raw.y);
+      if (d <= bd) { best = p; bd = d; }
+    }
+  }
+  return best && { x: clean(best.x), y: clean(best.y) };
+}
+
+/** 前の点から線へ下ろした垂線の足に吸着する（足が線の上にあり、カーソルから tol 以内の時） */
+export function snapPerpendicular(raw: Vec2, last: Vec2, segs: readonly Seg[], tol: number): Vec2 | null {
+  let best: Vec2 | null = null, bd = tol;
+  for (const [a, b] of segs) {
+    const L2 = e2(a, b);
+    if (!L2) continue;
+    const t = ((last.x - a.x) * (b.x - a.x) + (last.y - a.y) * (b.y - a.y)) / L2;
+    if (t < 0 || t > 1) continue;
+    const f = { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) };
+    if (Math.hypot(f.x - last.x, f.y - last.y) < 1e-9) continue; // 前の点が線の上
+    const d = Math.hypot(f.x - raw.x, f.y - raw.y);
+    if (d <= bd) { best = f; bd = d; }
+  }
+  return best && { x: clean(best.x), y: clean(best.y) };
+}
+
+function distSeg(p: Vec2, a: Vec2, b: Vec2): number {
+  const L2 = e2(a, b);
+  const t = L2 ? Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / L2)) : 0;
+  return Math.hypot(p.x - (a.x + t * (b.x - a.x)), p.y - (a.y + t * (b.y - a.y)));
+}

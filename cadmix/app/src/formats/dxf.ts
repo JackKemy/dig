@@ -4,12 +4,14 @@
 // 管は LINE（系統のレイヤー）＋おまけ情報（XDATA：アプリ名 CADMIX）、継手は POINT＋おまけ情報、
 // 管の横に「記号 管径」の文字を入れる（おまけ情報 kind=label。戻す時は読まない）。
 // 高さは LINE の座標ではなくおまけ情報（z=…）に入れる（2DのCADで高さが入った線が扱いにくくなるのを避けるため）。
+// 下図として読んだ時に保管した相手の CAD の情報（doc.foreign）も戻す：図形は新しい目印と持ち主を付けて、
+// ほかのアプリのおまけ情報は持ち主の図形の後ろに。R12 には点と 3D 面だけを書く（ハッチなどは R12 に無い）。
 import Encoding from 'encoding-japanese';
-import type { CadmixDocument, Fitting, PipeSegment, Vec2 } from '../core/types';
+import type { CadmixDocument, Entity, Fitting, ForeignCodes, PipeSegment, Vec2 } from '../core/types';
 import { LINE_TYPES, OD_MM, SYSTEM_DEFS } from '../core/catalog';
 import { isRiser } from '../core/pipe';
 import { pipeLabel } from '../core/slope';
-import { dimLabel, dimLine } from '../core/entities';
+import { explodeDim } from '../core/entities';
 
 export type DxfVersion = 'R12' | 'R2018';
 const PAPER_TEXT_MM = 2.5; // 用紙の上での文字の高さ
@@ -30,16 +32,28 @@ class Writer {
 }
 
 /** 図形を1つずつ書く係（版ごとに書き方が違う） */
+/** x：その図形に付ける、ほかのアプリのおまけ情報（1001 から） */
 interface Sink {
-  line(layer: string, a: Vec2, b: Vec2): void;
-  circle(layer: string, c: Vec2, r: number): void;
-  arc(layer: string, c: Vec2, r: number, startDeg: number, endDeg: number): void;
+  line(layer: string, a: Vec2, b: Vec2, x?: ForeignCodes): void;
+  circle(layer: string, c: Vec2, r: number, x?: ForeignCodes): void;
+  arc(layer: string, c: Vec2, r: number, startDeg: number, endDeg: number, x?: ForeignCodes): void;
   point(layer: string, p: Vec2): void;
-  poly(layer: string, pts: Vec2[], closed: boolean): void;
+  poly(layer: string, pts: Vec2[], closed: boolean, x?: ForeignCodes): void;
   /** center：真ん中そろえ（72=1） */
-  text(layer: string, at: Vec2, h: number, value: string, angleDeg: number, center: boolean): void;
+  text(layer: string, at: Vec2, h: number, value: string, angleDeg: number, center: boolean, x?: ForeignCodes): void;
   xdata(items: string[]): void;
+  /** 保管していた相手の CAD の図形（書けない版では書かない） */
+  foreign(type: string, layer: string, codes: ForeignCodes): void;
 }
+
+/** 保管した情報に出てくる、ほかのアプリの名前（APPID 表に足す） */
+function foreignApps(doc: CadmixDocument): string[] {
+  const apps = new Set<string>();
+  for (const f of doc.foreign ?? []) for (const [c, v] of f.codes) if (c === 1001) apps.add(v.trim());
+  apps.delete('CADMIX'); apps.delete('ACAD');
+  return [...apps].filter(Boolean);
+}
+const writeCodes = (w: Writer, codes: ForeignCodes | undefined) => { for (const [c, v] of codes ?? []) w.g(c, v); };
 
 const deg = (r: number) => (r * 180) / Math.PI;
 
@@ -80,24 +94,35 @@ function emitDrawing(doc: CadmixDocument, k: Sink) {
   }
   // 一般の図形（線・円・文字・寸法）。寸法は、ほかのCADで崩れないよう線と文字に分けて書く
   const layerName = (id: string) => doc.layers.find((l) => l.id === id)?.name ?? '0';
-  for (const e of Object.values(doc.entities)) {
+  // ほかのアプリのおまけ情報（持ち主の図形ごと）
+  const xdataOf = new Map<string, ForeignCodes>();
+  for (const f of doc.foreign ?? []) if (f.kind === 'xdata') xdataOf.set(f.ownerId, [...(xdataOf.get(f.ownerId) ?? []), ...f.codes]);
+  const writeEnt = (e: Entity) => {
     const layer = layerName(e.layerId);
+    const x = xdataOf.get(e.id);
     switch (e.kind) {
-      case 'line': k.line(layer, e.a, e.b); break;
-      case 'circle': k.circle(layer, e.c, e.r); break;
-      case 'arc': k.arc(layer, e.c, e.r, deg(e.start), deg(e.end)); break;
-      case 'polyline': k.poly(layer, e.pts, e.closed); break;
-      case 'text': k.text(layer, e.at, e.height, e.text, deg(e.angle), false); break;
-      case 'dim': {
-        const [p, q] = dimLine(e);
-        k.line(layer, p, q); k.line(layer, e.a, p); k.line(layer, e.b, q);
-        const lab = dimLabel(e, h);
-        k.text(layer, lab.at, h, lab.text, deg(lab.angle), true);
+      case 'line': k.line(layer, e.a, e.b, x); break;
+      case 'circle': k.circle(layer, e.c, e.r, x); break;
+      case 'arc': k.arc(layer, e.c, e.r, deg(e.start), deg(e.end), x); break;
+      case 'polyline': k.poly(layer, e.pts, e.closed, x); break;
+      case 'text': k.text(layer, e.at, e.height, e.text, deg(e.angle), false, x); break;
+      case 'dim': case 'adim': case 'rdim': {
+        const x = explodeDim(e, h);
+        x.parts.forEach(writeEnt);
+        if (x.label) k.text(layer, x.label.at, h, x.label.text, deg(x.label.angle), true);
         break;
       }
     }
-  }
+  };
+  Object.values(doc.entities).forEach(writeEnt);
+  for (const f of doc.foreign ?? []) if (f.kind === 'entity') k.foreign(f.type, layerName(f.layerId), f.codes);
 }
+
+/** R12 に書ける保管図形 */
+const R12_FOREIGN = new Set(['POINT', '3DFACE']);
+/** R2018 で、図形に共通の組（AcDbEntity の区切りに入る物） */
+const COMMON_CODES = new Set([48, 60, 62, 370, 420, 430, 440]);
+const SUBCLASS: Record<string, string> = { POINT: 'AcDbPoint', '3DFACE': 'AcDbFace', HATCH: 'AcDbHatch', RAY: 'AcDbRay', XLINE: 'AcDbXline' };
 
 const xdataTo = (w: Writer) => (items: string[]) => {
   w.g(1001, 'CADMIX').g(1002, '{');
@@ -154,8 +179,9 @@ function exportR12(doc: CadmixDocument): string {
   w.g(0, 'TABLE').g(2, 'STYLE').g(70, 1);
   w.g(0, 'STYLE').g(2, 'STANDARD').g(70, 0).g(40, 0).g(41, 1).g(50, 0).g(71, 0).g(42, PAPER_TEXT_MM * scale).g(3, 'txt').g(4, '');
   w.g(0, 'ENDTAB');
-  w.g(0, 'TABLE').g(2, 'APPID').g(70, 1);
-  w.g(0, 'APPID').g(2, 'CADMIX').g(70, 0);
+  const apps = foreignApps(doc);
+  w.g(0, 'TABLE').g(2, 'APPID').g(70, 1 + apps.length);
+  for (const name of ['CADMIX', ...apps]) w.g(0, 'APPID').g(2, name).g(70, 0);
   w.g(0, 'ENDTAB');
   w.g(0, 'ENDSEC');
 
@@ -163,20 +189,28 @@ function exportR12(doc: CadmixDocument): string {
 
   w.g(0, 'SECTION').g(2, 'ENTITIES');
   emitDrawing(doc, {
-    line: (L, a, b) => { w.g(0, 'LINE').g(8, L).g(10, a.x).g(20, a.y).g(30, 0).g(11, b.x).g(21, b.y).g(31, 0); },
-    circle: (L, c, r) => { w.g(0, 'CIRCLE').g(8, L).g(10, c.x).g(20, c.y).g(30, 0).g(40, r); },
-    arc: (L, c, r, a0, a1) => { w.g(0, 'ARC').g(8, L).g(10, c.x).g(20, c.y).g(30, 0).g(40, r).g(50, a0).g(51, a1); },
+    line: (L, a, b, x) => { w.g(0, 'LINE').g(8, L).g(10, a.x).g(20, a.y).g(30, 0).g(11, b.x).g(21, b.y).g(31, 0); writeCodes(w, x); },
+    circle: (L, c, r, x) => { w.g(0, 'CIRCLE').g(8, L).g(10, c.x).g(20, c.y).g(30, 0).g(40, r); writeCodes(w, x); },
+    arc: (L, c, r, a0, a1, x) => { w.g(0, 'ARC').g(8, L).g(10, c.x).g(20, c.y).g(30, 0).g(40, r).g(50, a0).g(51, a1); writeCodes(w, x); },
     point: (L, p) => { w.g(0, 'POINT').g(8, L).g(10, p.x).g(20, p.y).g(30, 0); },
-    poly: (L, pts, closed) => {
+    poly: (L, pts, closed, x) => {
       w.g(0, 'POLYLINE').g(8, L).g(66, 1).g(10, 0).g(20, 0).g(30, 0).g(70, closed ? 1 : 0);
+      writeCodes(w, x); // おまけ情報は POLYLINE の頭に付ける（VERTEX の前）
       for (const p of pts) w.g(0, 'VERTEX').g(8, L).g(10, p.x).g(20, p.y).g(30, 0);
       w.g(0, 'SEQEND').g(8, L);
     },
-    text: (L, at, h, value, a, center) => {
+    text: (L, at, h, value, a, center, x) => {
       w.g(0, 'TEXT').g(8, L).g(10, at.x).g(20, at.y).g(30, 0).g(40, h).g(1, value).g(50, a).g(7, 'STANDARD');
       if (center) w.g(72, 1).g(11, at.x).g(21, at.y).g(31, 0);
+      writeCodes(w, x);
     },
     xdata: xdataTo(w),
+    foreign: (type, L, codes) => {
+      if (!R12_FOREIGN.has(type)) return;
+      // R12 に無い組（100 の区切り・太さ・色の番号以外の色など）は外す
+      w.g(0, type).g(8, L);
+      writeCodes(w, codes.filter(([c]) => c < 100 || (c >= 210 && c <= 230) || c >= 1000));
+    },
   });
   w.g(0, 'ENDSEC');
   w.g(0, 'EOF');
@@ -244,8 +278,9 @@ function exportR2018(doc: CadmixDocument): string {
   table('VIEW', 0); w.g(0, 'ENDTAB');
   table('UCS', 0); w.g(0, 'ENDTAB');
 
-  table('APPID', 2);
-  for (const name of ['ACAD', 'CADMIX']) { rec('APPID', 'AcDbRegAppTableRecord', 'APPID'); w.g(2, name).g(70, 0); }
+  const apps = foreignApps(doc);
+  table('APPID', 2 + apps.length);
+  for (const name of ['ACAD', 'CADMIX', ...apps]) { rec('APPID', 'AcDbRegAppTableRecord', 'APPID'); w.g(2, name).g(70, 0); }
   w.g(0, 'ENDTAB');
 
   table('DIMSTYLE', 1);
@@ -276,21 +311,39 @@ function exportR2018(doc: CadmixDocument): string {
   w.g(0, 'SECTION').g(2, 'ENTITIES');
   const head = (type: string, L: string, sub: string) => { w.g(0, type).g(5, H()).g(330, brModel).g(100, 'AcDbEntity').g(8, L).g(100, sub); };
   emitDrawing(doc, {
-    line: (L, a, b) => { head('LINE', L, 'AcDbLine'); w.g(10, a.x).g(20, a.y).g(30, 0).g(11, b.x).g(21, b.y).g(31, 0); },
-    circle: (L, c, r) => { head('CIRCLE', L, 'AcDbCircle'); w.g(10, c.x).g(20, c.y).g(30, 0).g(40, r); },
-    arc: (L, c, r, a0, a1) => { head('ARC', L, 'AcDbCircle'); w.g(10, c.x).g(20, c.y).g(30, 0).g(40, r).g(100, 'AcDbArc').g(50, a0).g(51, a1); },
+    line: (L, a, b, x) => { head('LINE', L, 'AcDbLine'); w.g(10, a.x).g(20, a.y).g(30, 0).g(11, b.x).g(21, b.y).g(31, 0); writeCodes(w, x); },
+    circle: (L, c, r, x) => { head('CIRCLE', L, 'AcDbCircle'); w.g(10, c.x).g(20, c.y).g(30, 0).g(40, r); writeCodes(w, x); },
+    arc: (L, c, r, a0, a1, x) => { head('ARC', L, 'AcDbCircle'); w.g(10, c.x).g(20, c.y).g(30, 0).g(40, r).g(100, 'AcDbArc').g(50, a0).g(51, a1); writeCodes(w, x); },
     point: (L, p) => { head('POINT', L, 'AcDbPoint'); w.g(10, p.x).g(20, p.y).g(30, 0); },
-    poly: (L, pts, closed) => {
+    poly: (L, pts, closed, x) => {
       head('LWPOLYLINE', L, 'AcDbPolyline'); w.g(90, pts.length).g(70, closed ? 1 : 0).g(43, 0);
       for (const p of pts) w.g(10, p.x).g(20, p.y);
+      writeCodes(w, x);
     },
-    text: (L, at, h, value, a, center) => {
+    text: (L, at, h, value, a, center, x) => {
       head('TEXT', L, 'AcDbText');
       w.g(10, at.x).g(20, at.y).g(30, 0).g(40, h).g(1, value).g(50, a).g(7, 'Standard');
       if (center) w.g(72, 1).g(11, at.x).g(21, at.y).g(31, 0);
       w.g(100, 'AcDbText');
+      writeCodes(w, x);
     },
     xdata: xdataTo(w),
+    foreign: (type, L, codes) => {
+      w.g(0, type).g(5, H()).g(330, brModel);
+      const xi = codes.findIndex(([c]) => c >= 1000);
+      const body = xi < 0 ? codes : codes.slice(0, xi), xd = xi < 0 ? [] : codes.slice(xi);
+      if (body.some(([c, v]) => c === 100 && v.trim() === 'AcDbEntity')) {
+        // R2018 などから読んだ物：区切り（100）はそのまま。レイヤーは AcDbEntity の後ろに
+        for (const [c, v] of body) { w.g(c, v); if (c === 100 && v.trim() === 'AcDbEntity') w.g(8, L); }
+      } else {
+        // R12 から読んだ物：区切りを足す（色など図形に共通の組を先に）
+        w.g(100, 'AcDbEntity').g(8, L);
+        writeCodes(w, body.filter(([c]) => COMMON_CODES.has(c)));
+        w.g(100, SUBCLASS[type] ?? 'AcDbEntity');
+        writeCodes(w, body.filter(([c]) => !COMMON_CODES.has(c)));
+      }
+      writeCodes(w, xd);
+    },
   });
   w.g(0, 'ENDSEC');
 

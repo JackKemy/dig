@@ -290,24 +290,24 @@
     }
   ],
   "build": {
-    "version": "0.6.0（M5 途中）",
+    "version": "0.7.0（M6）",
     "updated": "2026-12-17",
-    "done": "M3＋書き出す画面（DXF R12・DXF R2018・JWW・IFC4・IFC2x3）と形式ごとの欠ける情報、CAD MIX が出した DXF から配管に戻す、JWW を下図として読み込む。直し：勾配の付いた管の端から平らに続けて描ける、DXF から戻す時のずれ・単位、DXF のレイヤー名の使えない文字。M5：保存し直した JWW・DXF を元と比べる判定の係、本物の Jw_cad 10.03.8 での往復（JWW・DXF・図形を消して保存）、Jw_cad の設定の文字を読まない直し",
+    "done": "M3＋書き出す画面（DXF R12・DXF R2018・JWW・IFC4・IFC2x3）と形式ごとの欠ける情報、CAD MIX が出した DXF から配管に戻す、JWW を下図として読み込む。直し：勾配の付いた管の端から平らに続けて描ける、DXF から戻す時のずれ・単位、DXF のレイヤー名の使えない文字。M5：保存し直した JWW・DXF を元と比べる判定の係、本物の Jw_cad 10.03.8 での往復（JWW・DXF・図形を消して保存）、Jw_cad の設定の文字を読まない直し。M6：交点・垂線の吸着、円弧・折れ線を描く、角度・半径・直径の寸法、異径エルボ、レイヤーの名前・色・線種の画面、印刷の範囲とまとめて印刷、IFC を開いて配管に戻す、PDF の建築図を下図に、DXF の相手の CAD の情報（ハッチ・点・ほかのアプリのおまけ情報）を保管して書き戻す",
     "tests": {
-      "engine": 294,
-      "browser": 47,
+      "engine": 374,
+      "browser": 62,
       "all_passed": true
     },
     "must_features": {
       "total": 28,
-      "yes": 16,
-      "partial": 10,
-      "no": 2
+      "yes": 26,
+      "partial": 2,
+      "no": 0
     },
     "acceptance": "見本の IFC4・IFC2x3 が IfcOpenShell の検査で問題0。無料の確認ソフト FZKViewer でも管・継手・属性つきで見えた。Jw_cad 10.03.8 で JWW を開き・直し・保存し直しても、図形はずれ 0 mm で戻る（replica/m5-roundtrip.md）",
-    "postponed": "折れ線・円弧のトリミング、円弧・折れ線を描く道具、器具の配置、出口の印、継手の口の向き、継手の差し込み分の差し引き、DXF R2000、IFC の読み込み、JWW から配管に戻すこと",
+    "postponed": "折れ線・円弧のトリミング、器具の配置、出口の印、継手の口の向き、継手の差し込み分の差し引き、DXF R2000、JWW から配管に戻すこと、JWW・IFC の相手固有の情報の保管",
     "owner_to_confirm": "排水の最小勾配の表（SHASE-S206 の目安）、継手の呼び方（チーズ・Y管・レジューサ）、枝の高さを管の中心でそろえる決まり。M4：Jw_cad で JWW が開けるか、レブロビューアで IFC が配管として見えるか、AutoCAD で DXF R2018 が開けるか",
     "not_verified": "AutoCAD で R2018 を開く確認（Autodesk のサインインが要る）、Rebro 本体で IFC を読む確認（Rebro が要る）、本物の建築図 DXF の読み込み、実際のプリンタでの縮尺、本物の Excel で xlsx を開く確認",
-    "next": "M5 の残り：AutoCAD（DWG TrueView）と Rebro 本体での確認（オーナーの手が要る）。そのあと M6"
+    "next": "オーナーの確認（AutoCAD・Rebro 本体で DXF・IFC を開く）。そのあと should の機能（3D表示・ダクトなど）"
   }
 }

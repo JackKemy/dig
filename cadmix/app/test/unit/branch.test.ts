@@ -96,8 +96,33 @@ describe('つながっていない管の端につなぐ', () => {
     expect(validateDocument(r.doc)).toEqual([]);
   });
 
-  test('管径が違って曲がる時は、理由を出して断る', () => {
-    expect(() => routePipe(main(), drain([P(6000, 0), P(6000, -1500)], '75A'))).toThrow('管径が違う時は、まっすぐつないでください（レジューサが入ります）');
+  test('管径が違って 90° に曲がる時は、異径エルボ（100A×75A）が入る（M6）', () => {
+    const r = routePipe(main(), drain([P(6000, 0), P(6000, -1500)], '75A'));
+    const f = fits(r.doc);
+    expect(f.map((x) => x.type)).toEqual(['elbow90']);
+    expect(f[0]!.sizes).toEqual(['100A', '75A']);
+    // 口の管径が、つながる管とそれぞれ合う
+    for (const pid of f[0]!.portIds) {
+      const p = r.doc.ports[pid]!;
+      const other = r.doc.ports[p.connectedTo!]!;
+      expect(p.size).toBe(other.size);
+    }
+    expect(validateDocument(r.doc)).toEqual([]);
+    expect(checkConnections(r.doc).filter((x) => x.level === 'danger')).toEqual([]);
+    const fitRows = computeTakeoff(r.doc).filter((row) => row.unit === '個');
+    expect(fitRows).toEqual([expect.objectContaining({ kind: 'エルボ 90°', size: '100A×75A', qty: 1 })]);
+  });
+
+  test('管径が違って 45° に曲がる時も、異径エルボ 45°', () => {
+    const r = routePipe(main(), drain([P(6000, 0), P(7000, -1000)], '75A'));
+    expect(fits(r.doc).map((f) => [f.type, f.sizes])).toEqual([['elbow45', ['100A', '75A']]]);
+    expect(validateDocument(r.doc)).toEqual([]);
+  });
+
+  test('細い管から太い管へ曲がっても、管径は太い順', () => {
+    const d = routePipe(createDocument('a'), drain([P(0, 0), P(3000, 0)], '75A')).doc;
+    const r = routePipe(d, drain([P(3000, 0), P(3000, 2000)], '100A'));
+    expect(fits(r.doc)[0]!.sizes).toEqual(['100A', '75A']);
   });
 
   test('立て管の上の端から横に出すとエルボ', () => {

@@ -4,19 +4,61 @@
 // - 単位：$INSUNITS を見て mm に直す（無ければ mm とみなす。Jw_cad の DXF は mm）。
 // - ブロック（INSERT）は展開する。入れ子・回転・拡大・並べ（配列）に対応。レイヤー「0」の物は差し込んだレイヤーへ。
 // - 円・円弧は、縦横で拡大が違う時や形が崩れる時は折れ線にする。
-// - 読まない物（ハッチ・画像など）は数だけ知らせる。
+// - 読まない物（画像など）は数だけ知らせる。ハッチ・点など一部の図形と、ほかのアプリのおまけ情報（XDATA）は、
+//   描かないが図面に保管し、DXF で書き出す時に戻す（単位が mm の時だけ。位置を直せないため）。
 // レイヤー名は「下図_元の名前」にし、ロックする（配管を描く時に誤って触らないため）。
 // 「/」は多くの CAD でレイヤー名に使えないので「_」にした。
-import type { CadmixDocument, Entity, Layer, Vec2 } from '../core/types';
-import { entityProblem } from '../core/entities';
-import { newId } from '../core/ids';
-import { Draft } from '../core/draft';
+import type { CadmixDocument, Entity, ForeignCodes, Vec2 } from '../core/types';
+import { addUnderlay } from './underlay';
 
 export type DxfEncoding = 'utf-8' | 'shift_jis';
 export type ImportReport = {
   encoding: DxfEncoding | 'utf-16'; version: string; unitsMm: number;
   added: number; layers: string[]; skipped: Record<string, number>; truncated: boolean;
+  /** PDF の時だけ：ページの数・読んだページ・縮尺の分母・文字の数 */
+  pdf?: { pages: number; page: number; scale: number; texts: number };
+  /** DXF の時だけ：描かないが保管した図形の種類ごとの数 */
+  kept?: Record<string, number>;
 };
+
+/** 保管する図形の種類（一番外の図形だけ。ブロックの中の物は保管しない） */
+export const FOREIGN_TYPES = new Set(['HATCH', 'POINT', '3DFACE', 'RAY', 'XLINE']);
+/** 保管しないアプリ名（CAD MIX 自身と、AutoCAD が自分で付け直す物） */
+const OWN_APPS = new Set(['CADMIX', 'ACAD']);
+export type ForeignEntityRaw = { layer: string; type: string; codes: ForeignCodes };
+export type ForeignXdataRaw = { index: number; app: string; codes: ForeignCodes };
+
+/** 組の並びを、アプリごとのおまけ情報（1001 から次の 1001 の前まで）とそれ以外に分ける */
+function splitXdata(g: [number, string][]): { body: ForeignCodes; xdata: { app: string; codes: ForeignCodes }[] } {
+  const i = g.findIndex(([c]) => c === 1001);
+  if (i < 0) return { body: g, xdata: [] };
+  const xdata: { app: string; codes: ForeignCodes }[] = [];
+  for (const [c, v] of g.slice(i)) {
+    if (c === 1001) xdata.push({ app: v.trim(), codes: [[c, v.trim()]] });
+    else xdata[xdata.length - 1]!.codes.push([c, v]);
+  }
+  return { body: g.slice(0, i), xdata: xdata.filter((x) => !OWN_APPS.has(x.app.toUpperCase())) };
+}
+
+/**
+ * 保管する図形の組をきれいにする。ほかの物を指す組（目印 5・持ち主や辞書 330〜369・390〜399・480〜481、102 の組）、
+ * レイヤー（8：id で持つ）、線種（6：書き出す側に無いことがある）、紙空間の印（67）は外す。
+ * ハッチは、ほかの図形とのつながり（71：連動、97：境界の元の図形の数）を「無し」にする。
+ */
+function cleanForeign(type: string, g: [number, string][]): ForeignCodes {
+  const { body, xdata } = splitXdata(g);
+  const out: ForeignCodes = [];
+  let in102 = false;
+  for (const [c, v] of body) {
+    if (c === 102) { in102 = v.trim().startsWith('{'); continue; }
+    if (in102) continue;
+    if (c === 5 || c === 6 || c === 8 || c === 67 || (c >= 320 && c <= 369) || (c >= 390 && c <= 399) || c === 480 || c === 481) continue;
+    if (type === 'HATCH' && (c === 71 || c === 97)) { out.push([c, '0']); continue; }
+    out.push([c, v]);
+  }
+  for (const x of xdata) out.push(...x.codes);
+  return out;
+}
 
 const MAX_ENTITIES = 300_000;
 const MAX_DEPTH = 16;
@@ -160,6 +202,8 @@ type Ctx = {
   out: { layer: string; e: DistEntity }[];
   skipped: Record<string, number>;
   truncated: boolean;
+  /** 保管する時だけ（単位が mm の時） */
+  foreign: { entities: ForeignEntityRaw[]; xdata: ForeignXdataRaw[]; kept: Record<string, number> } | null;
 };
 export type DistEntity = Entity extends infer T ? (T extends unknown ? Omit<T, 'id' | 'layerId' | 'sheetId'> : never) : never;
 
@@ -211,6 +255,7 @@ function walk(ctx: Ctx, list: Node[], m: M, inheritLayer: string | null, depth: 
     if (layer === '0' && inheritLayer) layer = inheritLayer;
     const mo = mul(m, ocs(e));
     const P = (xc: number, yc: number): Vec2 => ({ x: num(e, xc), y: num(e, yc) });
+    const before = ctx.out.length;
     switch (e.type) {
       case 'LINE': emit(ctx, layer, { kind: 'line', a: ap(m, P(10, 20)), b: ap(m, P(11, 21)) }); break;
       case 'CIRCLE': emitArc(ctx, layer, mo, P(10, 20), num(e, 40), null, null); break;
@@ -327,7 +372,17 @@ function walk(ctx: Ctx, list: Node[], m: M, inheritLayer: string | null, depth: 
         break;
       }
       case 'VERTEX': case 'SEQEND': case 'ATTDEF': break;
-      default: skip(ctx, e.type);
+      default: {
+        const f = ctx.foreign;
+        if (f && depth === 0 && FOREIGN_TYPES.has(e.type) && f.entities.length < MAX_ENTITIES) {
+          f.entities.push({ layer, type: e.type, codes: cleanForeign(e.type, e.g) });
+          f.kept[e.type] = (f.kept[e.type] ?? 0) + 1;
+        } else skip(ctx, e.type);
+      }
+    }
+    // 1つの図形として読めた物に付いていた、ほかのアプリのおまけ情報は、その図形の物として保管する
+    if (ctx.foreign && depth === 0 && ctx.out.length === before + 1) {
+      for (const x of splitXdata(e.g).xdata) ctx.foreign.xdata.push({ index: before, app: x.app, codes: x.codes });
     }
   }
 }
@@ -337,6 +392,8 @@ export type DxfRead = {
   encoding: DxfEncoding; version: string; unitsMm: number; header: [number, string][];
   srcLayers: Map<string, { color: number; ltype: string; frozen: boolean; off: boolean; locked: boolean }>;
   entities: Raw[]; out: { layer: string; e: DistEntity }[]; skipped: Record<string, number>; truncated: boolean;
+  /** 保管する相手の CAD の情報（単位が mm でない時は null） */
+  foreign: Ctx['foreign'];
 };
 
 /** おまけ情報（XDATA）のうち、アプリ名 app の 1000 の値の並び。無ければ null */
@@ -377,10 +434,10 @@ export function readDxf(bytes: Uint8Array, opts: { unitsMm?: number } = {}, keep
     curBlock?.list.push(e);
   }
 
-  const ctx: Ctx = { blocks, out: [], skipped: {}, truncated: false };
+  const ctx: Ctx = { blocks, out: [], skipped: {}, truncated: false, foreign: unitsMm === 1 ? { entities: [], xdata: [], kept: {} } : null };
   const entities = sections.get('ENTITIES')!;
   walk(ctx, groupSeq(entities).filter(keep), scale(unitsMm, unitsMm), null, 0, []);
-  return { encoding, version, unitsMm, header, srcLayers, entities, out: ctx.out, skipped: ctx.skipped, truncated: ctx.truncated };
+  return { encoding, version, unitsMm, header, srcLayers, entities, out: ctx.out, skipped: ctx.skipped, truncated: ctx.truncated, foreign: ctx.foreign };
 }
 
 /**
@@ -388,44 +445,19 @@ export function readDxf(bytes: Uint8Array, opts: { unitsMm?: number } = {}, keep
  * opts.unitsMm を渡すと、ファイルの単位の代わりにそれを使う（1単位が何 mm か）。
  */
 export function importDxf(doc: CadmixDocument, bytes: Uint8Array, opts: { unitsMm?: number; prefix?: string } = {}): { doc: CadmixDocument; report: ImportReport } {
-  const { encoding, version, unitsMm, srcLayers, out: items, skipped, truncated } = readDxf(bytes, opts);
+  const { encoding, version, unitsMm, srcLayers, out: items, skipped, truncated, foreign } = readDxf(bytes, opts);
   const ctx = { skipped, truncated };
 
-  // レイヤーを作り、図形を入れる
-  const d = new Draft(doc);
-  const out = d.doc;
-  const prefix = opts.prefix ?? '下図_';
-  const layerIds = new Map<string, string>();
-  const created: string[] = [];
-  const layerFor = (src: string) => {
-    let id = layerIds.get(src);
-    if (id) return id;
-    const name = prefix + src;
-    const exist = out.layers.find((l) => l.name === name);
-    if (exist) id = exist.id;
-    else {
+  // レイヤーを作り、図形を入れる（PDF の下図と同じ流れ）
+  const u = addUnderlay(doc, items, {
+    prefix: opts.prefix ?? '下図_',
+    layerProps: (src) => {
       const s = srcLayers.get(src);
       const color = Math.abs(s?.color ?? 7) || 7;
-      const layer: Layer = {
-        id: newId(), name, color: color > 255 ? 7 : color,
-        lineType: s && KNOWN_LTYPES.has(s.ltype) ? s.ltype : 'CONTINUOUS',
-        visible: !(s && (s.color < 0 || s.frozen)), locked: true,
-      };
-      d.addLayer(layer);
-      created.push(name);
-      id = layer.id;
-    }
-    layerIds.set(src, id);
-    return id;
-  };
-  const sheetId = out.sheets[0]!.id;
-  let added = 0;
-  for (const { layer, e } of items) {
-    const ent = { ...e, id: newId(), layerId: '', sheetId } as Entity;
-    if (entityProblem(ent)) { ctx.skipped['長さ0などの形'] = (ctx.skipped['長さ0などの形'] ?? 0) + 1; continue; }
-    ent.layerId = layerFor(layer);
-    d.addEnt(ent);
-    added++;
-  }
-  return { doc: d.done(), report: { encoding, version, unitsMm, added, layers: created, skipped: ctx.skipped, truncated: ctx.truncated } };
+      return { color: color > 255 ? 7 : color, lineType: s && KNOWN_LTYPES.has(s.ltype) ? s.ltype : 'CONTINUOUS', visible: !(s && (s.color < 0 || s.frozen)) };
+    },
+    foreign: foreign ?? undefined,
+  });
+  for (const [k, n] of Object.entries(u.skipped)) ctx.skipped[k] = (ctx.skipped[k] ?? 0) + n;
+  return { doc: u.doc, report: { encoding, version, unitsMm, added: u.added, layers: u.layers, skipped: ctx.skipped, truncated: ctx.truncated, kept: foreign?.kept ?? {} } };
 }

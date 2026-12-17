@@ -1,4 +1,4 @@
-import type { CadmixDocument, Entity, Layer, MepElement, PipeSystem, Port, Sheet } from './types';
+import type { CadmixDocument, Entity, ForeignItem, Layer, MepElement, PipeSystem, Port, Sheet } from './types';
 
 type MapKey = 'entities' | 'mep' | 'ports';
 type ListKey = 'layers' | 'sheets' | 'systems';
@@ -59,6 +59,11 @@ export class Draft {
   addMep(e: MepElement): void { this.owned.add(e); this.map('mep')[e.id] = e; }
   addPort(p: Port): void { this.owned.add(p); this.map('ports')[p.id] = p; }
   addLayer(l: Layer): void { this.owned.add(l); this.list('layers').push(l); }
+  /** 相手の CAD の情報を足す（並びは初めて足す時に写す） */
+  addForeign(items: ForeignItem[]): void {
+    if (!items.length) return;
+    this.out.foreign = (this.out.foreign ?? []).concat(items);
+  }
   delEnt(id: string): void { if (this.out.entities[id]) delete this.map('entities')[id]; }
   delMep(id: string): void { if (this.out.mep[id]) delete this.map('mep')[id]; }
   delPort(id: string): void { if (this.out.ports[id]) delete this.map('ports')[id]; }

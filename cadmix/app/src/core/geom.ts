@@ -41,11 +41,20 @@ export function distToSegment(p: Vec2, a: Vec2, b: Vec2): number {
   return Math.hypot(p.x - (a.x + t * ab.x), p.y - (a.y + t * ab.y));
 }
 
+/** 吸着に使う線分。3つ目は持ち主（同じ図形の辺どうしは交点にしない。円・円弧なら本当の形） */
+export type SegOwner = { id: string; circle?: { c: Vec2; r: number } };
+export type Seg = [a: Vec2, b: Vec2, owner?: SegOwner];
+
 export type Box = { minX: number; minY: number; maxX: number; maxY: number };
-export const boxOf = (pts: Vec2[]): Box => ({
-  minX: Math.min(...pts.map((p) => p.x)), minY: Math.min(...pts.map((p) => p.y)),
-  maxX: Math.max(...pts.map((p) => p.x)), maxY: Math.max(...pts.map((p) => p.y)),
-});
+/** 点の囲み。点がとても多くても止まらないよう、1つずつ見る（Math.min(...) は数十万個で呼び出しの深さの上限に当たる） */
+export const boxOf = (pts: Vec2[]): Box => {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const p of pts) {
+    if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+  }
+  return { minX, minY, maxX, maxY };
+};
 export const boxInside = (inner: Box, outer: Box) =>
   inner.minX >= outer.minX && inner.maxX <= outer.maxX && inner.minY >= outer.minY && inner.maxY <= outer.maxY;
 export const boxOverlap = (a: Box, b: Box) => a.minX <= b.maxX && a.maxX >= b.minX && a.minY <= b.maxY && a.maxY >= b.minY;
@@ -81,4 +90,23 @@ export function angleInArc(t: number, start: number, end: number): boolean {
   const norm = (v: number) => ((v % TAU) + TAU) % TAU;
   const span = norm(end - start);
   return norm(t - start) <= (span === 0 ? TAU : span);
+}
+
+/**
+ * 3点（始まり→途中→終わり）を通る円弧。円弧はいつも反時計回り（start→end、end>start）で持つので、
+ * 時計回りに描いた時は始まりと終わりを入れかえる。3点が一直線・同じ点なら null
+ */
+export function arcFrom3(p1: Vec2, p2: Vec2, p3: Vec2): { c: Vec2; r: number; start: number; end: number } | null {
+  const d = 2 * (p1.x * (p2.y - p3.y) + p2.x * (p3.y - p1.y) + p3.x * (p1.y - p2.y));
+  const scale = Math.max(Math.hypot(p2.x - p1.x, p2.y - p1.y), Math.hypot(p3.x - p2.x, p3.y - p2.y), Math.hypot(p3.x - p1.x, p3.y - p1.y));
+  if (!scale || Math.abs(d) <= 1e-9 * scale * scale) return null;
+  const s1 = p1.x ** 2 + p1.y ** 2, s2 = p2.x ** 2 + p2.y ** 2, s3 = p3.x ** 2 + p3.y ** 2;
+  const c = { x: (s1 * (p2.y - p3.y) + s2 * (p3.y - p1.y) + s3 * (p1.y - p2.y)) / d, y: (s1 * (p3.x - p2.x) + s2 * (p1.x - p3.x) + s3 * (p2.x - p1.x)) / d };
+  const r = Math.hypot(p1.x - c.x, p1.y - c.y);
+  const ang = (p: Vec2) => { const t = Math.atan2(p.y - c.y, p.x - c.x); return t < 0 ? t + 2 * Math.PI : t; };
+  const ccw = (p2.x - p1.x) * (p3.y - p2.y) - (p2.y - p1.y) * (p3.x - p2.x) > 0;
+  const start = ang(ccw ? p1 : p3);
+  let end = ang(ccw ? p3 : p1);
+  if (end <= start) end += 2 * Math.PI;
+  return { c, r, start, end };
 }

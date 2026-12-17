@@ -59,7 +59,7 @@ describe('欠ける情報の報告', () => {
     for (const f of ['ifc4', 'ifc2x3'] as const) {
       const t = texts(full(), f);
       expect(t).toContain('線・円・文字・寸法など（4 個）は入りません。IFC には管と継手だけを入れます');
-      expect(t).toContain('管 5 本・継手 3 個・つながり 7 か所を、形・接続口・系統つきで出します');
+      expect(t).toContain('管 5 本・継手 3 個・つながり 7 か所を、形・接続口・系統つきで出します。CAD MIX の「開く」で IFC を開けば配管に戻せます');
     }
     let d = createDocument('線だけ');
     d = addEntity(d, { kind: 'line', layerId: drawLayerId(d), a: P(0, 0), b: P(1, 0) }).doc;

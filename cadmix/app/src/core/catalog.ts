@@ -39,6 +39,14 @@ export const FITTING_NAMES = { elbow90: 'エルボ 90°', elbow45: 'エルボ 45
 export const TOL = 0.001;
 
 /** 線の種類（用紙の上の mm。正＝線、負＝すき間、0＝点）。DXF の LTYPE と印刷で同じものを使う */
+/** DXF の色番号（ACI）のうち、選べる色。画面の色見本と印刷で使う（紙の上で読める濃さ） */
+export const ACI_COLORS: Record<number, { name: string; hex: string }> = {
+  1: { name: '赤', hex: '#ff0000' }, 2: { name: '黄', hex: '#a08000' }, 3: { name: '緑', hex: '#00a000' },
+  4: { name: '水色', hex: '#008080' }, 5: { name: '青', hex: '#0000ff' }, 6: { name: '紫', hex: '#c000c0' },
+  7: { name: '白／黒', hex: '#000000' }, 8: { name: '灰色', hex: '#808080' }, 9: { name: '薄い灰色', hex: '#808080' },
+  30: { name: '橙', hex: '#ff7f00' },
+};
+
 export const LINE_TYPES: { name: string; desc: string; pattern: number[] }[] = [
   { name: 'CONTINUOUS', desc: 'Solid line', pattern: [] },
   { name: 'DASHED', desc: '__ __ __', pattern: [4, -2] },
