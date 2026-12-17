@@ -177,3 +177,28 @@ test('印刷の範囲は、作図領域を2回クリックしても決められ�
   await expect(dlg.getByLabel('範囲')).toHaveValue('window');
   await expect(page.locator('.statusbar')).toContainText('印刷の範囲を決めました');
 });
+
+test('書き出した IFC を「開く」で開くと、配管に戻る', async ({ page }) => {
+  await key(page, 'p');
+  await enter(page, '0,0', '@3000,0', '@0,2000', '');
+  await expect(page.locator('.statusbar')).toContainText('配管を描きました（管 2 本・エルボ 1 個）');
+  await page.getByRole('button', { name: '書き出す（DXF・JWW・IFC）' }).click();
+  const ex = page.getByRole('dialog', { name: '書き出す' });
+  await ex.getByLabel('形式').selectOption('ifc4');
+  const [dl] = await Promise.all([page.waitForEvent('download'), ex.getByRole('button', { name: '書き出す' }).click()]);
+  const bytes = readFileSync((await dl.path())!);
+  // 図を消してから開く（保存していない変更の確認には「はい」）
+  page.once('dialog', (dlg) => void dlg.accept());
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: /^開く/ }).click()]);
+  await chooser.setFiles({ name: '配管.ifc', mimeType: 'application/x-step', buffer: bytes });
+  await expect(page.getByText('IFC から配管に戻して開きました（管 2 本・継手 1 個・つながり 2 か所）')).toBeVisible();
+  await expect(page.locator('.shell__title')).toContainText('配管');
+  await page.getByRole('tab', { name: /材料表/ }).click();
+  await expect(page.getByRole('row', { name: /エルボ 90°.*1 個/ })).toBeVisible();
+});
+
+test('IFC でないファイルを .ifc として開くと、理由を出す', async ({ page }) => {
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: /^開く/ }).click()]);
+  await chooser.setFiles({ name: 'x.ifc', mimeType: 'application/x-step', buffer: Buffer.from('hello') });
+  await expect(page.getByRole('alert').filter({ hasText: 'IFC のファイルではありません' })).toBeVisible();
+});

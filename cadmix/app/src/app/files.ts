@@ -6,6 +6,7 @@ type OpenPicker = (o: unknown) => Promise<{ getFile: () => Promise<File> }[]>;
 const w = window as unknown as { showSaveFilePicker?: Picker; showOpenFilePicker?: OpenPicker };
 
 const CADMIX_TYPE = [{ description: 'CAD MIX 図面', accept: { 'application/json': ['.cadmix'] } }];
+const OPEN_TYPES = [{ description: 'CAD MIX 図面・IFC', accept: { 'application/json': ['.cadmix'], 'application/x-step': ['.ifc'] } }];
 
 export function download(name: string, data: BlobPart, mime: string) {
   const url = URL.createObjectURL(new Blob([data], { type: mime }));
@@ -37,14 +38,14 @@ export async function saveCadmix(text: string, suggestedName: string, handle: Ha
 export async function openCadmix(): Promise<{ text: string; name: string; handle: Handle | null } | null> {
   if (w.showOpenFilePicker) {
     try {
-      const [h] = await w.showOpenFilePicker({ types: CADMIX_TYPE, multiple: false });
+      const [h] = await w.showOpenFilePicker({ types: OPEN_TYPES, multiple: false });
       const f = await h!.getFile();
       return { text: await f.text(), name: f.name, handle: h as unknown as Handle };
     } catch { return null; }
   }
   return new Promise((resolve) => {
     const input = document.createElement('input');
-    input.type = 'file'; input.accept = '.cadmix,application/json';
+    input.type = 'file'; input.accept = '.cadmix,.ifc,application/json';
     input.onchange = async () => {
       const f = input.files?.[0];
       resolve(f ? { text: await f.text(), name: f.name, handle: null } : null);

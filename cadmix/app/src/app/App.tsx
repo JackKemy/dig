@@ -28,6 +28,7 @@ import type { CadmixDocument, Entity, PipeSegment, SystemKind, Vec2 } from '../c
 import { encodeDxf, exportDxf } from '../formats/dxf';
 import { importDxf, type ImportReport } from '../formats/dxf-import';
 import { hasCadmixPipes, openCadmixDxf, RESTORE_KEPT } from '../formats/dxf-restore';
+import { openIfc } from '../formats/ifc-import';
 import { importJww } from '../formats/jww-import';
 import { exportJww } from '../formats/jww';
 import { exportIfc } from '../formats/ifc';
@@ -345,6 +346,7 @@ export function App() {
     if (hist.current.dirty && !confirm('保存していない変更があります。開くと消えますが、よいですか？')) return;
     const r = await openCadmix();
     if (!r) return;
+    if (/\.ifc$/i.test(r.name)) { openIfcFile(r.name, r.text); return; }
     try {
       const d = parseDocument(r.text);
       hist.current = new History(d); fileHandle.current = r.handle;
@@ -352,6 +354,25 @@ export function App() {
       void clearDraft();
       toast('success', `開きました（${r.name}）`);
     } catch (e) { toast('danger', (e as Error).message); }
+  };
+  /** IFC を配管に戻して、新しい図面として開く（元の IFC には上書きしない） */
+  const openIfcFile = (fileName: string, text: string) => {
+    try {
+      const { doc: d, report: r } = openIfc(new TextEncoder().encode(text), fileName);
+      hist.current = new History(d, { unsaved: true }); fileHandle.current = null;
+      setSelection(new Set()); setCurrentLayer(drawLayerId(d)); resetView(); rerender(0);
+      void clearDraft();
+      toast('success', `IFC から配管に戻して開きました（管 ${r.segments} 本・継手 ${r.fittings} 個・つながり ${r.links} か所）`);
+      const other = Object.values(r.skipped).reduce((a, b) => a + b, 0);
+      const parts = [
+        r.unconnected ? `つながらなかった口 ${r.unconnected} か所` : '',
+        r.lostFittings ? `近くに管が無く消えた継手 ${r.lostFittings} 個` : '',
+        r.guessedSystem ? `系統が分からず排水にした物 ${r.guessedSystem} 個` : '',
+        other ? `管でない設備などで入れなかった物 ${other} 個` : '',
+      ].filter(Boolean);
+      if (!r.segments) toast('warning', 'この IFC には、読める管がありませんでした');
+      else if (parts.length) toast('warning', `一部は元どおりに戻せませんでした（${parts.join('・')}）。「確認」で場所を見られます`);
+    } catch (e) { toast('danger', `開けませんでした：${(e as Error).message}`); }
   };
   const createNew = () => {
     const d = createDocument(newName.trim() || '無題の物件');

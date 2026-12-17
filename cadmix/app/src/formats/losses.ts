@@ -52,7 +52,7 @@ export function exportLosses(doc: CadmixDocument, format: ExportFormat): LossIte
 
   // IFC
   if (ents.length) add('warning', `線・円・文字・寸法など（${ents.length} 個）は入りません。IFC には管と継手だけを入れます`, ents.length);
-  if (nSeg) add('info', `管 ${nSeg} 本・継手 ${nFit} 個・つながり ${links} か所を、形・接続口・系統つきで出します`, nSeg);
+  if (nSeg) add('info', `管 ${nSeg} 本・継手 ${nFit} 個・つながり ${links} か所を、形・接続口・系統つきで出します。CAD MIX の「開く」で IFC を開けば配管に戻せます`, nSeg);
   else if (ents.length) add('warning', '管がありません。IFC には管と継手だけが入るので、中身のないファイルになります');
   if (format === 'ifc2x3' && nSeg) add('info', 'IFC2x3 では、管と継手を IfcFlowSegment・IfcFlowFitting（管の型つき）として出します');
   return out;
