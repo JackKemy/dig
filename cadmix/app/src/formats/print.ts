@@ -5,7 +5,7 @@ import type { CadmixDocument, Entity, Sheet, Vec2 } from '../core/types';
 import { LINE_TYPES, OD_MM, SYSTEM_DEFS } from '../core/catalog';
 import { isRiser } from '../core/pipe';
 import { pipeLabel } from '../core/slope';
-import { dimLabel, dimLine, entitySegments } from '../core/entities';
+import { dimLine, entitySegments, explodeDim } from '../core/entities';
 import { boxOf, type Box } from '../core/geom';
 
 export const PAPER_MM: Record<Sheet['paper'], [number, number]> = { A1: [841, 594], A2: [594, 420], A3: [420, 297], A4: [297, 210] };
@@ -80,12 +80,11 @@ export function sheetToSvg(doc: CadmixDocument, opts: PrintOptions = {}): { svg:
     switch (e.kind) {
       case 'text': text(e.at, e.text, e.height / s, e.angle, stroke); return;
       case 'circle': { const C = P(e.c); out.push(`<circle cx="${f(C.x)}" cy="${f(C.y)}" r="${f(e.r / s)}" fill="none" stroke="${stroke}" stroke-width="${w}"${d}/>`); return; }
-      case 'dim': {
-        const [p, q] = dimLine(e);
-        line(p, q, stroke, w); line(e.a, p, stroke, w); line(e.b, q, stroke, w);
-        for (const end of [p, q]) { const E = P(end); out.push(`<circle cx="${f(E.x)}" cy="${f(E.y)}" r="0.35" fill="${stroke}"/>`); }
-        const lab = dimLabel(e, TEXT_MM * s);
-        text(lab.at, lab.text, TEXT_MM, lab.angle, stroke, 'middle');
+      case 'dim': case 'adim': case 'rdim': {
+        const x = explodeDim(e, TEXT_MM * s);
+        for (const part of x.parts) drawEntity(part, stroke, w, '');
+        if (e.kind === 'dim') for (const end of dimLine(e)) { const E = P(end); out.push(`<circle cx="${f(E.x)}" cy="${f(E.y)}" r="0.35" fill="${stroke}"/>`); }
+        if (x.label) text(x.label.at, x.label.text, TEXT_MM, x.label.angle, stroke, 'middle');
         return;
       }
       default: {

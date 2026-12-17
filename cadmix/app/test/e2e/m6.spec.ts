@@ -57,3 +57,23 @@ test('折れ線を描いている途中に作図領域で c を押すと閉じ�
   await expect(page.locator('.statusbar')).toContainText('閉じた折れ線を描きました');
   await expect(page.getByRole('button', { name: /^折れ線/ })).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('角度・半径の寸法を入れる', async ({ page }) => {
+  await key(page, 'l');
+  await enter(page, '0,0', '@3000,0');
+  await cmd(page).press('Enter');
+  await key(page, 'l');
+  await enter(page, '0,0', '@3000<45');
+  await cmd(page).press('Enter');
+  await key(page, 'c');
+  await enter(page, '6000,0', '500');
+  await key(page, 'd');
+  await page.getByRole('combobox', { name: '寸法の種類' }).selectOption('angle');
+  await enter(page, '2000,0', '1500,1500', '1000,300');
+  await expect(page.locator('.statusbar')).toContainText('角度の寸法を入れました');
+  await key(page, 'd');
+  await page.getByRole('combobox', { name: '寸法の種類' }).selectOption('radius');
+  await enter(page, '6500,0', '6000,1000');
+  await expect(page.locator('.statusbar')).toContainText('半径の寸法を入れました');
+  expect(await axe(page)).toEqual([]);
+});

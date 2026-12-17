@@ -38,7 +38,9 @@ export type Entity =
   | (EntityBase & { kind: 'arc'; c: Vec2; r: number; start: number; end: number }) // 角度はラジアン、反時計回り
   | (EntityBase & { kind: 'polyline'; pts: Vec2[]; closed: boolean })
   | (EntityBase & { kind: 'text'; at: Vec2; text: string; height: number; angle: number })
-  | (EntityBase & { kind: 'dim'; a: Vec2; b: Vec2; offset: number }); // 平行寸法：a-b の長さ、offset は線からの離れ（左側が正）
+  | (EntityBase & { kind: 'dim'; a: Vec2; b: Vec2; offset: number }) // 平行寸法：a-b の長さ、offset は線からの離れ（左側が正）
+  | (EntityBase & { kind: 'adim'; c: Vec2; a: Vec2; b: Vec2; r: number }) // 角度の寸法：c が頂点。c→a の向きから反時計回りに c→b の向きまで。弧の半径 r
+  | (EntityBase & { kind: 'rdim'; c: Vec2; r: number; angle: number; diameter: boolean }); // 半径（diameter なら直径）の寸法：円の中心 c・半径 r、angle の向きに引き出す
 
 export interface CadmixDocument {
   format: 'cadmix';

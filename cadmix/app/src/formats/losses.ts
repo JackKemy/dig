@@ -24,7 +24,7 @@ export function exportLosses(doc: CadmixDocument, format: ExportFormat): LossIte
   const nSeg = segs.length, nFit = mep.length - nSeg;
   const risers = segs.filter((s) => s.kind === 'segment' && isRiser(s)).length;
   const ents = Object.values(doc.entities);
-  const dims = ents.filter((e) => e.kind === 'dim').length;
+  const dims = ents.filter((e) => e.kind === 'dim' || e.kind === 'adim' || e.kind === 'rdim').length;
   const polys = ents.filter((e) => e.kind === 'polyline').length;
   const links = Object.values(doc.ports).filter((p) => p.connectedTo).length / 2;
 

@@ -150,7 +150,7 @@ const BASELINE_NAME: Record<Baseline, string> = {
 const d2 = (p: Vec2, q: Vec2) => Math.hypot(p.x - q.x, p.y - q.y);
 const fmt = (v: number) => { const s = (Math.round(v * 100) / 100).toString(); return s === '-0' ? '0' : s; };
 const pt = (p: Vec2) => `(${fmt(p.x)}, ${fmt(p.y)})`;
-const KIND_NAME: Record<Kind, string> = { line: '線', circle: '円', arc: '円弧', polyline: '折れ線', text: '文字', dim: '寸法' };
+const KIND_NAME: Record<Kind, string> = { line: '線', circle: '円', arc: '円弧', polyline: '折れ線', text: '文字', dim: '寸法', adim: '角度の寸法', rdim: '半径の寸法' };
 
 function label(e: DistEntity): string {
   switch (e.kind) {
@@ -160,13 +160,15 @@ function label(e: DistEntity): string {
     case 'polyline': return `折れ線 点 ${e.pts.length} 個 ${pt(e.pts[0] ?? { x: 0, y: 0 })}…`;
     case 'text': return `文字「${e.text}」 ${pt(e.at)}`;
     case 'dim': return `寸法 ${pt(e.a)}–${pt(e.b)}`;
+    case 'adim': return `角度の寸法 頂点 ${pt(e.c)}`;
+    case 'rdim': return `${e.diameter ? '直径' : '半径'}の寸法 中心 ${pt(e.c)}`;
   }
 }
 
 function rep(e: DistEntity): Vec2 {
   switch (e.kind) {
     case 'line': case 'dim': return { x: (e.a.x + e.b.x) / 2, y: (e.a.y + e.b.y) / 2 };
-    case 'circle': case 'arc': return e.c;
+    case 'circle': case 'arc': case 'adim': case 'rdim': return e.c;
     case 'polyline': { const n = e.pts.length || 1; return { x: e.pts.reduce((s, p) => s + p.x, 0) / n, y: e.pts.reduce((s, p) => s + p.y, 0) / n }; }
     case 'text': return e.at;
   }
@@ -201,6 +203,8 @@ function deviation(a: DistEntity, b: DistEntity): number {
       if (!sameText(a.text, q.text)) return Infinity;
       return Math.max(d2(a.at, q.at), Math.abs(a.height - q.height), a.height * angDiff(a.angle, q.angle));
     }
+    case 'adim': { const q = b as typeof a; return Math.max(d2(a.c, q.c), d2(a.a, q.a), d2(a.b, q.b), Math.abs(a.r - q.r)); }
+    case 'rdim': { const q = b as typeof a; return a.diameter !== q.diameter ? Infinity : Math.max(d2(a.c, q.c), Math.abs(a.r - q.r), a.r * angDiff(a.angle, q.angle)); }
   }
 }
 
@@ -218,6 +222,7 @@ function similar(a: DistEntity, b: DistEntity, tol: number): boolean {
     case 'arc': { const q = b as typeof a; return Math.abs(a.r - q.r) <= tol; }
     case 'polyline': { const q = b as typeof a; return a.closed === q.closed && a.pts.length === q.pts.length; }
     case 'text': return sameText(a.text, (b as typeof a).text);
+    case 'adim': case 'rdim': return d2(a.c, (b as typeof a).c) <= tol;
   }
 }
 
@@ -306,7 +311,8 @@ function translate(e: DistEntity, d: Vec2): DistEntity {
   const t = (p: Vec2): Vec2 => ({ x: p.x + d.x, y: p.y + d.y });
   switch (e.kind) {
     case 'line': case 'dim': return { ...e, a: t(e.a), b: t(e.b) };
-    case 'circle': case 'arc': return { ...e, c: t(e.c) };
+    case 'circle': case 'arc': case 'rdim': return { ...e, c: t(e.c) };
+    case 'adim': return { ...e, c: t(e.c), a: t(e.a), b: t(e.b) };
     case 'polyline': return { ...e, pts: e.pts.map(t) };
     case 'text': return { ...e, at: t(e.at) };
   }

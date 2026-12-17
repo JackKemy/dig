@@ -82,6 +82,7 @@ export function snapCandidates(doc: CadmixDocument): Vec2[] {
       case 'arc': out.push(e.c, { x: e.c.x + e.r * Math.cos(e.start), y: e.c.y + e.r * Math.sin(e.start) }, { x: e.c.x + e.r * Math.cos(e.end), y: e.c.y + e.r * Math.sin(e.end) }); break;
       case 'dim': out.push(e.a, e.b); break;
       case 'text': out.push(e.at); break;
+      case 'adim': case 'rdim': out.push(e.c); break;
     }
   }
   return out.map((p) => ({ x: p.x, y: p.y }));

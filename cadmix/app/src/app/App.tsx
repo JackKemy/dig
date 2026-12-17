@@ -37,7 +37,7 @@ import { drawOverlay, drawStatic, readColors } from '../render/draw';
 import { fitView, screenToWorld, zoomAt, type Bounds, type View } from '../render/view';
 import { parseCoord, parseHeight, snapIntersection, snapPerpendicular, snapPoint, snapToPoints, snapToSegment } from './input';
 import { download, openCadmix, saveCadmix, type Handle } from './files';
-import { clickPoint, enterNumber, enterText, finishPolyline, ghostFor, promptFor, usesRubber, TOOL_NAMES, type StepResult, type Tool, type ToolCtx } from './tools';
+import { clickPoint, enterNumber, enterText, finishPolyline, ghostFor, promptFor, usesRubber, DIM_MODE_NAMES, TOOL_NAMES, type DimMode, type StepResult, type Tool, type ToolCtx } from './tools';
 import { clearDraft, loadDraft, saveDraft, type Draft } from './autosave';
 import { printSvg } from './printing';
 import { ImportDialog, LayersPanel, PrintDialog } from './panels';
@@ -51,7 +51,7 @@ const sizeOptions = SIZES.map((s) => ({ value: s, label: s }));
 const materialOptions = MATERIALS.map((m) => ({ value: m.code, label: m.name }));
 const systemOptions = (Object.keys(SYSTEM_DEFS) as SystemKind[]).map((k) => ({ value: k, label: SYSTEM_DEFS[k].name }));
 const fmt = (n: number) => n.toLocaleString('ja-JP', { maximumFractionDigits: 1 });
-const ENTITY_NAMES: Record<Entity['kind'], string> = { line: '線', circle: '円', arc: '円弧', polyline: '折れ線', text: '文字', dim: '寸法' };
+const ENTITY_NAMES: Record<Entity['kind'], string> = { line: '線', circle: '円', arc: '円弧', polyline: '折れ線', text: '文字', dim: '寸法', adim: '角度の寸法', rdim: '半径・直径の寸法' };
 const DRAW_TOOLS: Tool[] = ['pipe', 'line', 'arc', 'polyline', 'circle', 'text', 'dim', 'slope', 'trim', 'extend'];
 const EDIT_TOOLS: Tool[] = ['move', 'copy', 'rotate'];
 type ImportKind = 'DXF' | 'JWW';
@@ -118,7 +118,8 @@ export function App() {
 
   const commit = (label: string, next: CadmixDocument) => { hist.current.push(label, next); rerender(0); };
   const layerId = doc.layers.some((l) => l.id === currentLayer) ? currentLayer : drawLayerId(doc);
-  const ctx: ToolCtx = { doc, selection: [...selection], layerId, textHeight: LABEL_MM * doc.sheets[0]!.scale, pickTol: view ? 12 / view.scale : 100 };
+  const [dimMode, setDimMode] = useState<DimMode>('linear');
+  const ctx: ToolCtx = { doc, selection: [...selection], layerId, textHeight: LABEL_MM * doc.sheets[0]!.scale, pickTol: view ? 12 / view.scale : 100, dimMode };
 
   // ---------- 描画 ----------
   const routeError = useMemo(() => {
@@ -178,7 +179,7 @@ export function App() {
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       drawOverlay(g, colors, v, {
         pts, cursor: tool === 'select' ? null : cursor, cursorError: routeError,
-        rubber: usesRubber(tool, pts.length), ghost, rect: rect ? { a: rect.a, b: rect.b } : null,
+        rubber: usesRubber(tool, pts.length) && !(tool === 'dim' && dimMode !== 'linear'), ghost, rect: rect ? { a: rect.a, b: rect.b } : null,
       });
     };
     draw();
@@ -677,16 +678,18 @@ export function App() {
         <Panel title={`これから描く${TOOL_NAMES[tool]}`}>
           <PropertyTable caption="これから描く図形の設定" rows={[
             { kind: 'row', label: 'レイヤー', control: <Select hideLabel size="sm" label="描くレイヤー" value={layerId} options={drawLayerOptions} onChange={setCurrentLayer} /> },
+            ...(tool === 'dim' ? [{ kind: 'row' as const, label: '寸法の種類', control: <Select hideLabel size="sm" label="寸法の種類" value={dimMode}
+              options={(Object.keys(DIM_MODE_NAMES) as DimMode[]).map((k) => ({ value: k, label: DIM_MODE_NAMES[k] }))} onChange={(v) => { setDimMode(v as DimMode); setPts([]); }} /> }] : []),
             ...(tool === 'text' || tool === 'dim' ? [{ kind: 'row' as const, label: '文字の高さ', control: <span class="num">{fmt(ctx.textHeight)} mm（用紙で {LABEL_MM}mm）</span> }] : []),
           ]} />
-          <p class="panel-note">{promptFor(tool, pts.length, waitingText)}</p>
+          <p class="panel-note">{promptFor(tool, pts.length, waitingText, dimMode)}</p>
         </Panel>
       );
     }
     return <Panel title="属性"><Empty>物をクリックすると、ここに属性が出ます。<br />ドラッグで四角に囲んで、まとめて選べます。</Empty></Panel>;
   };
 
-  const prompt = promptFor(tool, pts.length, waitingText);
+  const prompt = promptFor(tool, pts.length, waitingText, dimMode);
   const nothingYet = Object.keys(doc.mep).length === 0 && Object.keys(doc.entities).length === 0 && pts.length === 0;
   const nSeg = Object.values(doc.mep).filter((e) => e.kind === 'segment').length;
 

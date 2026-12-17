@@ -5,11 +5,11 @@
 // 管の横に「記号 管径」の文字を入れる（おまけ情報 kind=label。戻す時は読まない）。
 // 高さは LINE の座標ではなくおまけ情報（z=…）に入れる（2DのCADで高さが入った線が扱いにくくなるのを避けるため）。
 import Encoding from 'encoding-japanese';
-import type { CadmixDocument, Fitting, PipeSegment, Vec2 } from '../core/types';
+import type { CadmixDocument, Entity, Fitting, PipeSegment, Vec2 } from '../core/types';
 import { LINE_TYPES, OD_MM, SYSTEM_DEFS } from '../core/catalog';
 import { isRiser } from '../core/pipe';
 import { pipeLabel } from '../core/slope';
-import { dimLabel, dimLine } from '../core/entities';
+import { explodeDim } from '../core/entities';
 
 export type DxfVersion = 'R12' | 'R2018';
 const PAPER_TEXT_MM = 2.5; // 用紙の上での文字の高さ
@@ -80,7 +80,7 @@ function emitDrawing(doc: CadmixDocument, k: Sink) {
   }
   // 一般の図形（線・円・文字・寸法）。寸法は、ほかのCADで崩れないよう線と文字に分けて書く
   const layerName = (id: string) => doc.layers.find((l) => l.id === id)?.name ?? '0';
-  for (const e of Object.values(doc.entities)) {
+  const writeEnt = (e: Entity) => {
     const layer = layerName(e.layerId);
     switch (e.kind) {
       case 'line': k.line(layer, e.a, e.b); break;
@@ -88,15 +88,15 @@ function emitDrawing(doc: CadmixDocument, k: Sink) {
       case 'arc': k.arc(layer, e.c, e.r, deg(e.start), deg(e.end)); break;
       case 'polyline': k.poly(layer, e.pts, e.closed); break;
       case 'text': k.text(layer, e.at, e.height, e.text, deg(e.angle), false); break;
-      case 'dim': {
-        const [p, q] = dimLine(e);
-        k.line(layer, p, q); k.line(layer, e.a, p); k.line(layer, e.b, q);
-        const lab = dimLabel(e, h);
-        k.text(layer, lab.at, h, lab.text, deg(lab.angle), true);
+      case 'dim': case 'adim': case 'rdim': {
+        const x = explodeDim(e, h);
+        x.parts.forEach(writeEnt);
+        if (x.label) k.text(layer, x.label.at, h, x.label.text, deg(x.label.angle), true);
         break;
       }
     }
-  }
+  };
+  Object.values(doc.entities).forEach(writeEnt);
 }
 
 const xdataTo = (w: Writer) => (items: string[]) => {

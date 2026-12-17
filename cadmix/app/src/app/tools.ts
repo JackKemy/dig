@@ -1,17 +1,19 @@
 // 道具ごとの動き（画面から切り離して、テストできるようにしてある）。
 // クリック・数字・文字を受け取り、「次の点の並び」と「変わった図面」を返す。配管（pipe）は App 側で扱う。
-import type { CadmixDocument, Vec2 } from '../core/types';
+import type { CadmixDocument, Entity, Vec2 } from '../core/types';
 import { addEntity, entitySegments } from '../core/entities';
 import { copyElements, moveElements, previewSegments, rotateElements } from '../core/edit';
 import { arcFrom3, rotatePoint } from '../core/geom';
 import { applySlope, findOutlet } from '../core/slope';
 import { extendAt, trimAt } from '../core/trim';
 import { distToEntity } from '../core/entities';
-import { isEditable } from '../core/layers';
+import { isEditable, layerOf } from '../core/layers';
 
 export type Tool = 'select' | 'pipe' | 'line' | 'arc' | 'polyline' | 'circle' | 'text' | 'dim' | 'move' | 'copy' | 'rotate' | 'slope' | 'trim' | 'extend';
 /** pickTol：クリックで物を探す範囲（mm）。画面の拡大率から決める */
-export type ToolCtx = { doc: CadmixDocument; selection: string[]; layerId: string; textHeight: number; pickTol?: number };
+export type DimMode = 'linear' | 'angle' | 'radius' | 'diameter';
+export const DIM_MODE_NAMES: Record<DimMode, string> = { linear: '長さ', angle: '角度', radius: '半径', diameter: '直径' };
+export type ToolCtx = { doc: CadmixDocument; selection: string[]; layerId: string; textHeight: number; pickTol?: number; dimMode?: DimMode };
 export type StepResult = {
   pts: Vec2[];
   doc?: CadmixDocument;   // 変わった図面（あれば履歴に入れる）
@@ -28,7 +30,9 @@ export const TOOL_NAMES: Record<Tool, string> = {
 };
 
 /** 命令入力欄の左に出す案内 */
-export function promptFor(tool: Tool, n: number, waitingText: boolean): string {
+export function promptFor(tool: Tool, n: number, waitingText: boolean, dimMode: DimMode = 'linear'): string {
+  if (tool === 'dim' && dimMode === 'angle') return n === 0 ? '角度の寸法：1本目の線をクリック' : n === 1 ? '角度の寸法：2本目の線をクリック' : '角度の寸法：弧を置く位置（測りたい角の中）';
+  if (tool === 'dim' && (dimMode === 'radius' || dimMode === 'diameter')) return n === 0 ? `${DIM_MODE_NAMES[dimMode]}の寸法：円か円弧をクリック` : `${DIM_MODE_NAMES[dimMode]}の寸法：引き出す向きをクリック`;
   switch (tool) {
     case 'select': return '選ぶ：クリック（Shift で追加）、ドラッグで四角（右へ＝囲んだ物、左へ＝触れた物）';
     case 'pipe': return n === 0 ? '配管：始まりの点（z-300 で高さ）' : '配管：次の点（z2500 で立て管、Enter で終わり）';
@@ -93,6 +97,8 @@ export function clickPoint(tool: Tool, pts: Vec2[], p: Vec2, ctx: ToolCtx): Step
     case 'text':
       return { pts: [p], needText: true };
     case 'dim':
+      if (ctx.dimMode === 'angle') return angleDimStep(pts, p, ctx);
+      if (ctx.dimMode === 'radius' || ctx.dimMode === 'diameter') return radiusDimStep(pts, p, ctx);
       if (pts.length < 2) return { pts: [...pts, p] };
       return tryAdd(ctx, { kind: 'dim', a: pts[0]!, b: pts[1]!, offset: dimOffset(pts[0]!, pts[1]!, p), layerId: L }, '寸法を入れる', [], '寸法を入れました');
     case 'move': case 'copy': {
@@ -132,6 +138,70 @@ export function clickPoint(tool: Tool, pts: Vec2[], p: Vec2, ctx: ToolCtx): Step
     default:
       return { pts };
   }
+}
+
+type LineEnt = Extract<Entity, { kind: 'line' }>;
+type RoundEnt = Extract<Entity, { kind: 'circle' | 'arc' }>;
+/** クリックの近くの図形（見えているレイヤーだけ）。kinds の種類から一番近い物 */
+function nearestOf<K extends Entity['kind']>(ctx: ToolCtx, p: Vec2, kinds: K[]): Extract<Entity, { kind: K }> | null {
+  let best: { e: Entity; d: number } | null = null;
+  for (const e of Object.values(ctx.doc.entities)) {
+    if (!(kinds as string[]).includes(e.kind) || !(layerOf(ctx.doc, e.id)?.visible ?? false)) continue;
+    const d = distToEntity(p, e);
+    if (d <= (ctx.pickTol ?? 100) && (!best || d < best.d)) best = { e, d };
+  }
+  return (best?.e as Extract<Entity, { kind: K }>) ?? null;
+}
+
+function angleDimStep(pts: Vec2[], p: Vec2, ctx: ToolCtx): StepResult {
+  if (pts.length < 2) {
+    if (!nearestOf(ctx, p, ['line'])) return { pts, message: '線をクリックしてください（角度は2本の線の間で測ります）', error: true };
+    if (pts.length === 1) {
+      const l1 = nearestOf(ctx, pts[0]!, ['line'])!, l2 = nearestOf(ctx, p, ['line'])!;
+      if (l1.id === l2.id) return { pts, message: '別の線をクリックしてください', error: true };
+      if (!lineCross(l1, l2)) return { pts: [], message: '平行な線の間の角度は測れません', error: true };
+    }
+    return { pts: [...pts, p] };
+  }
+  const l1 = nearestOf(ctx, pts[0]!, ['line']), l2 = nearestOf(ctx, pts[1]!, ['line']);
+  const c = l1 && l2 ? lineCross(l1, l2) : null;
+  if (!l1 || !l2 || !c) return { pts: [], message: '線が見つかりません。もう一度はじめから', error: true };
+  const r = Math.hypot(p.x - c.x, p.y - c.y);
+  if (r < 1e-6) return { pts, message: '弧の位置は、2本の線が交わる点から離してください', error: true };
+  // 4つの向き（2本の線の両向き）の間のうち、クリックした所を含む角を測る
+  const dirs: { t: number; line: 1 | 2 }[] = [];
+  for (const [l, n] of [[l1, 1], [l2, 2]] as const) {
+    const t = Math.atan2(l.b.y - l.a.y, l.b.x - l.a.x);
+    dirs.push({ t: norm(t), line: n }, { t: norm(t + Math.PI), line: n });
+  }
+  dirs.sort((x, y) => x.t - y.t);
+  const tp = norm(Math.atan2(p.y - c.y, p.x - c.x));
+  let i = dirs.length - 1;
+  for (let k = 0; k < dirs.length; k++) if (dirs[k]!.t <= tp) i = k;
+  const t0 = dirs[i]!.t, t1 = dirs[(i + 1) % dirs.length]!.t;
+  const at = (t: number) => ({ x: c.x + Math.cos(t) * r, y: c.y + Math.sin(t) * r });
+  return tryAdd(ctx, { kind: 'adim', c, a: at(t0), b: at(t1), r, layerId: ctx.layerId }, '角度の寸法を入れる', [], '角度の寸法を入れました');
+}
+const norm = (t: number) => ((t % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+/** 2本の線（のばした線）の交点。平行なら null */
+function lineCross(l1: LineEnt, l2: LineEnt): Vec2 | null {
+  const r = { x: l1.b.x - l1.a.x, y: l1.b.y - l1.a.y }, s = { x: l2.b.x - l2.a.x, y: l2.b.y - l2.a.y };
+  const den = r.x * s.y - r.y * s.x;
+  if (Math.abs(den) <= 1e-9 * Math.hypot(r.x, r.y) * Math.hypot(s.x, s.y)) return null;
+  const t = ((l2.a.x - l1.a.x) * s.y - (l2.a.y - l1.a.y) * s.x) / den;
+  return { x: l1.a.x + t * r.x, y: l1.a.y + t * r.y };
+}
+
+function radiusDimStep(pts: Vec2[], p: Vec2, ctx: ToolCtx): StepResult {
+  const diameter = ctx.dimMode === 'diameter';
+  if (!pts.length) {
+    if (!nearestOf(ctx, p, ['circle', 'arc'])) return { pts, message: '円か円弧をクリックしてください', error: true };
+    return { pts: [p] };
+  }
+  const e = nearestOf(ctx, pts[0]!, ['circle', 'arc']) as RoundEnt | null;
+  if (!e) return { pts: [], message: '円が見つかりません。もう一度はじめから', error: true };
+  const angle = Math.atan2(p.y - e.c.y, p.x - e.c.x);
+  return tryAdd(ctx, { kind: 'rdim', c: { ...e.c }, r: e.r, angle, diameter, layerId: ctx.layerId }, `${diameter ? '直径' : '半径'}の寸法を入れる`, [], `${diameter ? '直径' : '半径'}の寸法を入れました`);
 }
 
 /** 数字だけを打った時（円の半径・回転の角度） */
@@ -190,9 +260,18 @@ export function ghostFor(tool: Tool, pts: Vec2[], cursor: Vec2 | null, ctx: Tool
       const r = Math.hypot(cursor.x - base.x, cursor.y - base.y);
       return r > 0 ? tmp({ ...stub, kind: 'circle', c: base, r }) : [];
     }
-    case 'dim':
+    case 'dim': {
+      if (ctx.dimMode === 'angle' || ctx.dimMode === 'radius' || ctx.dimMode === 'diameter') {
+        // 置いたらできる寸法を、そのまま影にする
+        const need = ctx.dimMode === 'angle' ? 2 : 1;
+        if (pts.length < need) return [];
+        const r = ctx.dimMode === 'angle' ? angleDimStep(pts, cursor, ctx) : radiusDimStep(pts, cursor, ctx);
+        const added = r.doc ? Object.values(r.doc.entities).find((e) => !ctx.doc.entities[e.id]) : undefined;
+        return added ? tmp(added) : [];
+      }
       if (pts.length < 2) return [];
       return tmp({ ...stub, kind: 'dim', a: pts[0]!, b: pts[1]!, offset: dimOffset(pts[0]!, pts[1]!, cursor) });
+    }
     case 'move': case 'copy': {
       const dx = cursor.x - base.x, dy = cursor.y - base.y;
       return previewSegments(ctx.doc, ctx.selection).map(([a, b]) => [{ x: a.x + dx, y: a.y + dy }, { x: b.x + dx, y: b.y + dy }]);

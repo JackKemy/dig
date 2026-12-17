@@ -57,6 +57,8 @@ function xfEntity(e: Entity, f: Xf, ang: number): void {
     case 'arc': e.c = f(e.c); e.start += ang; e.end += ang; break;
     case 'polyline': e.pts = e.pts.map(f); break;
     case 'text': e.at = f(e.at); e.angle += ang; break;
+    case 'adim': e.c = f(e.c); e.a = f(e.a); e.b = f(e.b); break;
+    case 'rdim': e.c = f(e.c); e.angle += ang; break;
   }
 }
 const f3 = (f: Xf) => <T extends { x: number; y: number; z: number }>(p: T): T => ({ ...p, ...f(p) });
