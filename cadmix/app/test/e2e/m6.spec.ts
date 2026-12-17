@@ -8,7 +8,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const SHOTS = process.env.CADMIX_SHOTS ? join(here, '..', '..', '..', 'replica', 'clone-screens') : null;
-const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name}.png`) }); };
+// 拡大・移動の直後は、前の絵を伸ばして見せ、0.15 秒後に描き直す。その後を撮る
+const shot = async (page: Page, name: string) => { if (SHOTS) { await page.waitForTimeout(300); await page.screenshot({ path: join(SHOTS, `${name}.png`) }); } };
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -49,6 +50,9 @@ test('円弧（3点）と折れ線を描く。折れ線は c で閉じる', asyn
   await expect(page.locator('.statusbar')).toContainText('折れ線を描きました');
   await page.getByRole('tab', { name: 'レイヤー' }).click();
   await expect(page.getByRole('list', { name: 'レイヤー' }).getByRole('listitem').filter({ hasText: '作図' })).toContainText('3');
+  await key(page, 'Escape');
+  await key(page, 'f');
+  await shot(page, 'S02-arc-polyline');
   expect(await axe(page)).toEqual([]);
 });
 
@@ -179,6 +183,23 @@ test('印刷の範囲は、作図領域を2回クリックしても決められ�
   await expect(page.locator('.statusbar')).toContainText('印刷の範囲を決めました');
 });
 
+test('線を描く時、2本の線の交点にカーソルを近づけると、交点に吸着する', async ({ page }) => {
+  // 縦・横の線（交点 1000,1000）。3本目で全体表示の真ん中を交点に合わせる（線の中点とは重ならない）
+  for (const l of [['1000,0', '1000,3000'], ['0,1000', '3000,1000'], ['-1000,-1000', '-900,-1000']]) {
+    await key(page, 'l');
+    await enter(page, ...l);
+    await key(page, 'Escape');
+  }
+  await key(page, 'f');
+  await key(page, 'l');
+  const box = (await canvas(page).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2 + 4, box.y + box.height / 2 - 3);
+  await expect(page.locator('.statusbar')).toContainText('吸着：交点');
+  await expect(page.locator('.statusbar')).toContainText(/X 1,?000(\.0+)?\s+Y 1,?000(\.0+)?/);
+  await shot(page, 'S02-snap-intersection');
+  expect(await axe(page)).toEqual([]);
+});
+
 test('書き出した IFC を「開く」で開くと、配管に戻る', async ({ page }) => {
   await key(page, 'p');
   await enter(page, '0,0', '@3000,0', '@0,2000', '');
@@ -196,6 +217,8 @@ test('書き出した IFC を「開く」で開くと、配管に戻る', async 
   await expect(page.locator('.shell__title')).toContainText('配管');
   await page.getByRole('tab', { name: /材料表/ }).click();
   await expect(page.getByRole('row', { name: /エルボ 90°.*1 個/ })).toBeVisible();
+  await shot(page, 'S01-ifc-open');
+  expect(await axe(page)).toEqual([]);
 });
 
 test('IFC でないファイルを .ifc として開くと、理由を出す', async ({ page }) => {
@@ -242,6 +265,7 @@ test('DXF のハッチ・点とほかのアプリのおまけ情報は、描か�
   await expect(kept).toContainText('点：1 個');
   await expect(kept).toContainText('DXF で書き出すと戻ります');
   await expect(dlg.getByRole('note', { name: '読み込まない物' })).toHaveCount(0);
+  await shot(page, 'S05-dxf-kept');
   expect(await axe(page)).toEqual([]);
   await dlg.getByRole('button', { name: '読み込む' }).click();
   await expect(page.getByText(/下図を読み込みました（図形 \d+ 個）/)).toBeVisible();
