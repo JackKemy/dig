@@ -370,6 +370,9 @@ export function App() {
         r.guessedSystem ? `系統が分からず排水にした物 ${r.guessedSystem} 個` : '',
         other ? `管でない設備などで入れなかった物 ${other} 個` : '',
       ].filter(Boolean);
+      const kept = Object.values(r.kept).reduce((a, b) => a + b, 0);
+      const back = r.schema === 'IFC4' ? 'IFC4 で書き出すと戻ります' : r.schema === 'IFC2X3' ? 'IFC2x3 で書き出すと戻ります' : '.cadmix で保存すると残ります';
+      if (kept) toast('success', `配管でない物 ${kept} 個（壁など）は、描かずに保管しました。${back}`);
       if (!r.segments) toast('warning', 'この IFC には、読める管がありませんでした');
       else if (parts.length) toast('warning', `一部は元どおりに戻せませんでした（${parts.join('・')}）。「確認」で場所を見られます`);
     } catch (e) { toast('danger', `開けませんでした：${(e as Error).message}`); }
