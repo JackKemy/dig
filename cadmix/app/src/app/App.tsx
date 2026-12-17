@@ -44,6 +44,7 @@ import { clearDraft, loadDraft, saveDraft, type Draft } from './autosave';
 import { printPages } from './printing';
 import { ImportDialog, LayersPanel, PrintDialog } from './panels';
 import { ClashPanel } from './ClashPanel';
+import { VersionsButton } from './versions-panel';
 
 const GRID = 50; // スナップの間隔（mm）
 const DEFAULT_AREA: Bounds = { minX: -1000, minY: -1000, maxX: 20000, maxY: 12000 };
@@ -770,6 +771,7 @@ export function App() {
           <IconButton label="下図を読み込む（DXF・JWW・PDF）" onClick={() => importRef.current?.click()}><FileInput size={18} /></IconButton>
           <IconButton label="書き出す（DXF・JWW・IFC）" onClick={() => setDlgExport(true)}><FileOutput size={18} /></IconButton>
           <IconButton label="印刷" onClick={() => setDlgPrint(true)}><Printer size={18} /></IconButton>
+          <VersionsButton doc={doc} onRestore={(d, name) => { commit('版に戻す', d); setSelection(new Set()); setPts([]); setMessage(`版「${name}」に戻しました（「元に戻す」で戻す前に戻れます）`); }} />
         </ToolGroup>
         <ToolGroup label="描く">
           <IconButton label="選ぶ" shortcut="S" pressed={tool === 'select'} onClick={() => switchTool('select')}><MousePointer2 size={18} /></IconButton>
