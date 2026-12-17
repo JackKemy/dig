@@ -8,6 +8,7 @@ import { Dialog } from '../ui/components/Overlay';
 import type { CadmixDocument, Layer, Sheet } from '../core/types';
 import { ACI_COLORS, LINE_TYPES } from '../core/catalog';
 import { PAPERS, SCALES } from '../core/sheets';
+import { keptOnLayer } from '../core/layers';
 import type { ImportReport } from '../formats/dxf-import';
 import { PAPER_MM, sheetToSvg, sheetsToPages } from '../formats/print';
 import type { PrintPage } from './printing';
@@ -26,13 +27,15 @@ const LINE_TYPE_NAME: Record<string, string> = { CONTINUOUS: '実線', DASHED: '
 /** 色見本の色。7（白／黒）は背景で白黒が入れかわるので、作図の線の色にする */
 const swatchOf = (aci: number) => (aci === 7 ? 'var(--color-canvas-line)' : ACI_COLORS[aci]?.hex ?? 'var(--color-canvas-line)');
 
-export function LayersPanel({ doc, current, onToggle, onCurrent, onAdd, onChange }: {
+export function LayersPanel({ doc, current, onToggle, onCurrent, onAdd, onChange, onRemoveKept }: {
   doc: CadmixDocument;
   current: string;
   onToggle: (id: string, what: 'visible' | 'locked') => void;
   onCurrent: (id: string) => void;
   onAdd: (name: string) => boolean;
   onChange: (id: string, change: LayerChange) => boolean;
+  /** そのレイヤーに保管している相手の CAD の図形を消す */
+  onRemoveKept: (id: string) => void;
 }) {
   const [name, setName] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
@@ -59,12 +62,16 @@ export function LayersPanel({ doc, current, onToggle, onCurrent, onAdd, onChange
         <TextField label="新しいレイヤーの名前" value={name} placeholder="例：衛生器具" onInput={setName} />
         <Button size="sm" disabled={!name.trim()} onClick={() => { if (onAdd(name)) setName(''); }}>レイヤーを足す</Button>
       </div>
-      <LayerDialog layer={target} onClose={() => setEditing(null)} onSave={(change) => { if (target && onChange(target.id, change)) setEditing(null); }} />
+      <LayerDialog layer={target} kept={target ? keptOnLayer(doc, target.id) : {}} onRemoveKept={() => target && onRemoveKept(target.id)}
+        onClose={() => setEditing(null)} onSave={(change) => { if (target && onChange(target.id, change)) setEditing(null); }} />
     </Panel>
   );
 }
 
-function LayerDialog({ layer, onClose, onSave }: { layer: Layer | null; onClose: () => void; onSave: (change: LayerChange) => void }) {
+function LayerDialog({ layer, kept, onRemoveKept, onClose, onSave }: {
+  layer: Layer | null; kept: Record<string, number>; onRemoveKept: () => void; onClose: () => void; onSave: (change: LayerChange) => void;
+}) {
+  const keptList = Object.entries(kept);
   const [name, setName] = useState('');
   const [color, setColor] = useState(7);
   const [lineType, setLineType] = useState('CONTINUOUS');
@@ -90,6 +97,15 @@ function LayerDialog({ layer, onClose, onSave }: { layer: Layer | null; onClose:
         {!known && <p class="panel-note">今の色は {color} 番です（ほかの CAD で付いた色）。変えなければそのまま残ります。</p>}
       </fieldset>
       <Select label="線種" value={lineType} options={LINE_TYPES.map((t) => ({ value: t.name, label: `${LINE_TYPE_NAME[t.name] ?? t.name}（${t.name}）` }))} onChange={setLineType} />
+      {keptList.length > 0 && (
+        <div class="notice" role="note" aria-label="保管している物">
+          <div>
+            このレイヤーには、描かずに保管している相手の CAD の図形があります（DXF で書き出すと、読み込んだ時の位置のまま戻ります）。
+            <ul>{keptList.map(([k, n]) => <li key={k}>{SKIP_NAME[k] ?? k}：{n} 個</li>)}</ul>
+            <Button size="sm" onClick={onRemoveKept}>保管した図形を消す</Button>
+          </div>
+        </div>
+      )}
     </Dialog>
   );
 }

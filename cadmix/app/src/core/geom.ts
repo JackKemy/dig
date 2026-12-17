@@ -41,11 +41,20 @@ export function distToSegment(p: Vec2, a: Vec2, b: Vec2): number {
   return Math.hypot(p.x - (a.x + t * ab.x), p.y - (a.y + t * ab.y));
 }
 
+/** 吸着に使う線分。3つ目は持ち主（同じ図形の辺どうしは交点にしない。円・円弧なら本当の形） */
+export type SegOwner = { id: string; circle?: { c: Vec2; r: number } };
+export type Seg = [a: Vec2, b: Vec2, owner?: SegOwner];
+
 export type Box = { minX: number; minY: number; maxX: number; maxY: number };
-export const boxOf = (pts: Vec2[]): Box => ({
-  minX: Math.min(...pts.map((p) => p.x)), minY: Math.min(...pts.map((p) => p.y)),
-  maxX: Math.max(...pts.map((p) => p.x)), maxY: Math.max(...pts.map((p) => p.y)),
-});
+/** 点の囲み。点がとても多くても止まらないよう、1つずつ見る（Math.min(...) は数十万個で呼び出しの深さの上限に当たる） */
+export const boxOf = (pts: Vec2[]): Box => {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const p of pts) {
+    if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+  }
+  return { minX, minY, maxX, maxY };
+};
 export const boxInside = (inner: Box, outer: Box) =>
   inner.minX >= outer.minX && inner.maxX <= outer.maxX && inner.minY >= outer.minY && inner.maxY <= outer.maxY;
 export const boxOverlap = (a: Box, b: Box) => a.minX <= b.maxX && a.maxX >= b.minX && a.minY <= b.maxY && a.maxY >= b.minY;

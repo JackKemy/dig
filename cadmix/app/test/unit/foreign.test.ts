@@ -11,6 +11,7 @@ import { encodeDxf, exportDxf } from '../../src/formats/dxf';
 import { openCadmixDxf } from '../../src/formats/dxf-restore';
 import { exportLosses } from '../../src/formats/losses';
 import type { CadmixDocument } from '../../src/core/types';
+import { keptOnLayer, removeKept } from '../../src/core/layers';
 
 const fx = (name: string) => new Uint8Array(readFileSync(join(__dirname, '..', 'fixtures', 'm6', name)));
 const tmp = mkdtempSync(join(tmpdir(), 'cadmix-foreign-'));
@@ -120,6 +121,28 @@ describe('欠ける情報の報告', () => {
     const texts = (f: Parameters<typeof exportLosses>[1]) => exportLosses(doc, f).map((x) => x.text);
     for (const f of ['jww', 'ifc4', 'ifc2x3'] as const) expect(texts(f)).toContain('相手の CAD の情報 3 個は書き出せません（.cadmix と DXF には残ります）');
     expect(texts('dxf-r12')).toContain('R12 には無い種類の相手の CAD の図形（HATCH 1 個）は書けません。R2018 なら残ります');
-    expect(texts('dxf-r2018').join('\n')).not.toContain('相手の CAD');
+    expect(texts('dxf-r2018').join('\n')).not.toMatch(/書き出せません|書けません/);
+  });
+});
+
+describe('保管した図形を見る・消す', () => {
+  test('レイヤーごとに数え、消せる。消しても元の図面は変わらない（元に戻せる）', () => {
+    const { doc } = under('foreign-r2018.dxf');
+    const finish = doc.layers.find((l) => l.name === '下図_仕上')!.id;
+    expect(keptOnLayer(doc, finish)).toEqual({ HATCH: 1 });
+    const r = removeKept(doc, finish);
+    expect(r.removed).toBe(1);
+    expect(keptOnLayer(r.doc, finish)).toEqual({});
+    expect(keptOnLayer(doc, finish)).toEqual({ HATCH: 1 });
+    // ほかのレイヤーの点と、線のおまけ情報は残る
+    expect((r.doc.foreign ?? []).map((f) => f.type).sort()).toEqual(['OTHERAPP', 'POINT']);
+    expect(check(r.doc, 'R2018').hatches).toEqual([]);
+  });
+
+  test('DXF で書き出す時、保管した図形は読み込んだ時の位置のまま書くと知らせる', () => {
+    const { doc } = under('foreign-r2018.dxf');
+    for (const f of ['dxf-r12', 'dxf-r2018'] as const) {
+      expect(exportLosses(doc, f).map((x) => x.text)).toContain('保管した相手の CAD の図形（2 個）は、読み込んだ時の位置のまま書きます。下図を動かした時は、レイヤーの設定で消せます');
+    }
   });
 });

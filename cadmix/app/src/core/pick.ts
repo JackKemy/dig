@@ -1,5 +1,5 @@
 import type { CadmixDocument, Vec2 } from './types';
-import { boxInside, boxOf, distToSegment, segmentTouchesBox, type Box } from './geom';
+import { boxInside, boxOf, distToSegment, segmentTouchesBox, type Box, type Seg } from './geom';
 import { distToEntity, entitySegments } from './entities';
 import { isEditable, layerOf } from './layers';
 import { isRiser } from './pipe';
@@ -92,13 +92,20 @@ export function snapCandidates(doc: CadmixDocument): Vec2[] {
  * 見えている図形と管の線分を、升目（バケツ）に分けておく。カーソルの近くの線だけを速く探すため
  * （下図5万本の上でも、交点・垂線の吸着が重くならないように）
  */
-export function segmentIndex(doc: CadmixDocument): { near(p: Vec2, r: number): [Vec2, Vec2][] } {
-  const all: [Vec2, Vec2][] = [];
+export function segmentIndex(doc: CadmixDocument): { near(p: Vec2, r: number): Seg[] } {
+  const all: Seg[] = [];
   const visible = (id: string) => layerOf(doc, id)?.visible ?? false;
-  for (const e of Object.values(doc.mep)) if (e.kind === 'segment' && visible(e.id)) all.push([{ x: e.start.x, y: e.start.y }, { x: e.end.x, y: e.end.y }]);
-  for (const e of Object.values(doc.entities)) if (visible(e.id)) all.push(...entitySegments(e));
+  for (const e of Object.values(doc.mep)) if (e.kind === 'segment' && visible(e.id)) all.push([{ x: e.start.x, y: e.start.y }, { x: e.end.x, y: e.end.y }, { id: e.id }]);
+  for (const e of Object.values(doc.entities)) {
+    // 文字の囲みは本当の線ではないので、交点・垂線には使わない
+    if (e.kind === 'text' || !visible(e.id)) continue;
+    const owner = { id: e.id, circle: e.kind === 'circle' || e.kind === 'arc' ? { c: e.c, r: e.r } : undefined };
+    for (const [a, b] of entitySegments(e)) all.push([a, b, owner]);
+  }
   if (!all.length) return { near: () => [] };
-  const box = boxOf(all.flat());
+  const pts: Vec2[] = [];
+  for (const [a, b] of all) pts.push(a, b);
+  const box = boxOf(pts);
   const span = Math.max(box.maxX - box.minX, box.maxY - box.minY, 1);
   const cell = Math.max(span / Math.max(1, Math.sqrt(all.length)), 1);
   const buckets = new Map<string, number[]>();

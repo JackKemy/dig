@@ -79,7 +79,7 @@ describe('近くの線だけを探す（segmentIndex）', () => {
     const idx = segmentIndex(await big());
     const segs = idx.near({ x: 4150, y: 4000 }, 60);
     expect(segs).toHaveLength(1);
-    expect(segs[0]).toEqual([{ x: 4000, y: 4000 }, { x: 4300, y: 4000 }]);
+    expect(segs[0]!.slice(0, 2)).toEqual([{ x: 4000, y: 4000 }, { x: 4300, y: 4000 }]);
     expect(idx.near({ x: 4350, y: 4200 }, 20)).toHaveLength(0);
   });
   test('1000回探しても 2 秒かからない', async () => {

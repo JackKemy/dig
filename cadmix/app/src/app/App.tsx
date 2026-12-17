@@ -19,7 +19,7 @@ import { checkConnections } from '../core/check';
 import { takeoffXlsx } from '../formats/xlsx';
 import { pickAt, rectSelect, segmentIndex, snapCandidates } from '../core/pick';
 import { changeLayer, drawLayerId, entityBox, setText } from '../core/entities';
-import { addLayer, setLayer } from '../core/layers';
+import { addLayer, removeKept, setLayer } from '../core/layers';
 import { deleteElements } from '../core/edit';
 import { setSheet } from '../core/sheets';
 import { FITTING_NAMES, MATERIALS, SIZES, SYSTEM_DEFS } from '../core/catalog';
@@ -839,6 +839,12 @@ export function App() {
                 onChange={(id, change) => {
                   try { commit('レイヤーの設定', setLayer(doc, id, change)); setMessage(`レイヤー「${change.name?.trim() ?? ''}」の設定を変えました`); return true; }
                   catch (err) { toast('danger', (err as Error).message); return false; }
+                }}
+                onRemoveKept={(id) => {
+                  const r = removeKept(doc, id);
+                  if (!r.removed) return;
+                  commit('保管した図形を消す', r.doc);
+                  setMessage(`保管していた相手の CAD の図形を ${r.removed} 個消しました（元に戻せます）`);
                 }} />
             ) },
             { id: 'check', title: `確認（${nProblems}）`, content: (

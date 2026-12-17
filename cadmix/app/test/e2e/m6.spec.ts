@@ -270,3 +270,20 @@ test('DXF のハッチ・点とほかのアプリのおまけ情報は、描か�
   await dlg.getByRole('button', { name: '読み込む' }).click();
   await expect(page.getByText(/下図を読み込みました（図形 \d+ 個）/)).toBeVisible();
 });
+
+test('保管した相手の CAD の図形は、レイヤーの設定で数を見て、消せる（元に戻せる）', async ({ page }) => {
+  await page.locator('input[type=file]').setInputFiles(join(here, '..', 'fixtures', 'm6', 'foreign-r2018.dxf'));
+  await page.getByRole('dialog', { name: '下図を読み込む（DXF）' }).getByRole('button', { name: '読み込む' }).click();
+  await page.getByRole('tab', { name: 'レイヤー' }).click();
+  await page.getByRole('button', { name: '下図_仕上 の設定' }).click();
+  const dlg = page.getByRole('dialog', { name: 'レイヤーの設定：下図_仕上' });
+  await expect(dlg.getByRole('note', { name: '保管している物' })).toContainText('ハッチ（塗りつぶし）：1 個');
+  expect(await axe(page)).toEqual([]);
+  await dlg.getByRole('button', { name: '保管した図形を消す' }).click();
+  await expect(page.locator('.statusbar')).toContainText('保管していた相手の CAD の図形を 1 個消しました');
+  await expect(dlg.getByRole('note', { name: '保管している物' })).toHaveCount(0);
+  await dlg.getByRole('button', { name: 'やめる' }).click();
+  await page.getByRole('button', { name: /元に戻す/ }).click();
+  await page.getByRole('button', { name: '下図_仕上 の設定' }).click();
+  await expect(dlg.getByRole('note', { name: '保管している物' })).toContainText('ハッチ（塗りつぶし）：1 個');
+});

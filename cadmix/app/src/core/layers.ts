@@ -41,3 +41,17 @@ export function layerOf(doc: CadmixDocument, id: string): Layer | undefined {
 
 /** 選べる・動かせる（表示されていて、ロックされていない） */
 export const isEditable = (doc: CadmixDocument, id: string) => { const l = layerOf(doc, id); return !!l && l.visible && !l.locked; };
+
+/** そのレイヤーに保管している相手の CAD の図形の数（種類ごと） */
+export function keptOnLayer(doc: CadmixDocument, layerId: string): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const f of doc.foreign ?? []) if (f.kind === 'entity' && f.layerId === layerId) out[f.type] = (out[f.type] ?? 0) + 1;
+  return out;
+}
+
+/** そのレイヤーに保管している相手の CAD の図形を消す（違う下図を読んだ時、下図を動かした時など）。元の図面は変えない */
+export function removeKept(doc: CadmixDocument, layerId: string): { doc: CadmixDocument; removed: number } {
+  const all = doc.foreign ?? [];
+  const rest = all.filter((f) => !(f.kind === 'entity' && f.layerId === layerId));
+  return { doc: { ...doc, foreign: rest }, removed: all.length - rest.length };
+}

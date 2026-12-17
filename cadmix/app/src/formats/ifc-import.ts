@@ -117,7 +117,13 @@ export function readStep(text: string): Map<number, StepEntity> {
       let depth = 0;
       for (; i < n; i++) {
         const ch = text[i];
-        if (ch === "'") { i = text.indexOf("'", i + 1); while (text[i + 1] === "'") i = text.indexOf("'", i + 2); continue; }
+        if (ch === "'") {
+          // 文字の終わりまで飛ばす。閉じていなければ、ファイルの終わりで止める（初めから読み直して止まらなくなるのを防ぐ）
+          i = text.indexOf("'", i + 1);
+          while (i >= 0 && text[i + 1] === "'") i = text.indexOf("'", i + 2);
+          if (i < 0) { i = n; break; }
+          continue;
+        }
         if (ch === '(') depth++;
         else if (ch === ')' && --depth === 0) { i++; break; }
       }

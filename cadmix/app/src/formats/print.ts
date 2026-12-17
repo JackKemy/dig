@@ -25,13 +25,15 @@ const dash = (lineType: string) => {
 };
 
 /** window：印刷する範囲（実寸）。範囲の中心を用紙の中心に置き、範囲の外は切る */
-export type PrintOptions = { color?: boolean; center?: Vec2; sheetId?: string; window?: Box };
+/** idSuffix：切り抜き（clipPath）の名前の後ろに付ける文字。何ページも1つの HTML に入れる時、ページごとに名前を分けるため */
+export type PrintOptions = { color?: boolean; center?: Vec2; sheetId?: string; window?: Box; idSuffix?: string };
 
 /** 図面1枚の印刷用の SVG。fits=false は用紙の枠に入りきらないこと */
 export function sheetToSvg(doc: CadmixDocument, opts: PrintOptions = {}): { svg: string; fits: boolean; extents: Box | null } {
   const sheet = doc.sheets.find((s) => s.id === opts.sheetId) ?? doc.sheets[0]!;
   const [PW, PH] = PAPER_MM[sheet.paper];
   const color = opts.color ?? true;
+  const sfx = opts.idSuffix ?? '';
   const s = sheet.scale;
   const layer = (id: string) => doc.layers.find((l) => l.id === id);
   const sysLayer = (systemId: string) => layer(doc.systems.find((x) => x.id === systemId)?.layerId ?? '');
@@ -143,8 +145,8 @@ export function sheetToSvg(doc: CadmixDocument, opts: PrintOptions = {}): { svg:
   const svg = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${PW}mm" height="${PH}mm" viewBox="0 0 ${PW} ${PH}" font-family="'BIZ UDGothic', 'BIZ UDPGothic', sans-serif" stroke-linecap="round" stroke-linejoin="round">`,
     `<rect width="${PW}" height="${PH}" fill="${WHITE}"/>`,
-    `<defs><clipPath id="cadmix-frame"><rect x="${frame.x}" y="${frame.y}" width="${frame.w}" height="${frame.h}"/></clipPath>${winRect ? `<clipPath id="cadmix-window"><rect x="${f(winRect.x)}" y="${f(winRect.y)}" width="${f(winRect.w)}" height="${f(winRect.h)}"/></clipPath>` : ''}</defs>`,
-    `<g clip-path="url(#cadmix-frame)">`, ...(winRect ? [`<g clip-path="url(#cadmix-window)">`, ...out, `</g>`] : out), `</g>`,
+    `<defs><clipPath id="cadmix-frame${sfx}"><rect x="${frame.x}" y="${frame.y}" width="${frame.w}" height="${frame.h}"/></clipPath>${winRect ? `<clipPath id="cadmix-window${sfx}"><rect x="${f(winRect.x)}" y="${f(winRect.y)}" width="${f(winRect.w)}" height="${f(winRect.h)}"/></clipPath>` : ''}</defs>`,
+    `<g clip-path="url(#cadmix-frame${sfx})">`, ...(winRect ? [`<g clip-path="url(#cadmix-window${sfx})">`, ...out, `</g>`] : out), `</g>`,
     ...frameSvg,
     `</svg>`,
   ].join('\n');
@@ -153,10 +155,10 @@ export function sheetToSvg(doc: CadmixDocument, opts: PrintOptions = {}): { svg:
 
 /** 図面を何枚かまとめて、印刷のページにする（ページごとに用紙の大きさ）。無い図面は飛ばす */
 export function sheetsToPages(doc: CadmixDocument, sheetIds: string[], opts: Omit<PrintOptions, 'sheetId'>): { svg: string; widthMm: number; heightMm: number }[] {
-  return sheetIds.flatMap((id) => {
+  return sheetIds.flatMap((id, i) => {
     const sheet = doc.sheets.find((x) => x.id === id);
     if (!sheet) return [];
     const [widthMm, heightMm] = PAPER_MM[sheet.paper];
-    return [{ svg: sheetToSvg(doc, { ...opts, sheetId: id }).svg, widthMm, heightMm }];
+    return [{ svg: sheetToSvg(doc, { ...opts, sheetId: id, idSuffix: `-p${i}` }).svg, widthMm, heightMm }];
   });
 }

@@ -34,6 +34,8 @@ export function exportLosses(doc: CadmixDocument, format: ExportFormat): LossIte
   const foreignLost = () => { if (foreign.length) add('info', `相手の CAD の情報 ${foreign.length} 個は書き出せません（.cadmix と DXF には残ります）`, foreign.length); };
 
   if (format === 'dxf-r12' || format === 'dxf-r2018') {
+    const keptEnts = foreign.filter((f) => f.kind === 'entity').length;
+    if (keptEnts) add('info', `保管した相手の CAD の図形（${keptEnts} 個）は、読み込んだ時の位置のまま書きます。下図を動かした時は、レイヤーの設定で消せます`, keptEnts);
     if (nSeg) add('info', `管・継手は線・点と文字になります。管径・材料・高さはおまけ情報に入れるので、CAD MIX で開けば配管に戻せます（管 ${nSeg} 本・継手 ${nFit} 個）`, nSeg);
     if (risers) add('info', `立て管は平面の丸で書きます（${risers} 本）。高さはおまけ情報だけに入ります`, risers);
     if (dims) add('warning', `寸法は線と文字に分けて書きます（${dims} 個）。相手の CAD では寸法として直せません`, dims);
