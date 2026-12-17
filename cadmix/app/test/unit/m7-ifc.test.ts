@@ -65,12 +65,14 @@ describe('6b. IfcIndexedPolyCurve（IFC4 でよく使う芯の線）を読む', 
 });
 
 describe('6c・6d. 大きな IFC も速く開く', () => {
-  test('管 10,000 本・継手 9,999 個（Pset_CADMIX 無し）を 4 秒以内に開き、全部つながる', () => {
+  // 時間は、ほかの試験と同時に動いても揺れにくいよう、この試験が使った計算の時間（CPU の時間）で見る。
+  // 直す前は継手×管の端を全部比べていたので、約 14 秒かかっていた（直した後は 2 秒くらい）
+  test('管 10,000 本・継手 9,999 個（Pset_CADMIX 無し）を、計算の時間 6 秒以内で開き、全部つながる', () => {
     const text = zigzagIfc(10_000);
-    const t0 = performance.now();
+    const c0 = process.cpuUsage();
     const r = openIfc(enc(text), 'big.ifc');
-    const ms = performance.now() - t0;
+    const c = process.cpuUsage(c0);
     expect(r.report).toMatchObject({ segments: 10_000, fittings: 9_999, links: 19_998, unconnected: 0, lostFittings: 0 });
-    expect(ms).toBeLessThan(4000);
-  }, 60_000);
+    expect((c.user + c.system) / 1000).toBeLessThan(6000);
+  }, 120_000);
 });
