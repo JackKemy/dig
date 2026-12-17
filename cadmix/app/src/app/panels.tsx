@@ -101,11 +101,14 @@ const UNIT_OPTIONS = [
   { value: '1000', label: 'm（1単位 = 1000mm）' },
 ];
 const ENC_NAME = { 'utf-8': 'UTF-8', shift_jis: 'Shift_JIS', 'utf-16': 'UTF-16' } as const;
-const SKIP_NAME: Record<string, string> = { HATCH: 'ハッチ（塗りつぶし）', POINT: '点', IMAGE: '画像', MTEXT: '複数行の文字', VIEWPORT: 'ビューポート', '3DFACE': '3D の面', REGION: '領域', WIPEOUT: 'ワイプアウト' };
+const SKIP_NAME: Record<string, string> = { 塗りだけの形: '塗りつぶしだけの形（線の無い物）', HATCH: 'ハッチ（塗りつぶし）', POINT: '点', IMAGE: '画像', MTEXT: '複数行の文字', VIEWPORT: 'ビューポート', '3DFACE': '3D の面', REGION: '領域', WIPEOUT: 'ワイプアウト' };
 
-export function ImportDialog({ open, kind, fileName, report, units, onUnits, onCancel, onConfirm }: {
-  open: boolean; kind: 'DXF' | 'JWW'; fileName: string; report: ImportReport | null; units: string;
-  onUnits: (v: string) => void; onCancel: () => void; onConfirm: () => void;
+export function ImportDialog({ open, kind, fileName, report, units, onUnits, onPdf, onCancel, onConfirm }: {
+  open: boolean; kind: 'DXF' | 'JWW' | 'PDF'; fileName: string; report: ImportReport | null; units: string;
+  onUnits: (v: string) => void;
+  /** PDF の縮尺・ページを変えた時 */
+  onPdf?: (change: { scale?: number; page?: number }) => void;
+  onCancel: () => void; onConfirm: () => void;
 }) {
   const skipped = report ? Object.entries(report.skipped) : [];
   return (
@@ -119,18 +122,31 @@ export function ImportDialog({ open, kind, fileName, report, units, onUnits, onC
         <>
           <p>ファイル：{fileName}</p>
           <ul class="panel-note">
-            <li>文字コード：{ENC_NAME[report.encoding]}（{kind === 'DXF' ? `DXF の版 ${report.version}` : report.version}）</li>
+            {kind !== 'PDF' && <li>文字コード：{ENC_NAME[report.encoding]}（{kind === 'DXF' ? `DXF の版 ${report.version}` : report.version}）</li>}
             <li>読み込む図形：{report.added.toLocaleString('ja-JP')} 個（レイヤー {report.layers.length} 枚を新しく作ります）</li>
           </ul>
-          {kind === 'DXF' ? (
+          {kind === 'DXF' && (
             <>
               <Select label="単位" value={units} options={UNIT_OPTIONS} onChange={onUnits} />
               <p class="panel-note">いまは 1単位 = {report.unitsMm} mm として読みます。建物の大きさがおかしい時は、ここを変えてください。</p>
             </>
-          ) : (
-            <p class="panel-note">JWW は用紙の上の長さと縮尺から、実際の長さ（mm）に直して読みます。</p>
           )}
-          <p class="panel-note">読み込んだ図形は「下図_元のレイヤー名」に入り、ロックされます（配管を描く時に誤って動かさないため）。</p>
+          {kind === 'JWW' && <p class="panel-note">JWW は用紙の上の長さと縮尺から、実際の長さ（mm）に直して読みます。</p>}
+          {kind === 'PDF' && report.pdf && (
+            <>
+              <div class="print-opts">
+                <Select label="縮尺" value={String(report.pdf.scale)} options={SCALES.map((s) => ({ value: String(s), label: `1/${s}` }))} onChange={(v) => onPdf?.({ scale: Number(v) })} />
+                {report.pdf.pages > 1 && (
+                  <Select label="ページ" value={String(report.pdf.page)} options={Array.from({ length: report.pdf.pages }, (_, i) => ({ value: String(i + 1), label: `${i + 1} ページ目` }))} onChange={(v) => onPdf?.({ page: Number(v) })} />
+                )}
+              </div>
+              <p class="panel-note">
+                PDF は用紙の上の長さに縮尺をかけて、実際の長さ（mm）に直します。いまは 1pt（1/72 インチ）＝ {report.unitsMm.toFixed(2)} mm です。
+                図面に書いてある縮尺を選んでください（文字 {report.pdf.texts} 個も読みます）。
+              </p>
+            </>
+          )}
+          <p class="panel-note">読み込んだ図形は{kind === 'PDF' ? '「下図_PDF」' : '「下図_元のレイヤー名」'}に入り、ロックされます（配管を描く時に誤って動かさないため）。</p>
           {(skipped.length > 0 || report.truncated) && (
             <div class="notice notice--warning" role="note">
               <div>

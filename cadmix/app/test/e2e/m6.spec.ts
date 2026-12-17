@@ -3,6 +3,7 @@ import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { makePdf } from '../unit/helpers/pdf';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
@@ -201,4 +202,34 @@ test('IFC でないファイルを .ifc として開くと、理由を出す', a
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: /^開く/ }).click()]);
   await chooser.setFiles({ name: 'x.ifc', mimeType: 'application/x-step', buffer: Buffer.from('hello') });
   await expect(page.getByRole('alert').filter({ hasText: 'IFC のファイルではありません' })).toBeVisible();
+});
+
+test('PDF の建築図を、縮尺を選んで下図にする', async ({ page }) => {
+  const pdf = makePdf([
+    { content: '100 100 200 100 re S\n100 100 m 300 200 l S\nBT /F1 10 Tf 1 0 0 1 120 300 Tm <000100020003> Tj ET' },
+    { content: '0 0 m 100 0 l S', rotate: 90, box: [595, 842] },
+  ]);
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: /^下図を読み込む/ }).click()]);
+  await chooser.setFiles({ name: '事務所.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdf) });
+  const dlg = page.getByRole('dialog', { name: '下図を読み込む（PDF）' });
+  await expect(dlg).toContainText('読み込む図形：3 個');
+  await expect(dlg.getByLabel('縮尺')).toHaveValue('100');
+  await dlg.getByLabel('縮尺').selectOption('50');
+  await expect(dlg).toContainText('1pt（1/72 インチ）＝ 17.64 mm');
+  await dlg.getByLabel('ページ').selectOption('2');
+  await expect(dlg).toContainText('読み込む図形：1 個');
+  expect(await axe(page)).toEqual([]);
+  await shot(page, 'S05-pdf-underlay');
+  await dlg.getByLabel('ページ').selectOption('1');
+  await expect(dlg).toContainText('読み込む図形：3 個');
+  await dlg.getByRole('button', { name: '読み込む' }).click();
+  await expect(page.getByText('下図を読み込みました（図形 3 個）')).toBeVisible();
+  await page.getByRole('tab', { name: 'レイヤー' }).click();
+  await expect(page.getByRole('button', { name: '下図_PDF', exact: true })).toBeVisible();
+});
+
+test('壊れた PDF は理由を出す', async ({ page }) => {
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: /^下図を読み込む/ }).click()]);
+  await chooser.setFiles({ name: 'x.pdf', mimeType: 'application/pdf', buffer: Buffer.from('not a pdf') });
+  await expect(page.getByRole('alert').filter({ hasText: 'PDF のファイルではないか、壊れています' })).toBeVisible();
 });

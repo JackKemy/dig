@@ -7,15 +7,15 @@
 // - 読まない物（ハッチ・画像など）は数だけ知らせる。
 // レイヤー名は「下図_元の名前」にし、ロックする（配管を描く時に誤って触らないため）。
 // 「/」は多くの CAD でレイヤー名に使えないので「_」にした。
-import type { CadmixDocument, Entity, Layer, Vec2 } from '../core/types';
-import { entityProblem } from '../core/entities';
-import { newId } from '../core/ids';
-import { Draft } from '../core/draft';
+import type { CadmixDocument, Entity, Vec2 } from '../core/types';
+import { addUnderlay } from './underlay';
 
 export type DxfEncoding = 'utf-8' | 'shift_jis';
 export type ImportReport = {
   encoding: DxfEncoding | 'utf-16'; version: string; unitsMm: number;
   added: number; layers: string[]; skipped: Record<string, number>; truncated: boolean;
+  /** PDF の時だけ：ページの数・読んだページ・縮尺の分母・文字の数 */
+  pdf?: { pages: number; page: number; scale: number; texts: number };
 };
 
 const MAX_ENTITIES = 300_000;
@@ -391,41 +391,15 @@ export function importDxf(doc: CadmixDocument, bytes: Uint8Array, opts: { unitsM
   const { encoding, version, unitsMm, srcLayers, out: items, skipped, truncated } = readDxf(bytes, opts);
   const ctx = { skipped, truncated };
 
-  // レイヤーを作り、図形を入れる
-  const d = new Draft(doc);
-  const out = d.doc;
-  const prefix = opts.prefix ?? '下図_';
-  const layerIds = new Map<string, string>();
-  const created: string[] = [];
-  const layerFor = (src: string) => {
-    let id = layerIds.get(src);
-    if (id) return id;
-    const name = prefix + src;
-    const exist = out.layers.find((l) => l.name === name);
-    if (exist) id = exist.id;
-    else {
+  // レイヤーを作り、図形を入れる（PDF の下図と同じ流れ）
+  const u = addUnderlay(doc, items, {
+    prefix: opts.prefix ?? '下図_',
+    layerProps: (src) => {
       const s = srcLayers.get(src);
       const color = Math.abs(s?.color ?? 7) || 7;
-      const layer: Layer = {
-        id: newId(), name, color: color > 255 ? 7 : color,
-        lineType: s && KNOWN_LTYPES.has(s.ltype) ? s.ltype : 'CONTINUOUS',
-        visible: !(s && (s.color < 0 || s.frozen)), locked: true,
-      };
-      d.addLayer(layer);
-      created.push(name);
-      id = layer.id;
-    }
-    layerIds.set(src, id);
-    return id;
-  };
-  const sheetId = out.sheets[0]!.id;
-  let added = 0;
-  for (const { layer, e } of items) {
-    const ent = { ...e, id: newId(), layerId: '', sheetId } as Entity;
-    if (entityProblem(ent)) { ctx.skipped['長さ0などの形'] = (ctx.skipped['長さ0などの形'] ?? 0) + 1; continue; }
-    ent.layerId = layerFor(layer);
-    d.addEnt(ent);
-    added++;
-  }
-  return { doc: d.done(), report: { encoding, version, unitsMm, added, layers: created, skipped: ctx.skipped, truncated: ctx.truncated } };
+      return { color: color > 255 ? 7 : color, lineType: s && KNOWN_LTYPES.has(s.ltype) ? s.ltype : 'CONTINUOUS', visible: !(s && (s.color < 0 || s.frozen)) };
+    },
+  });
+  for (const [k, n] of Object.entries(u.skipped)) ctx.skipped[k] = (ctx.skipped[k] ?? 0) + n;
+  return { doc: u.doc, report: { encoding, version, unitsMm, added: u.added, layers: u.layers, skipped: ctx.skipped, truncated: ctx.truncated } };
 }

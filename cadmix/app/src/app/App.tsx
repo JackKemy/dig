@@ -55,7 +55,7 @@ const fmt = (n: number) => n.toLocaleString('ja-JP', { maximumFractionDigits: 1 
 const ENTITY_NAMES: Record<Entity['kind'], string> = { line: '線', circle: '円', arc: '円弧', polyline: '折れ線', text: '文字', dim: '寸法', adim: '角度の寸法', rdim: '半径・直径の寸法' };
 const DRAW_TOOLS: Tool[] = ['pipe', 'line', 'arc', 'polyline', 'circle', 'text', 'dim', 'slope', 'trim', 'extend'];
 const EDIT_TOOLS: Tool[] = ['move', 'copy', 'rotate'];
-type ImportKind = 'DXF' | 'JWW';
+type ImportKind = 'DXF' | 'JWW' | 'PDF';
 const FORMAT_NAME: Record<ExportFormat, string> = { 'dxf-r12': 'DXF R12', 'dxf-r2018': 'DXF R2018', jww: 'JWW', ifc4: 'IFC4', ifc2x3: 'IFC2x3' };
 const EXPORT_OPTIONS: { value: ExportFormat; label: string }[] = [
   { value: 'dxf-r12', label: 'DXF R12・Shift_JIS（Jw_cad など日本の CAD 向け）' },
@@ -407,6 +407,13 @@ export function App() {
       setImp({ name, kind, bytes, units, report: r.report, doc: r.doc });
     } catch (e) { toast('danger', `読み込めませんでした：${(e as Error).message}`); setImp(null); }
   };
+  const runPdfImport = async (name: string, bytes: Uint8Array, scale: number, page: number) => {
+    try {
+      const { importPdf } = await import('../formats/pdf-import'); // pdf.js は PDF を開く時にだけ読み込む
+      const r = await importPdf(doc, bytes, { scale, page });
+      setImp({ name, kind: 'PDF', bytes, units: 'auto', report: r.report, doc: r.doc });
+    } catch (e) { toast('danger', `読み込めませんでした：${(e as Error).message}`); setImp(null); }
+  };
   const onImportFile = async (e: Event) => {
     const input = e.currentTarget as HTMLInputElement;
     const f = input.files?.[0];
@@ -414,6 +421,7 @@ export function App() {
     if (!f) return;
     const bytes = new Uint8Array(await f.arrayBuffer());
     if (/\.jww$/i.test(f.name)) { runImport(f.name, 'JWW', bytes, 'auto'); return; }
+    if (/\.pdf$/i.test(f.name)) { void runPdfImport(f.name, bytes, 100, 1); return; }
     // CAD MIX が出した DXF なら、配管に戻すか下図にするかを聞く
     if (hasCadmixPipes(bytes)) { setRestoreAsk({ name: f.name, bytes }); return; }
     runImport(f.name, 'DXF', bytes, 'auto');
@@ -747,7 +755,7 @@ export function App() {
           <IconButton label="新しい図面" onClick={() => { setNewName(''); setDlgNew(true); }}><FilePlus size={18} /></IconButton>
           <IconButton label="開く" shortcut="Ctrl+O" onClick={() => void open()}><FolderOpen size={18} /></IconButton>
           <IconButton label="保存" shortcut="Ctrl+S" onClick={() => void save()}><Save size={18} /></IconButton>
-          <IconButton label="下図を読み込む（DXF・JWW）" onClick={() => importRef.current?.click()}><FileInput size={18} /></IconButton>
+          <IconButton label="下図を読み込む（DXF・JWW・PDF）" onClick={() => importRef.current?.click()}><FileInput size={18} /></IconButton>
           <IconButton label="書き出す（DXF・JWW・IFC）" onClick={() => setDlgExport(true)}><FileOutput size={18} /></IconButton>
           <IconButton label="印刷" onClick={() => setDlgPrint(true)}><Printer size={18} /></IconButton>
         </ToolGroup>
@@ -779,7 +787,7 @@ export function App() {
         </ToolGroup>
         <div class="shell__title"><strong>{doc.project.name}</strong>{hist.current.dirty ? '（未保存の変更あり）' : ''}</div>
       </Toolbar>
-      <input ref={importRef} type="file" accept=".dxf,.DXF,.jww,.JWW" hidden onChange={(e) => void onImportFile(e)} aria-label="下図にする DXF・JWW ファイル" />
+      <input ref={importRef} type="file" accept=".dxf,.DXF,.jww,.JWW,.pdf,.PDF" hidden onChange={(e) => void onImportFile(e)} aria-label="下図にする DXF・JWW・PDF ファイル" />
 
       <div class="shell__main">
         <div class="shell__canvas" data-tool={tool} data-panning={panning ? 'true' : undefined}>
@@ -800,7 +808,7 @@ export function App() {
             <div class="hint" role="note">
               <strong>はじめかた</strong>
               <ol>
-                <li>建築図があれば、上の「下図を読み込む」で DXF を読み込む</li>
+                <li>建築図があれば、上の「下図を読み込む」で DXF・JWW・PDF を読み込む</li>
                 <li>右の箱で系統・管径・材質を選び、作図領域をクリックして点を置く（45°・90°に自動でそろいます）</li>
                 <li>Enter か右クリックで終わり。曲がり角にエルボが入ります</li>
                 <li>「材料表」タブで数量を確認、上のボタンで DXF 書き出し・印刷</li>
@@ -919,7 +927,8 @@ export function App() {
       </Dialog>
 
       <ImportDialog open={!!imp} kind={imp?.kind ?? 'DXF'} fileName={imp?.name ?? ''} report={imp?.report ?? null} units={imp?.units ?? 'auto'}
-        onUnits={(u) => imp && runImport(imp.name, imp.kind, imp.bytes, u)} onCancel={() => setImp(null)} onConfirm={confirmImport} />
+        onUnits={(u) => imp && runImport(imp.name, imp.kind, imp.bytes, u)}
+        onPdf={(c) => imp?.report.pdf && void runPdfImport(imp.name, imp.bytes, c.scale ?? imp.report.pdf.scale, c.page ?? imp.report.pdf.page)} onCancel={() => setImp(null)} onConfirm={confirmImport} />
 
       <PrintDialog open={dlgPrint} doc={doc} onClose={() => setDlgPrint(false)}
         window={printWin}
