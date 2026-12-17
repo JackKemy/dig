@@ -86,3 +86,37 @@ export function snapCandidates(doc: CadmixDocument): Vec2[] {
   }
   return out.map((p) => ({ x: p.x, y: p.y }));
 }
+
+/**
+ * 見えている図形と管の線分を、升目（バケツ）に分けておく。カーソルの近くの線だけを速く探すため
+ * （下図5万本の上でも、交点・垂線の吸着が重くならないように）
+ */
+export function segmentIndex(doc: CadmixDocument): { near(p: Vec2, r: number): [Vec2, Vec2][] } {
+  const all: [Vec2, Vec2][] = [];
+  const visible = (id: string) => layerOf(doc, id)?.visible ?? false;
+  for (const e of Object.values(doc.mep)) if (e.kind === 'segment' && visible(e.id)) all.push([{ x: e.start.x, y: e.start.y }, { x: e.end.x, y: e.end.y }]);
+  for (const e of Object.values(doc.entities)) if (visible(e.id)) all.push(...entitySegments(e));
+  if (!all.length) return { near: () => [] };
+  const box = boxOf(all.flat());
+  const span = Math.max(box.maxX - box.minX, box.maxY - box.minY, 1);
+  const cell = Math.max(span / Math.max(1, Math.sqrt(all.length)), 1);
+  const buckets = new Map<string, number[]>();
+  const key = (i: number, j: number) => `${i},${j}`;
+  all.forEach(([a, b], n) => {
+    const i0 = Math.floor((Math.min(a.x, b.x) - box.minX) / cell), i1 = Math.floor((Math.max(a.x, b.x) - box.minX) / cell);
+    const j0 = Math.floor((Math.min(a.y, b.y) - box.minY) / cell), j1 = Math.floor((Math.max(a.y, b.y) - box.minY) / cell);
+    if ((i1 - i0 + 1) * (j1 - j0 + 1) > 4096) { (buckets.get('big') ?? buckets.set('big', []).get('big')!).push(n); return; }
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = key(i, j); (buckets.get(k) ?? buckets.set(k, []).get(k)!).push(n); }
+  });
+  return {
+    near(p: Vec2, r: number) {
+      const seen = new Set<number>(buckets.get('big') ?? []);
+      const i0 = Math.floor((p.x - r - box.minX) / cell), i1 = Math.floor((p.x + r - box.minX) / cell);
+      const j0 = Math.floor((p.y - r - box.minY) / cell), j1 = Math.floor((p.y + r - box.minY) / cell);
+      if ((i1 - i0 + 1) * (j1 - j0 + 1) <= 4096) {
+        for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (const n of buckets.get(key(i, j)) ?? []) seen.add(n);
+      } else all.forEach((_, n) => seen.add(n));
+      return [...seen].map((n) => all[n]!).filter(([a, b]) => distToSegment(p, a, b) <= r);
+    },
+  };
+}

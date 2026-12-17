@@ -17,7 +17,7 @@ import { checkCorner, routePipe, setProps, withZ, RouteError, type PropChange, t
 import { computeTakeoff } from '../core/takeoff';
 import { checkConnections } from '../core/check';
 import { takeoffXlsx } from '../formats/xlsx';
-import { pickAt, rectSelect, snapCandidates } from '../core/pick';
+import { pickAt, rectSelect, segmentIndex, snapCandidates } from '../core/pick';
 import { changeLayer, drawLayerId, entityBox, setText } from '../core/entities';
 import { addLayer, setLayer } from '../core/layers';
 import { deleteElements } from '../core/edit';
@@ -35,7 +35,7 @@ import { exportLosses, type ExportFormat } from '../formats/losses';
 import { takeoffCsv } from '../formats/csv';
 import { drawOverlay, drawStatic, readColors } from '../render/draw';
 import { fitView, screenToWorld, zoomAt, type Bounds, type View } from '../render/view';
-import { parseCoord, parseHeight, snapPoint, snapToPoints, snapToSegment } from './input';
+import { parseCoord, parseHeight, snapIntersection, snapPerpendicular, snapPoint, snapToPoints, snapToSegment } from './input';
 import { download, openCadmix, saveCadmix, type Handle } from './files';
 import { clickPoint, enterNumber, enterText, ghostFor, promptFor, usesRubber, TOOL_NAMES, type StepResult, type Tool, type ToolCtx } from './tools';
 import { clearDraft, loadDraft, saveDraft, type Draft } from './autosave';
@@ -467,13 +467,24 @@ export function App() {
 
   // ---------- マウス ----------
   const snapPts = useMemo(() => snapCandidates(doc), [doc]);
+  const segIdx = useMemo(() => segmentIndex(doc), [doc]);
+  const snapKind = useRef<string | null>(null);
   const local = (e: MouseEvent) => { const r = canvasRef.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   const snapAt = (screen: Vec2): Vec2 => {
     const v = view!;
     const raw = screenToWorld(v, screen);
+    snapKind.current = null;
     const onPt = snapToPoints(raw, pts, 10 / v.scale) ?? snapToPoints(raw, snapPts, 10 / v.scale);
-    if (onPt) return onPt;
+    if (onPt) { snapKind.current = '点'; return onPt; }
     const last = EDIT_TOOLS.includes(tool) ? pts[0] : pts[pts.length - 1];
+    // 交点・垂線（カーソルの近くの線だけで探す）
+    const nearSegs = segIdx.near(raw, 10 / v.scale);
+    const x = snapIntersection(raw, nearSegs, 10 / v.scale);
+    if (x) { snapKind.current = '交点'; return x; }
+    if (last) {
+      const perp = snapPerpendicular(raw, last, nearSegs, 10 / v.scale);
+      if (perp) { snapKind.current = '垂線'; return perp; }
+    }
     const useAngle = snapAngle && tool !== 'circle' && tool !== 'text';
     const q = snapPoint(raw, { grid: snapGrid ? GRID : undefined, last: useAngle ? last : undefined, angleStep: 45 });
     if (tool === 'pipe') {
@@ -791,6 +802,7 @@ export function App() {
         {tool !== 'select' && pts.length > 0 && cursor && (
           <span class="num">長さ {fmt(Math.hypot(cursor.x - pts[pts.length - 1]!.x, cursor.y - pts[pts.length - 1]!.y))} mm</span>
         )}
+        {tool !== 'select' && cursor && snapKind.current && <span>吸着：{snapKind.current}</span>}
         <button type="button" aria-pressed={snapAngle ? 'true' : 'false'} onClick={() => setSnapAngle(!snapAngle)}>角度 45°（F8）</button>
         <button type="button" aria-pressed={snapGrid ? 'true' : 'false'} onClick={() => setSnapGrid(!snapGrid)}>グリッド {GRID}mm（F9）</button>
         <span class="spacer" />

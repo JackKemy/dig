@@ -87,3 +87,52 @@ export function snapToSegment(raw: Vec2, snapped: Vec2, last: Vec2 | undefined, 
   return { x: clean(a.x + t * (b.x - a.x)), y: clean(a.y + t * (b.y - a.y)) };
 }
 const e2 = (a: Vec2, b: Vec2) => (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+
+/** 2本の線分の交点（両方の線分の上にある時だけ） */
+function segCross(a: Vec2, b: Vec2, c: Vec2, d: Vec2): Vec2 | null {
+  const r = { x: b.x - a.x, y: b.y - a.y }, s = { x: d.x - c.x, y: d.y - c.y };
+  const den = r.x * s.y - r.y * s.x;
+  if (Math.abs(den) < 1e-12) return null;
+  const t = ((c.x - a.x) * s.y - (c.y - a.y) * s.x) / den;
+  const u = ((c.x - a.x) * r.y - (c.y - a.y) * r.x) / den;
+  const E = 1e-9;
+  if (t < -E || t > 1 + E || u < -E || u > 1 + E) return null;
+  return { x: a.x + t * r.x, y: a.y + t * r.y };
+}
+
+/** 近く（tol 以内）にある線どうしの交点で、一番近い物に吸着する */
+export function snapIntersection(raw: Vec2, segs: [Vec2, Vec2][], tol: number): Vec2 | null {
+  const near = segs.filter(([a, b]) => distSeg(raw, a, b) <= tol);
+  let best: Vec2 | null = null, bd = tol;
+  for (let i = 0; i < near.length; i++) {
+    for (let j = i + 1; j < near.length; j++) {
+      const p = segCross(near[i]![0], near[i]![1], near[j]![0], near[j]![1]);
+      if (!p) continue;
+      const d = Math.hypot(p.x - raw.x, p.y - raw.y);
+      if (d <= bd) { best = p; bd = d; }
+    }
+  }
+  return best && { x: clean(best.x), y: clean(best.y) };
+}
+
+/** 前の点から線へ下ろした垂線の足に吸着する（足が線の上にあり、カーソルから tol 以内の時） */
+export function snapPerpendicular(raw: Vec2, last: Vec2, segs: [Vec2, Vec2][], tol: number): Vec2 | null {
+  let best: Vec2 | null = null, bd = tol;
+  for (const [a, b] of segs) {
+    const L2 = e2(a, b);
+    if (!L2) continue;
+    const t = ((last.x - a.x) * (b.x - a.x) + (last.y - a.y) * (b.y - a.y)) / L2;
+    if (t < 0 || t > 1) continue;
+    const f = { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) };
+    if (Math.hypot(f.x - last.x, f.y - last.y) < 1e-9) continue; // 前の点が線の上
+    const d = Math.hypot(f.x - raw.x, f.y - raw.y);
+    if (d <= bd) { best = f; bd = d; }
+  }
+  return best && { x: clean(best.x), y: clean(best.y) };
+}
+
+function distSeg(p: Vec2, a: Vec2, b: Vec2): number {
+  const L2 = e2(a, b);
+  const t = L2 ? Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / L2)) : 0;
+  return Math.hypot(p.x - (a.x + t * (b.x - a.x)), p.y - (a.y + t * (b.y - a.y)));
+}
