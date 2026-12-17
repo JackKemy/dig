@@ -379,6 +379,8 @@ export function App() {
         r.guessedSystem ? `系統が分からず排水にした物 ${r.guessedSystem} 個` : '',
         r.missingTypes ? `型の情報が見つからず、型なしで読んだ物 ${r.missingTypes} 個` : '',
         other ? `管でない設備などで入れなかった物 ${other} 個` : '',
+        r.notKept.units ? `うち ${r.notKept.units} 個は、長さの単位が mm でないため保管できませんでした` : '',
+        r.notKept.angles ? `うち ${r.notKept.angles} 個は、角度を「度」で書いた値を持つため保管できませんでした` : '',
       ].filter(Boolean);
       const kept = Object.values(r.kept).reduce((a, b) => a + b, 0);
       const back = r.schema === 'IFC4' ? 'IFC4 で書き出すと戻ります' : r.schema === 'IFC2X3' ? 'IFC2x3 で書き出すと戻ります' : '.cadmix で保存すると残ります';

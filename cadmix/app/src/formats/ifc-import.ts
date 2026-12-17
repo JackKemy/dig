@@ -173,6 +173,8 @@ export type IfcRestoreReport = {
   missingTypes: number;
   /** 配管にしないで保管した物（壁・床・部屋・ダクトなど）の種類ごとの数。IFC で書き出すと戻る */
   kept: Record<string, number>;
+  /** 保管しなかった理由ごとの数（skipped の中にも入っている）。units：長さが mm でない。angles：角度が「度」などで、角度の値を持つ物 */
+  notKept: { units: number; angles: number };
 };
 
 const SEG_TYPES = new Set(['IFCPIPESEGMENT', 'IFCFLOWSEGMENT']);
@@ -216,7 +218,7 @@ export function openIfc(bytes: Uint8Array, fileName: string): { doc: CadmixDocum
   const schema = (/FILE_SCHEMA\s*\(\s*\(\s*'([^']*)'/i.exec(text)?.[1] ?? '').toUpperCase();
   if (!schema.startsWith('IFC')) throw new Error(`IFC ではありません（${schema || '形式の名前がありません'}）`);
   const m = readStep(text);
-  const report: IfcRestoreReport = { schema, segments: 0, fittings: 0, links: 0, unconnected: 0, lostFittings: 0, guessedSystem: 0, skipped: {}, missingTypes: 0, kept: {} };
+  const report: IfcRestoreReport = { schema, segments: 0, fittings: 0, links: 0, unconnected: 0, lostFittings: 0, guessedSystem: 0, skipped: {}, missingTypes: 0, kept: {}, notKept: { units: 0, angles: 0 } };
   const skip = (why: string) => { report.skipped[why] = (report.skipped[why] ?? 0) + 1; };
 
   const ent = (v: StepValue | undefined): StepEntity | undefined => (v && typeof v === 'object' && 'ref' in v ? m.get(v.ref) : undefined);

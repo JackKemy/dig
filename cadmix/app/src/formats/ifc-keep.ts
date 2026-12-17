@@ -131,7 +131,14 @@ function fileKey(text: string): string {
 }
 
 // ---------------- 開く時 ----------------
-export type IfcKeepReport = { kept: Record<string, number>; skipped: Record<string, number> };
+export type IfcKeepReport = {
+  kept: Record<string, number>; skipped: Record<string, number>;
+  /** 保管しなかった理由ごとの数（skipped の中にも数える）。units：長さが mm でない。angles：角度が「度」などで、角度の値を持つ物 */
+  notKept: { units: number; angles: number };
+};
+
+/** 角度の値を持つ物（角度の単位がラジアンでない時、ラジアンで書く CAD MIX の IFC に移すと意味が変わる） */
+const ANGLE_VALUE = /^IFC(?:REVOLVEDAREASOLID|REVOLVEDAREASOLIDTAPERED)\(|IFC(?:COMPOUND)?PLANEANGLEMEASURE\(|^IFCTRIMMEDCURVE\(.*IFCPARAMETERVALUE\(/;
 
 /**
  * 配管にしなかった物を保管する。used：配管・継手にした物の #番号。lengthMm：長さの単位の mm への倍率。
@@ -161,7 +168,7 @@ export function keepIfcProducts(d: Draft, text: string, m: Map<number, StepEntit
   const { kept, skipped } = o.report;
   const refuse = (type: string) => { if (!o.countedByType(type)) skipped[type] = (skipped[type] ?? 0) + 1; };
 
-  // 位置がずれるので、長さが mm・角度がラジアンでない時は保管しない
+  // 長さが mm でない時は、位置がずれるので保管しない。角度がラジアンでない時は、角度の値を持つ物だけ保管しない（下で見る）
   const project = [...m.values()].find((e) => e.type === 'IFCPROJECT');
   const unitIds = refList(m.get(refList(project?.args[8])[0] ?? -1)?.args[0]);
   const angleOk = unitIds.every((u) => {
@@ -170,7 +177,7 @@ export function keepIfcProducts(d: Draft, text: string, m: Map<number, StepEntit
     if (!e || !isAngle) return true;
     return e.type === 'IFCSIUNIT' && (e.args[3] as { enum?: string } | null)?.enum === 'RADIAN';
   });
-  if (o.lengthMm !== 1 || !angleOk) { for (const id of candidates) refuse(m.get(id)!.type); return; }
+  if (o.lengthMm !== 1) { for (const id of candidates) refuse(m.get(id)!.type); o.report.notKept.units += candidates.size; return; }
 
   // 逆向きの関係の索引
   const relatedRels = new Map<number, number[]>(), relatingRels = new Map<number, number[]>(), styled = new Map<number, number[]>();
@@ -241,6 +248,7 @@ export function keepIfcProducts(d: Draft, text: string, m: Map<number, StepEntit
     // 色：形のどれかを指す IfcStyledItem
     if (!bad) for (const id of [...set]) for (const s of styled.get(id) ?? []) walk(s);
     if (bad) { refuse(rootType); continue; }
+    if (!angleOk && [...set].some((id) => ANGLE_VALUE.test(bodies.get(id)!))) { refuse(rootType); o.report.notKept.angles++; continue; }
     const lines: string[] = [];
     for (const id of [...set].sort((a, b) => a - b)) {
       const e = m.get(id)!;

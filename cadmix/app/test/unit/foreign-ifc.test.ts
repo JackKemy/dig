@@ -34,7 +34,7 @@ const check = (text: string): Check => {
  * CAD MIX の IFC に、ほかのソフトが書いたような物を足す：壁2枚（同じ型・材料・押し出した四角・色）、部屋1つ、
  * IFC4 ならダクト1本。壁と部屋は元の階に入れる（壁は階の中の置き場所の入れ子、部屋は階にまとめる）
  */
-function withBuilding(schema: IfcSchema, opts: { duct?: boolean; metre?: boolean; movedStorey?: boolean } = {}): string {
+function withBuilding(schema: IfcSchema, opts: { duct?: boolean; metre?: boolean; movedStorey?: boolean; degree?: boolean; angleProp?: boolean } = {}): string {
   const base = exportIfc(toiletDrain(), { schema, now: NOW });
   const m = readStep(base);
   const idOf = (type: string) => [...m].find(([, e]) => e.type === type)![0];
@@ -84,12 +84,23 @@ function withBuilding(schema: IfcSchema, opts: { duct?: boolean; metre?: boolean
   const prop = E("IFCPROPERTYSINGLEVALUE('FireRating',$,IFCLABEL('1h'),$)");
   const pset = E(`IFCPROPERTYSET('3KeepPset1000000000000',#${oh},'Pset_WallCommon',$,(${prop}))`);
   E(`IFCRELDEFINESBYPROPERTIES('3KeepRelPset1000000000',#${oh},$,$,(${wall1}),${pset})`);
+  if (opts.angleProp) {
+    // 角度の値（傾き）を持つ属性：角度の単位が「度」の時、ラジアンの CAD MIX の IFC にそのまま書くと値の意味が変わる
+    const slope = E("IFCPROPERTYSINGLEVALUE('Slope',$,IFCPLANEANGLEMEASURE(30.),$)");
+    const ps2 = E(`IFCPROPERTYSET('3KeepPset2000000000000',#${oh},'Pset_Slope',$,(${slope}))`);
+    E(`IFCRELDEFINESBYPROPERTIES('3KeepRelPset2000000000',#${oh},$,$,(${wall2}),${ps2})`);
+  }
   const wtype = E(`IFCWALLTYPE('3KeepWallType100000000',#${oh},'RC200',$,$,$,$,$,$,.STANDARD.)`);
   E(`IFCRELDEFINESBYTYPE('3KeepRelType1000000000',#${oh},$,$,(${wall1},${wall2}),${wtype})`);
   const mat = E(ifc4 ? "IFCMATERIAL('Concrete',$,$)" : "IFCMATERIAL('Concrete')");
   E(`IFCRELASSOCIATESMATERIAL('3KeepRelMat10000000000',#${oh},$,$,(${wall1},${wall2}),${mat})`);
   let text = base.replace(/\nENDSEC;\nEND-ISO-10303-21;/, `\n${L.join('\n')}\nENDSEC;\nEND-ISO-10303-21;`);
   if (opts.movedStorey) text = text.replace(new RegExp(`(#${storey}=IFCBUILDINGSTOREY\\('[^']*',#\\d+,'[^']*',\\$,\\$,)#\\d+`), '$1#89994');
+  if (opts.degree) {
+    // Revit などの書き方：角度の単位を「度」（ラジアンからの換算）にする
+    text = text.replace('IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.)', 'IFCCONVERSIONBASEDUNIT(#89981,.PLANEANGLEUNIT.,\'DEGREE\',#89983)')
+      .replace(/\nENDSEC;\nEND-ISO-10303-21;/, "\n#89981=IFCDIMENSIONALEXPONENTS(0,0,0,0,0,0,0);\n#89982=IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.);\n#89983=IFCMEASUREWITHUNIT(IFCPLANEANGLEMEASURE(0.0174532925199433),#89982);\nENDSEC;\nEND-ISO-10303-21;");
+  }
   if (opts.metre) text = text.replace('IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.)', 'IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.)');
   return text;
 }
@@ -125,6 +136,32 @@ describe('IFC を開く時に保管する', () => {
     expect(r.doc.foreign ?? []).toEqual([]);
     expect(r.report.kept).toEqual({});
     expect(r.report.skipped).toMatchObject({ IFCWALL: 2, IFCSPACE: 1 });
+    expect(r.report.notKept).toEqual({ units: 3, angles: 0 });
+  });
+
+  test('角度の単位が「度」の IFC（Revit の書き方）でも、角度の値を持たない壁・部屋は保管して、書き戻せる', () => {
+    const r = openIfc(enc(withBuilding('IFC4', { degree: true })), 'revit.ifc');
+    expect(r.report.kept).toEqual({ IFCWALL: 2, IFCSPACE: 1 });
+    expect(r.report.notKept).toEqual({ units: 0, angles: 0 });
+    const out = exportIfc(r.doc, { schema: 'IFC4', now: NOW });
+    expect(out.match(/IFCWALL\('/g)?.length).toBe(2);
+    if (hasIfcos) {
+      const c = check(out);
+      expect(c.errors).toEqual([]);
+      expect(c.other_shape_errors).toEqual([]);
+    }
+  }, 30_000);
+
+  test('角度の単位が「度」の IFC で、角度の値を持つ物だけは保管せず、理由の数を知らせる', () => {
+    const r = openIfc(enc(withBuilding('IFC4', { degree: true, angleProp: true })), 'revit.ifc');
+    expect(r.report.kept).toEqual({ IFCWALL: 1, IFCSPACE: 1 });
+    expect(r.report.notKept).toEqual({ units: 0, angles: 1 });
+    expect(r.report.skipped).toMatchObject({ IFCWALL: 1 });
+  });
+
+  test('角度の単位がラジアンなら、角度の値を持つ物も保管する', () => {
+    const r = openIfc(enc(withBuilding('IFC4', { angleProp: true })), 'a.ifc');
+    expect(r.report.kept).toEqual({ IFCWALL: 2, IFCSPACE: 1 });
   });
 });
 
