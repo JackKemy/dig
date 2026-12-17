@@ -304,10 +304,10 @@
       "partial": 10,
       "no": 2
     },
-    "acceptance": "見本の IFC4・IFC2x3 が IfcOpenShell の検査で問題0。Jw_cad 10.03.8 で JWW を開き・直し・保存し直しても、図形はずれ 0 mm で戻る（replica/m5-roundtrip.md）",
+    "acceptance": "見本の IFC4・IFC2x3 が IfcOpenShell の検査で問題0。無料の確認ソフト FZKViewer でも管・継手・属性つきで見えた。Jw_cad 10.03.8 で JWW を開き・直し・保存し直しても、図形はずれ 0 mm で戻る（replica/m5-roundtrip.md）",
     "postponed": "折れ線・円弧のトリミング、円弧・折れ線を描く道具、器具の配置、出口の印、継手の口の向き、継手の差し込み分の差し引き、DXF R2000、IFC の読み込み、JWW から配管に戻すこと",
     "owner_to_confirm": "排水の最小勾配の表（SHASE-S206 の目安）、継手の呼び方（チーズ・Y管・レジューサ）、枝の高さを管の中心でそろえる決まり。M4：Jw_cad で JWW が開けるか、レブロビューアで IFC が配管として見えるか、AutoCAD で DXF R2018 が開けるか",
-    "not_verified": "AutoCAD で R2018 を開く確認（Autodesk のサインインが要る）、IFC が配管として見えるか（Rebro 本体か、オーナーが確認ソフトを動かす許可が要る）、本物の建築図 DXF の読み込み、実際のプリンタでの縮尺、本物の Excel で xlsx を開く確認",
-    "next": "M5 の残り：AutoCAD（DWG TrueView）と IFC の見え方の確認（オーナーの手が要る）。そのあと M6"
+    "not_verified": "AutoCAD で R2018 を開く確認（Autodesk のサインインが要る）、Rebro 本体で IFC を読む確認（Rebro が要る）、本物の建築図 DXF の読み込み、実際のプリンタでの縮尺、本物の Excel で xlsx を開く確認",
+    "next": "M5 の残り：AutoCAD（DWG TrueView）と Rebro 本体での確認（オーナーの手が要る）。そのあと M6"
   }
 }
