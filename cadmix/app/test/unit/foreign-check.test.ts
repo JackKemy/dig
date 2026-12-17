@@ -55,4 +55,18 @@ describe('foreign の形の検査', () => {
     for (const bad of bads) expect(reasons([jww(bad)]), JSON.stringify(bad)).toContain('相手の CAD の情報の形が違います');
     expect(reasons([jww({ images: [{ name: 'a.bmp', data: 'QUJD' }] })])).toBe('');
   });
+
+  test('JWW の大きな画像（10 MB を超える BMP）を入れた .cadmix も、もう一度開ける', () => {
+    const data = Buffer.alloc(10_500_000, 7).toString('base64');
+    const doc = withForeign([jww({ type: '画像', cls: 'CDataMoji', images: [{ name: '%temp%a.bmp', data }] })]);
+    const back = parseDocument(serializeDocument(doc));
+    expect((back.foreign![0] as { images: { data: string }[] }).images[0]!.data.length).toBe(data.length);
+  });
+
+  test('base64 でない文字や、長さが 4 の倍数でない値は断る', () => {
+    expect(reasons([jww({ data: 'AAA' })])).not.toBe('');
+    expect(reasons([jww({ data: 'AA=A' })])).not.toBe('');
+    expect(reasons([jww({ data: 'AAAA====' })])).not.toBe('');
+    expect(reasons([jww({ data: 'AAAAAAAAAAAAAAAAAAAAAAAAAAA=' })])).toBe('');
+  });
 });

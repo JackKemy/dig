@@ -60,7 +60,9 @@ export function validateDocument(d: CadmixDocument): string[] {
   return out;
 }
 
-const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+// 繰り返しの組（(?:...{4})*）を使う形は、長い文字（約 800 万字＝6 MB の画像）でブラウザの呼び出しの深さを超えて止まるので、
+// 長さが 4 の倍数か・使える文字か・= は最後の 2 つまでか、を別々に見る
+const BASE64 = { test: (s: string) => s.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(s) };
 const isInt = (v: unknown, lo: number, hi: number) => Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi;
 const JWW_CLASSES = new Set(['CDataTen', 'CDataSolid', 'CDataMoji']);
 
