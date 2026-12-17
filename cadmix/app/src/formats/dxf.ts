@@ -5,7 +5,8 @@
 // 管の横に「記号 管径」の文字を入れる（おまけ情報 kind=label。戻す時は読まない）。
 // 高さは LINE の座標ではなくおまけ情報（z=…）に入れる（2DのCADで高さが入った線が扱いにくくなるのを避けるため）。
 // 下図として読んだ時に保管した相手の CAD の情報（doc.foreign）も戻す：図形は新しい目印と持ち主を付けて、
-// ほかのアプリのおまけ情報は持ち主の図形の後ろに。R12 には点と 3D 面だけを書く（ハッチなどは R12 に無い）。
+// ほかのアプリのおまけ情報は持ち主の図形の後ろに。保管した図形は管・線より先に書く（塗りが上に重ならないように）。
+// R12 には点と 3D 面だけを書く（ハッチなどは R12 に無い）。おまけ情報の中の目印（1005）は何も指さなくなるので外す。
 import Encoding from 'encoding-japanese';
 import type { CadmixDocument, Entity, Fitting, ForeignCodes, PipeSegment, Vec2 } from '../core/types';
 import { LINE_TYPES, OD_MM, SYSTEM_DEFS } from '../core/catalog';
@@ -47,13 +48,14 @@ interface Sink {
 }
 
 /** 保管した情報に出てくる、ほかのアプリの名前（APPID 表に足す） */
+/** DXF のアプリ名は大文字小文字を区別しないので、大文字にして重なりを見る（最初に出てきた書き方で書く）。CADMIX・ACAD は自分で書くので外す */
 function foreignApps(doc: CadmixDocument): string[] {
-  const apps = new Set<string>();
-  for (const f of doc.foreign ?? []) for (const [c, v] of f.codes) if (c === 1001) apps.add(v.trim());
-  apps.delete('CADMIX'); apps.delete('ACAD');
-  return [...apps].filter(Boolean);
+  const apps = new Map<string, string>([['CADMIX', ''], ['ACAD', '']]);
+  for (const f of doc.foreign ?? []) if (f.source === 'dxf') for (const [c, v] of f.codes) if (c === 1001 && v.trim() && !apps.has(v.trim().toUpperCase())) apps.set(v.trim().toUpperCase(), v.trim());
+  return [...apps.values()].filter(Boolean);
 }
-const writeCodes = (w: Writer, codes: ForeignCodes | undefined) => { for (const [c, v] of codes ?? []) w.g(c, v); };
+/** 保管した組を書く。1005（ほかの図形の目印）は、書き出すと目印が付け直されて何も指さなくなるので外す */
+const writeCodes = (w: Writer, codes: ForeignCodes | undefined) => { for (const [c, v] of codes ?? []) if (c !== 1005) w.g(c, v); };
 
 const deg = (r: number) => (r * 180) / Math.PI;
 
@@ -65,6 +67,9 @@ function emitDrawing(doc: CadmixDocument, k: Sink) {
   const segs = Object.values(doc.mep).filter((e): e is PipeSegment => e.kind === 'segment');
   const fits = Object.values(doc.mep).filter((e): e is Fitting => e.kind === 'fitting');
   const h = PAPER_TEXT_MM * scale;
+  const layerName = (id: string) => doc.layers.find((l) => l.id === id)?.name ?? '0';
+  // 保管した相手の CAD の図形（塗りつぶしのハッチなど）を一番先に書く。後に書くと、ほかの CAD で管や線の上に塗りが重なって隠すため
+  for (const f of doc.foreign ?? []) if (f.kind === 'entity') k.foreign(f.type, layerName(f.layerId), f.codes);
   for (const s of segs) {
     const layer = layerOf(s.systemId).name;
     const def = SYSTEM_DEFS[sysOf(s.systemId).kind];
@@ -93,7 +98,6 @@ function emitDrawing(doc: CadmixDocument, k: Sink) {
     k.xdata([`kind=fitting`, `id=${f.id}`, `type=${f.type}`, `system=${sysOf(f.systemId).kind}`, `size=${f.sizes.join('x')}`, `material=${f.material}`, `z=${n(f.at.z)}`]);
   }
   // 一般の図形（線・円・文字・寸法）。寸法は、ほかのCADで崩れないよう線と文字に分けて書く
-  const layerName = (id: string) => doc.layers.find((l) => l.id === id)?.name ?? '0';
   // ほかのアプリのおまけ情報（持ち主の図形ごと）
   const xdataOf = new Map<string, ForeignCodes>();
   for (const f of doc.foreign ?? []) if (f.kind === 'xdata') xdataOf.set(f.ownerId, [...(xdataOf.get(f.ownerId) ?? []), ...f.codes]);
@@ -115,11 +119,12 @@ function emitDrawing(doc: CadmixDocument, k: Sink) {
     }
   };
   Object.values(doc.entities).forEach(writeEnt);
-  for (const f of doc.foreign ?? []) if (f.kind === 'entity') k.foreign(f.type, layerName(f.layerId), f.codes);
 }
 
 /** R12 に書ける保管図形 */
-const R12_FOREIGN = new Set(['POINT', '3DFACE']);
+export const R12_FOREIGN = new Set(['POINT', '3DFACE']);
+/** R12 に書く、保管図形の組（R12 に無い組：100 の区切り・太さ・色の番号以外の色などは外す） */
+export const r12ForeignCodes = (codes: ForeignCodes): ForeignCodes => codes.filter(([c]) => c < 100 || (c >= 210 && c <= 230) || c >= 1000);
 /** R2018 で、図形に共通の組（AcDbEntity の区切りに入る物） */
 const COMMON_CODES = new Set([48, 60, 62, 370, 420, 430, 440]);
 const SUBCLASS: Record<string, string> = { POINT: 'AcDbPoint', '3DFACE': 'AcDbFace', HATCH: 'AcDbHatch', RAY: 'AcDbRay', XLINE: 'AcDbXline' };
@@ -207,9 +212,8 @@ function exportR12(doc: CadmixDocument): string {
     xdata: xdataTo(w),
     foreign: (type, L, codes) => {
       if (!R12_FOREIGN.has(type)) return;
-      // R12 に無い組（100 の区切り・太さ・色の番号以外の色など）は外す
       w.g(0, type).g(8, L);
-      writeCodes(w, codes.filter(([c]) => c < 100 || (c >= 210 && c <= 230) || c >= 1000));
+      writeCodes(w, r12ForeignCodes(codes));
     },
   });
   w.g(0, 'ENDSEC');

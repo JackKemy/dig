@@ -4,7 +4,7 @@ import { Button } from '../ui/components/Button';
 import { Checkbox, Select, TextField } from '../ui/components/Field';
 import { Panel } from '../ui/components/Layout';
 import { LayerList, type LayerItem } from '../ui/components/Data';
-import { Dialog } from '../ui/components/Overlay';
+import { Dialog, useToast } from '../ui/components/Overlay';
 import type { CadmixDocument, Layer, Sheet } from '../core/types';
 import { ACI_COLORS, LINE_TYPES } from '../core/catalog';
 import { PAPERS, SCALES } from '../core/sheets';
@@ -12,6 +12,9 @@ import { keptOnLayer } from '../core/layers';
 import type { ImportReport } from '../formats/dxf-import';
 import { PAPER_MM, sheetToSvg, sheetsToPages } from '../formats/print';
 import type { PrintPage } from './printing';
+import { PNG_DPIS, pngFileName, pngSize } from '../formats/png';
+import { svgToPng } from './image';
+import { download } from './files';
 import type { Box } from '../core/geom';
 
 const SYS_TOKEN: Record<string, string> = {
@@ -19,6 +22,16 @@ const SYS_TOKEN: Record<string, string> = {
   vent: 'var(--color-canvas-sys-vent)', rain: 'var(--color-canvas-sys-rain)',
 };
 const isUnderlay = (name: string) => name === '下図' || name.startsWith('下図_');
+
+/** IFC を開いた時に保管した物の呼び名（IFC の型の名前も添える） */
+const IFC_NAME: Record<string, string> = Object.fromEntries(Object.entries({
+  IFCWALL: ['壁', 'IfcWall'], IFCWALLSTANDARDCASE: ['壁', 'IfcWallStandardCase'], IFCSLAB: ['床・屋根の板', 'IfcSlab'], IFCBEAM: ['梁', 'IfcBeam'],
+  IFCCOLUMN: ['柱', 'IfcColumn'], IFCDOOR: ['戸', 'IfcDoor'], IFCWINDOW: ['窓', 'IfcWindow'], IFCSPACE: ['部屋', 'IfcSpace'], IFCROOF: ['屋根', 'IfcRoof'],
+  IFCSTAIR: ['階段', 'IfcStair'], IFCRAILING: ['手すり', 'IfcRailing'], IFCCOVERING: ['仕上げ', 'IfcCovering'], IFCFURNISHINGELEMENT: ['家具', 'IfcFurnishingElement'],
+  IFCBUILDINGELEMENTPROXY: ['そのほかの物', 'IfcBuildingElementProxy'], IFCDUCTSEGMENT: ['ダクト', 'IfcDuctSegment'], IFCDUCTFITTING: ['ダクトの継手', 'IfcDuctFitting'],
+  IFCAIRTERMINAL: ['吹出口・吸込口', 'IfcAirTerminal'], IFCSANITARYTERMINAL: ['衛生器具', 'IfcSanitaryTerminal'], IFCVALVE: ['弁', 'IfcValve'],
+  IFCFLOWTERMINAL: ['器具', 'IfcFlowTerminal'], IFCFLOWSEGMENT: ['流れの部材', 'IfcFlowSegment'],
+}).map(([k, [ja, cls]]) => [k, `${ja}（${cls}）`]));
 
 export type LayerChange = Partial<Pick<Layer, 'name' | 'color' | 'lineType'>>;
 
@@ -100,7 +113,7 @@ function LayerDialog({ layer, kept, onRemoveKept, onClose, onSave }: {
       {keptList.length > 0 && (
         <div class="notice" role="note" aria-label="保管している物">
           <div>
-            このレイヤーには、描かずに保管している相手の CAD の図形があります（DXF で書き出すと、読み込んだ時の位置のまま戻ります）。
+            このレイヤーには、描かずに保管している相手の CAD の物があります（読み込んだ時と同じ形式で書き出すと、読み込んだ時の位置のまま戻ります）。
             <ul>{keptList.map(([k, n]) => <li key={k}>{SKIP_NAME[k] ?? k}：{n} 個</li>)}</ul>
             <Button size="sm" onClick={onRemoveKept}>保管した図形を消す</Button>
           </div>
@@ -117,7 +130,7 @@ const UNIT_OPTIONS = [
   { value: '1000', label: 'm（1単位 = 1000mm）' },
 ];
 const ENC_NAME = { 'utf-8': 'UTF-8', shift_jis: 'Shift_JIS', 'utf-16': 'UTF-16' } as const;
-const SKIP_NAME: Record<string, string> = { 塗りだけの形: '塗りつぶしだけの形（線の無い物）', HATCH: 'ハッチ（塗りつぶし）', POINT: '点', IMAGE: '画像', MTEXT: '複数行の文字', VIEWPORT: 'ビューポート', '3DFACE': '3D の面', RAY: '半直線', XLINE: '無限の線', REGION: '領域', WIPEOUT: 'ワイプアウト' };
+const SKIP_NAME: Record<string, string> = { 塗りだけの形: '塗りつぶしだけの形（線の無い物）', HATCH: 'ハッチ（塗りつぶし）', POINT: '点', IMAGE: '画像', MTEXT: '複数行の文字', VIEWPORT: 'ビューポート', '3DFACE': '3D の面', RAY: '半直線', XLINE: '無限の線', REGION: '領域', WIPEOUT: 'ワイプアウト', ...IFC_NAME };
 
 export function ImportDialog({ open, kind, fileName, report, units, onUnits, onPdf, onCancel, onConfirm }: {
   open: boolean; kind: 'DXF' | 'JWW' | 'PDF'; fileName: string; report: ImportReport | null; units: string;
@@ -167,20 +180,25 @@ export function ImportDialog({ open, kind, fileName, report, units, onUnits, onP
           {kept.length > 0 && (
             <div class="notice" role="note" aria-label="保管する物">
               <div>
-                次の物は描きませんが、図面に保管します。DXF で書き出すと戻ります。
+                次の物は描きませんが、図面に保管します。{kind} で書き出すと戻ります。
                 <ul>
                   {kept.map(([k, n]) => <li key={k}>{SKIP_NAME[k] ?? k}：{n} 個</li>)}
                 </ul>
               </div>
             </div>
           )}
-          {(skipped.length > 0 || report.truncated) && (
+          {report.pdf && report.pdf.notes.length > 0 && (
+            <div class="notice notice--warning" role="note" aria-label="PDF の知らせ">
+              <div><ul>{report.pdf.notes.map((t) => <li key={t}>{t}</li>)}</ul></div>
+            </div>
+          )}
+          {(skipped.length > 0 || (report.truncated && !report.pdf)) && (
             <div class="notice notice--warning" role="note" aria-label="読み込まない物">
               <div>
                 次の物は読み込みません（形が CAD MIX にまだ無いため）。
                 <ul>
                   {skipped.map(([k, n]) => <li key={k}>{SKIP_NAME[k] ?? k}：{n} 個</li>)}
-                  {report.truncated && <li>図形が多すぎるため、途中までにしました</li>}
+                  {report.truncated && !report.pdf && <li>図形が多すぎるため、途中までにしました</li>}
                 </ul>
               </div>
             </div>
@@ -190,6 +208,8 @@ export function ImportDialog({ open, kind, fileName, report, units, onUnits, onP
     </Dialog>
   );
 }
+
+const DPI_NAME: Record<number, string> = { 100: '（軽い）', 150: '（ふつう）', 200: '（細かい）', 300: '（とても細かい）' };
 
 export function PrintDialog({ open, doc, window: win, onClose, onSheet, onPickWindow, onClearWindow, onPrint, onSaveSvg }: {
   open: boolean; doc: CadmixDocument;
@@ -204,6 +224,9 @@ export function PrintDialog({ open, doc, window: win, onClose, onSheet, onPickWi
 }) {
   const [color, setColor] = useState(true);
   const [which, setWhich] = useState<'current' | 'all'>('current');
+  const [dpi, setDpi] = useState(150);
+  const [pngBusy, setPngBusy] = useState(false);
+  const toast = useToast();
   const sheet = doc.sheets[0]!;
   const many = which === 'all' && doc.sheets.length > 1;
   const pages = useMemo(() => (open
@@ -211,11 +234,24 @@ export function PrintDialog({ open, doc, window: win, onClose, onSheet, onPickWi
     : []), [open, doc, color, win, which]);
   const r = useMemo(() => (open ? sheetToSvg(doc, { color, ...(win && which === 'current' ? { window: win } : {}) }) : null), [open, doc, color, win, which]);
   const useWin = !!win && which === 'current';
+  const png = pngSize(PAPER_MM[sheet.paper], dpi);
+  /** PNG：今の図面1枚を、白い背景の画像にして保存する */
+  const savePng = async () => {
+    if (!r) return;
+    const name = pngFileName(doc.project.name, sheet.name);
+    setPngBusy(true);
+    try {
+      download(name, await svgToPng(r.svg, png.width, png.height, png.dpi) as BlobPart, 'image/png');
+      toast('success', `PNG で保存しました（${name}・${png.width} × ${png.height} 画素）`);
+    } catch (e) { toast('danger', `PNG で保存できませんでした：${(e as Error).message}`); }
+    setPngBusy(false);
+  };
   return (
     <Dialog open={open} title="印刷" onClose={onClose} footer={
       <>
         <Button onClick={onClose}>閉じる</Button>
         <Button disabled={!r} onClick={() => r && onSaveSvg(r.svg)}>SVG で保存</Button>
+        <Button disabled={!r} loading={pngBusy} onClick={() => void savePng()}>PNG で保存</Button>
         <Button variant="primary" disabled={!pages.length} onClick={() => onPrint(pages)}>{many ? `${pages.length} 枚を印刷する` : '印刷する'}</Button>
       </>
     }>
@@ -226,6 +262,7 @@ export function PrintDialog({ open, doc, window: win, onClose, onSheet, onPickWi
           onChange={(v) => (v === 'window' ? onPickWindow() : onClearWindow())} />
         <Select label="印刷する図面" value={which} options={[{ value: 'current', label: `今の図面（${sheet.name}）` }, { value: 'all', label: `全部（${doc.sheets.length} 枚）` }]}
           onChange={(v) => setWhich(v as 'current' | 'all')} />
+        <Select label="PNG の細かさ" value={String(dpi)} options={PNG_DPIS.map((d) => ({ value: String(d), label: `${d}dpi${DPI_NAME[d]}` }))} onChange={(v) => setDpi(Number(v))} />
         <Checkbox label="色をつける（外すと白黒）" checked={color} onChange={setColor} />
       </div>
       {win && (
@@ -238,6 +275,10 @@ export function PrintDialog({ open, doc, window: win, onClose, onSheet, onPickWi
       {r && <img class="print-preview" src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(r.svg)}`} alt={`印刷のプレビュー（${sheet.paper}・1/${sheet.scale}${useWin ? '・範囲' : ''}）`} />}
       {r && !r.fits && (
         <div class="notice notice--warning" role="note">{useWin ? '指定した範囲' : '図面'}が用紙の枠に入りきりません。縮尺を小さく（1/100 など）するか、大きな用紙にしてください。</div>
+      )}
+      <p class="panel-note">PNG：{png.width} × {png.height} 画素（{png.dpi}dpi・白い背景{many ? '・今の図面1枚だけ' : ''}）</p>
+      {png.capped && (
+        <div class="notice notice--warning" role="note">用紙が大きすぎるため、{dpi}dpi の PNG は作れません（ブラウザが作れる絵の大きさに上限があります）。{png.dpi}dpi に下げて作ります。</div>
       )}
       <p class="panel-note">縮尺どおりに印刷するには、印刷画面で「実際のサイズ（100%）」と「余白なし」を選んでください。縮尺や用紙を変えると、DXF の文字の大きさも合わせて変わります。</p>
     </Dialog>

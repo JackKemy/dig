@@ -7,10 +7,12 @@
 // - 系統：IFC4 は IfcDistributionSystem、IFC2x3 は IfcSystem。管径・材料・勾配・管底高は Pset_CADMIX。
 // - GUID は図面の id と部材の id から決まる（同じ図面なら同じ GUID）。
 // - 線・円・文字・寸法（2D の図形）は入れない（欠ける情報として画面で知らせる）。
+// - IFC を開いた時に保管した、配管でない物（壁・部屋など）は、同じ版なら階に入れて書き戻す（ifc-keep.ts）。
 import type { CadmixDocument, Fitting, MepElement, PipeSegment, Port, SystemKind, Vec3 } from '../core/types';
 import { MATERIALS, OD_MM, SYSTEM_DEFS } from '../core/catalog';
 import { isRiser } from '../core/pipe';
 import { slopeOf, invertAt } from '../core/slope';
+import { writeKeptIfc } from './ifc-keep';
 
 export type IfcSchema = 'IFC4' | 'IFC2X3';
 /** 形を作る棒の一番短い長さ（mm） */
@@ -233,8 +235,19 @@ export function exportIfc(doc: CadmixDocument, opts: { schema: IfcSchema; now?: 
   }
   if (!ifc4) for (const [key, t] of typeRefs) E(`IFCRELDEFINESBYTYPE(${G(`deftype:${key}`)},${oh},$,$,${list(t.members)},${t.type})`);
 
+  // IFC を開いた時に保管した物（同じ版の時だけ）。持ち主・単位・座標の決まりは、このファイルの物に付けかえる
+  const kept = writeKeptIfc(doc.foreign, opts.schema, {
+    ownerHistory: oh, context: ctx, body, unitAssignment: unitAssign, project, site, building, storey, storeyPlacement: stPl,
+    units: new Map([['LENGTHUNIT|MILLI|METRE', units[0]!], ['PLANEANGLEUNIT||RADIAN', units[1]!], ['AREAUNIT||SQUARE_METRE', units[2]!], ['VOLUMEUNIT||CUBIC_METRE', units[3]!]]),
+  }, () => next++, (id, b) => { lines.push(`#${id}=${b};`); });
+  if (kept.contexts.length) {
+    const at = Number(project.slice(1)) - 1;
+    lines[at] = lines[at]!.replace(`(${ctx}),${unitAssign})`, `${list([ctx, ...kept.contexts])},${unitAssign})`);
+  }
+  if (kept.spaces.length) E(`IFCRELAGGREGATES(${G('agg-storey-kept')},${oh},$,$,${storey},${list(kept.spaces)})`);
+
   // 階に入れる
-  const all = [...elementRef.values()];
+  const all = [...elementRef.values(), ...kept.contained];
   if (all.length) E(`IFCRELCONTAINEDINSPATIALSTRUCTURE(${G('contained')},${oh},$,$,${list(all)},${storey})`);
 
   // 系統

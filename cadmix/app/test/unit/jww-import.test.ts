@@ -63,7 +63,8 @@ describe('JWW 読み込み（下図）', () => {
     const far = Math.max(...poly.pts.map((p) => Math.hypot(p.x - 2000, p.y)));
     const close = Math.min(...poly.pts.map((p) => Math.hypot(p.x - 2000, p.y)));
     expect([Math.round(far), Math.round(close)]).toEqual([400, 200]);
-    expect(r.report.skipped).toMatchObject({ 点: 2, 仮点: 1 });
+    expect(r.report.kept).toMatchObject({ 点: 2, 仮点: 1 }); // 描かないが保管する（JWW で書き出すと戻る）
+    expect(r.report.skipped).toEqual({});
     expect(r.report.version).toBe(`JWW ${(ver / 100).toFixed(2)}`);
   });
 
@@ -77,7 +78,7 @@ describe('JWW 読み込み（下図）', () => {
     expect(r.report.layers.sort()).toEqual(['下図_1階_壁', '下図_グループ1_レイヤーA']);
   });
 
-  test('寸法は線と文字に、ソリッドと画像は読まずに数える', () => {
+  test('寸法は線と文字に、ソリッドと画像は描かずに保管する', () => {
     const bytes = buildJww(700, [
       sunpou(0, 0, 30, 0, '3000'),
       solid([[0, 0], [1, 0], [1, 1], [0, 1]]),
@@ -88,10 +89,11 @@ describe('JWW 読み込み（下図）', () => {
     const r = importJww(createDocument('a'), bytes);
     expect(kinds(r.doc)).toEqual(['line', 'line', 'line', 'line', 'text']);
     expect(ents(r.doc).some((e) => e.kind === 'text' && e.text === '3000')).toBe(true);
-    expect(r.report.skipped).toEqual({ 'ソリッド（塗りつぶし）': 2, 画像: 1 });
+    expect(r.report.skipped).toEqual({});
+    expect(r.report.kept).toEqual({ 'ソリッド（塗りつぶし）': 2, 画像: 1 });
   });
 
-  test('Jw_cad が補助線色で隠し書きする設定の文字（例：Printer_Orientation = 0）は読まずに数える', () => {
+  test('Jw_cad が補助線色で隠し書きする設定の文字（例：Printer_Orientation = 0）は描かずに保管する', () => {
     const bytes = buildJww(700, [
       moji(0, -1000, 3, 0, 'Printer_Orientation = 0', { color: 9 }),
       moji(0, -1000, 3, 0, 'View_Direct2d = 1', { color: 9 }),
@@ -101,7 +103,8 @@ describe('JWW 読み込み（下図）', () => {
     const r = importJww(createDocument('a'), bytes);
     const texts = ents(r.doc).flatMap((e) => (e.kind === 'text' ? [e.text] : [])).sort();
     expect(texts).toEqual(['A = 1', '補助の書き込み']);
-    expect(r.report.skipped).toEqual({ 'Jw_cad の設定の文字': 2 });
+    expect(r.report.skipped).toEqual({});
+    expect(r.report.kept).toEqual({ 'Jw_cad の設定の文字': 2 });
   });
 
   test('本物の Jw_cad 10.03.8 が保存し直した JWW を読むと、元の図形がそのまま戻り、設定の文字は入らない', () => {

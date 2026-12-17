@@ -15,8 +15,8 @@ export type DxfEncoding = 'utf-8' | 'shift_jis';
 export type ImportReport = {
   encoding: DxfEncoding | 'utf-16'; version: string; unitsMm: number;
   added: number; layers: string[]; skipped: Record<string, number>; truncated: boolean;
-  /** PDF の時だけ：ページの数・読んだページ・縮尺の分母・文字の数 */
-  pdf?: { pages: number; page: number; scale: number; texts: number };
+  /** PDF の時だけ：ページの数・読んだページ・縮尺の分母・文字の数・画面に出す知らせ */
+  pdf?: { pages: number; page: number; scale: number; texts: number; notes: string[] };
   /** DXF の時だけ：描かないが保管した図形の種類ごとの数 */
   kept?: Record<string, number>;
 };

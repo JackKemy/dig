@@ -94,7 +94,7 @@ describe.skipIf(!hasIfcos)('とても短い管', () => {
       expect(r.shape_errors).toEqual([]);
       expect(r.segments).toBe(2);
     }
-  });
+  }, 30_000); // IfcOpenShell（Python）を2回動かすので、ほかの試験と同時だと 5 秒を超えることがある
   test('長さ 0.005mm の管と立て管（CAD MIX が描ける一番短い長さの近く）にも形が作れる', async () => {
     const { createDocument } = await import('../../src/core/doc');
     const { routePipe } = await import('../../src/core/pipe');
@@ -105,5 +105,5 @@ describe.skipIf(!hasIfcos)('とても短い管', () => {
       expect(r.shape_errors).toEqual([]);
       expect(r.segments).toBe(2);
     }
-  });
+  }, 30_000); // IfcOpenShell（Python）を2回動かすので、ほかの試験と同時だと 5 秒を超えることがある
 });

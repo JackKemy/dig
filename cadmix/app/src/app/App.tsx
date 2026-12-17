@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import {
   Circle, Copy, FileInput, FileOutput, FilePlus, FolderOpen, Maximize, Minus, MousePointer2, Move, Printer, Redo2,
-  ArrowRightToLine, RotateCw, Ruler, Save, Scissors, Spline, Trash2, TrendingDown, Type, Undo2, Waypoints, Activity,
+  ArrowRightToLine, RotateCw, Ruler, Save, Scissors, Spline, Trash2, TrendingDown, Type, Undo2, Waypoints, Activity, Box as Box3d,
 } from 'lucide-preact';
 import { IconButton, Button } from '../ui/components/Button';
 import { Checkbox, NumberField, Select, TextField } from '../ui/components/Field';
@@ -16,6 +16,7 @@ import { invertAt, slopeText } from '../core/slope';
 import { checkCorner, routePipe, setProps, withZ, RouteError, type PropChange, type RoutePoint } from '../core/pipe';
 import { computeTakeoff } from '../core/takeoff';
 import { checkConnections } from '../core/check';
+import { findClashes, type Clash } from '../core/clash';
 import { takeoffXlsx } from '../formats/xlsx';
 import { pickAt, rectSelect, segmentIndex, snapCandidates } from '../core/pick';
 import { changeLayer, drawLayerId, entityBox, setText } from '../core/entities';
@@ -42,6 +43,9 @@ import { clickPoint, enterNumber, enterText, finishPolyline, ghostFor, promptFor
 import { clearDraft, loadDraft, saveDraft, type Draft } from './autosave';
 import { printPages } from './printing';
 import { ImportDialog, LayersPanel, PrintDialog } from './panels';
+import { ClashPanel } from './ClashPanel';
+import { VersionsButton } from './versions-panel';
+import { View3D } from './View3D';
 
 const GRID = 50; // スナップの間隔（mm）
 const DEFAULT_AREA: Bounds = { minX: -1000, minY: -1000, maxX: 20000, maxY: 12000 };
@@ -108,6 +112,9 @@ export function App() {
   const [newName, setNewName] = useState('');
   const [editText, setEditText] = useState('');
   const [panning, setPanning] = useState(false);
+  /** 3D 表示（見るだけ）。fit3d が増えると 3D の全体表示 */
+  const [mode3d, setMode3d] = useState(false);
+  const [fit3d, bumpFit3d] = useReducer((x: number) => x + 1, 0);
   const fileHandle = useRef<Handle | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const cacheRef = useRef<{ canvas: HTMLCanvasElement; key: unknown[]; view: View } | null>(null);
@@ -251,6 +258,7 @@ export function App() {
   };
 
   const switchTool = (t: Tool) => {
+    if (mode3d) setMode3d(false); // 描く道具を選んだら平面に戻る
     setPts([]); setWaitingText(false); setCmdError(null); setRect(null);
     if (EDIT_TOOLS.includes(t) && !selection.size) {
       setTool('select');
@@ -285,6 +293,7 @@ export function App() {
   // ---------- 命令入力欄 ----------
   const submitCmd = (text: string) => {
     const t = text.trim();
+    if (mode3d) { setCmdError('3D 表示の間は描けません（Esc か V で平面に戻ってください）'); return; }
     if (printPick) {
       if (!t) { endPrintPick(); return; }
       const p = parseCoord(t, printPick[printPick.length - 1]);
@@ -368,8 +377,14 @@ export function App() {
         r.unconnected ? `つながらなかった口 ${r.unconnected} か所` : '',
         r.lostFittings ? `近くに管が無く消えた継手 ${r.lostFittings} 個` : '',
         r.guessedSystem ? `系統が分からず排水にした物 ${r.guessedSystem} 個` : '',
+        r.missingTypes ? `型の情報が見つからず、型なしで読んだ物 ${r.missingTypes} 個` : '',
         other ? `管でない設備などで入れなかった物 ${other} 個` : '',
+        r.notKept.units ? `うち ${r.notKept.units} 個は、長さの単位が mm でないため保管できませんでした` : '',
+        r.notKept.angles ? `うち ${r.notKept.angles} 個は、角度を「度」で書いた値を持つため保管できませんでした` : '',
       ].filter(Boolean);
+      const kept = Object.values(r.kept).reduce((a, b) => a + b, 0);
+      const back = r.schema === 'IFC4' ? 'IFC4 で書き出すと戻ります' : r.schema === 'IFC2X3' ? 'IFC2x3 で書き出すと戻ります' : '.cadmix で保存すると残ります';
+      if (kept) toast('success', `配管でない物 ${kept} 個（壁など）は、描かずに保管しました。${back}`);
       if (!r.segments) toast('warning', 'この IFC には、読める管がありませんでした');
       else if (parts.length) toast('warning', `一部は元どおりに戻せませんでした（${parts.join('・')}）。「確認」で場所を見られます`);
     } catch (e) { toast('danger', `開けませんでした：${(e as Error).message}`); }
@@ -482,7 +497,12 @@ export function App() {
 
   const undo = () => { const l = hist.current.undo(); if (l) { setSelection(new Set()); setMessage(`元に戻しました：${l}`); rerender(0); } };
   const redo = () => { const l = hist.current.redo(); if (l) { setMessage(`やり直しました：${l}`); rerender(0); } };
-  const fit = () => { const c = canvasRef.current; if (c) setView(fitView(docBounds(doc) ?? DEFAULT_AREA, c.clientWidth, c.clientHeight)); };
+  const fit = () => { if (mode3d) { bumpFit3d(0); return; } const c = canvasRef.current; if (c) setView(fitView(docBounds(doc) ?? DEFAULT_AREA, c.clientWidth, c.clientHeight)); };
+  const toggle3d = () => {
+    setPts([]); setWaitingText(false); setRect(null); setPrintPick(null); setCmdError(null); setCursor(null);
+    if (mode3d) { setMode3d(false); setMessage('平面の表示に戻りました'); setTimeout(() => canvasRef.current?.focus(), 0); }
+    else { setMode3d(true); setMessage('3D 表示にしました'); }
+  };
 
   // ---------- キーボード ----------
   // 受け手は毎回の描画で最新に差しかえる（useEffect だと画面を描き終わるまで古い状態を見るため）
@@ -496,11 +516,17 @@ export function App() {
     if (e.key === 'F8') { e.preventDefault(); setSnapAngle((x) => !x); return; }
     if (e.key === 'F9') { e.preventDefault(); setSnapGrid((x) => !x); return; }
     if (isTyping(e.target) || ctrl || e.altKey || document.querySelector('dialog[open]')) return;
+    if (mode3d) { // 3D は見るだけ：回す・寄るは 3D の画面が受ける。ここでは戻る・全体だけ
+      const k3 = e.key.toLowerCase();
+      if (k3 === 'v' || e.key === 'Escape') { e.preventDefault(); toggle3d(); } else if (k3 === 'f') fit();
+      return;
+    }
     const keys: Record<string, Tool> = { p: 'pipe', s: 'select', l: 'line', a: 'arc', o: 'polyline', c: 'circle', t: 'text', d: 'dim', m: 'move', k: 'copy', r: 'rotate', g: 'slope', x: 'trim', e: 'extend' };
     const k = e.key.toLowerCase();
     if (tool === 'polyline' && pts.length && k === 'c') apply(finishPolyline(pts, true, ctx)); // 描いている途中の c は「閉じる」
     else if (keys[k]) switchTool(keys[k]!);
     else if (k === 'f') fit();
+    else if (k === 'v') toggle3d();
     else if (e.key === 'Escape') cancel();
     else if (e.key === 'Enter') finish();
     else if (e.key === 'Delete' || e.key === 'Backspace') deleteSelected();
@@ -636,6 +662,16 @@ export function App() {
     setView({ ...view, ox: c.clientWidth / 2 - p.x * view.scale, oy: c.clientHeight / 2 + p.y * view.scale });
     setMessage(`「${item.title}」の場所を選びました`);
   };
+  const clashes = useMemo(() => findClashes(doc), [doc]);
+  /** 干渉の項目から図へ：ぶつかっている2本を選んで、その場所を画面の真ん中に持ってくる */
+  const showClash = (k: Clash) => {
+    const c = canvasRef.current;
+    if (!c || !view || !doc.mep[k.a] || !doc.mep[k.b]) return;
+    setTool('select'); setPts([]);
+    setSelection(new Set([k.a, k.b]));
+    setView({ ...view, ox: c.clientWidth / 2 - k.at.x * view.scale, oy: c.clientHeight / 2 + k.at.y * view.scale });
+    setMessage('ぶつかっている2本を選びました');
+  };
   const sysLayerIds = new Set(doc.systems.map((s) => s.layerId));
   const drawLayerOptions = doc.layers.filter((l) => !sysLayerIds.has(l.id) && (!l.locked || l.id === layerId)).map((l) => ({ value: l.id, label: `${l.name}${l.locked ? '（ロック中）' : ''}` }));
   const propsPanel = () => {
@@ -744,7 +780,7 @@ export function App() {
     return <Panel title="属性"><Empty>物をクリックすると、ここに属性が出ます。<br />ドラッグで四角に囲んで、まとめて選べます。</Empty></Panel>;
   };
 
-  const prompt = printPick ? (printPick.length ? '印刷の範囲：反対の角（Esc でやめる）' : '印刷の範囲：1つ目の角（Esc でやめる）') : promptFor(tool, pts.length, waitingText, dimMode);
+  const prompt = mode3d ? '3D 表示：ドラッグか矢印キーで回す、ホイールか＋−で寄る、F で全体、Esc か V で平面に戻る' : printPick ? (printPick.length ? '印刷の範囲：反対の角（Esc でやめる）' : '印刷の範囲：1つ目の角（Esc でやめる）') : promptFor(tool, pts.length, waitingText, dimMode);
   const nothingYet = Object.keys(doc.mep).length === 0 && Object.keys(doc.entities).length === 0 && pts.length === 0;
   const nSeg = Object.values(doc.mep).filter((e) => e.kind === 'segment').length;
 
@@ -758,6 +794,7 @@ export function App() {
           <IconButton label="下図を読み込む（DXF・JWW・PDF）" onClick={() => importRef.current?.click()}><FileInput size={18} /></IconButton>
           <IconButton label="書き出す（DXF・JWW・IFC）" onClick={() => setDlgExport(true)}><FileOutput size={18} /></IconButton>
           <IconButton label="印刷" onClick={() => setDlgPrint(true)}><Printer size={18} /></IconButton>
+          <VersionsButton doc={doc} onRestore={(d, name) => { commit('版に戻す', d); setSelection(new Set()); setPts([]); setMessage(`版「${name}」に戻しました（「元に戻す」で戻す前に戻れます）`); }} />
         </ToolGroup>
         <ToolGroup label="描く">
           <IconButton label="選ぶ" shortcut="S" pressed={tool === 'select'} onClick={() => switchTool('select')}><MousePointer2 size={18} /></IconButton>
@@ -784,6 +821,7 @@ export function App() {
         </ToolGroup>
         <ToolGroup label="表示">
           <IconButton label="全体を表示" shortcut="F" onClick={fit}><Maximize size={18} /></IconButton>
+          <IconButton label="3D 表示" shortcut="V" pressed={mode3d} onClick={toggle3d}><Box3d size={18} /></IconButton>
         </ToolGroup>
         <div class="shell__title"><strong>{doc.project.name}</strong>{hist.current.dirty ? '（未保存の変更あり）' : ''}</div>
       </Toolbar>
@@ -793,9 +831,10 @@ export function App() {
         <div class="shell__canvas" data-tool={tool} data-panning={panning ? 'true' : undefined}>
           <canvas
             ref={canvasRef}
+            class={mode3d ? 'behind3d' : undefined}
             tabIndex={0}
             role="application"
-            aria-label="作図領域。P 配管、L 線、C 円、T 文字、D 寸法、S 選ぶ、M 移動、K 複写、R 回転、Delete 消す、F 全体表示、矢印キーで移動、＋で拡大"
+            aria-label="作図領域。P 配管、L 線、C 円、T 文字、D 寸法、S 選ぶ、M 移動、K 複写、R 回転、Delete 消す、F 全体表示、V 3D 表示、矢印キーで移動、＋で拡大"
             onMouseDown={onMouseDown}
             onMouseMove={onMouseMove}
             onMouseLeave={() => { if (!dragging) setCursor(null); }}
@@ -804,7 +843,8 @@ export function App() {
             onWheel={onWheel}
             onKeyDown={onCanvasKey}
           />
-          {nothingYet && (
+          {mode3d && <View3D doc={doc} selection={selection} fitRequest={fit3d} />}
+          {nothingYet && !mode3d && (
             <div class="hint" role="note">
               <strong>はじめかた</strong>
               <ol>
@@ -847,11 +887,14 @@ export function App() {
                   setMessage(`保管していた相手の CAD の図形を ${r.removed} 個消しました（元に戻せます）`);
                 }} />
             ) },
-            { id: 'check', title: `確認（${nProblems}）`, content: (
+            { id: 'check', title: `確認（${nProblems + clashes.length}）`, content: (
+              <>
               <Panel title="つながりの確認">
                 <ResultList items={checks} onJump={jumpTo} />
                 <p class="panel-note">開いた端・管径の食い違い・排水の勾配（無い・緩い・逆）を調べます。図を変えるたびに調べ直します。</p>
               </Panel>
+              <ClashPanel doc={doc} clashes={clashes} onShow={showClash} />
+              </>
             ) },
             { id: 'takeoff', title: `材料表（${takeoff.length}）`, content: (
               <Panel title="材料表（図面全体）">
@@ -879,6 +922,7 @@ export function App() {
         <button type="button" aria-pressed={snapAngle ? 'true' : 'false'} onClick={() => setSnapAngle(!snapAngle)}>角度 45°（F8）</button>
         <button type="button" aria-pressed={snapGrid ? 'true' : 'false'} onClick={() => setSnapGrid(!snapGrid)}>グリッド {GRID}mm（F9）</button>
         <span class="spacer" />
+        {mode3d && <span>3D 表示の間は、描く・直すはできません</span>}
         <span>{message}</span>
         <span>レイヤー：{doc.layers.find((l) => l.id === layerId)?.name}</span>
         <span>縮尺 1/{doc.sheets[0]!.scale}</span>
@@ -939,7 +983,7 @@ export function App() {
       <PrintDialog open={dlgPrint} doc={doc} onClose={() => setDlgPrint(false)}
         window={printWin}
         onSheet={(change) => { try { commit('図面の設定', setSheet(doc, doc.sheets[0]!.id, change)); } catch (err) { toast('danger', (err as Error).message); } }}
-        onPickWindow={() => { setDlgPrint(false); setPts([]); setPrintPick([]); setCmdError(null); setTimeout(() => canvasRef.current?.focus(), 0); }}
+        onPickWindow={() => { setDlgPrint(false); setMode3d(false); setPts([]); setPrintPick([]); setCmdError(null); setTimeout(() => canvasRef.current?.focus(), 0); }}
         onClearWindow={() => setPrintWin(null)}
         onPrint={(pages) => printPages(pages)}
         onSaveSvg={(svg) => { download(`${fileBase}_印刷.svg`, svg, 'image/svg+xml'); toast('success', `SVG で保存しました（${fileBase}_印刷.svg）`); }} />

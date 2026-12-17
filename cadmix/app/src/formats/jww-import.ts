@@ -3,9 +3,10 @@
 // - 文字は Shift_JIS。MFC の Unicode の印（0xFF 0xFFFE）があれば UTF-16（Jw_cad Ver.10 など）。
 // - 座標は用紙の上の mm なので、その図形のレイヤーグループの縮尺を掛けて実寸にする。
 // - 線・円・円弧（扁平・傾きは折れ線）・文字・寸法（線と文字）・ブロック（展開）を読む。
-//   点・仮点・ソリッド・画像は読まず、数を知らせる。
+//   点・仮点・ソリッド・画像・Jw_cad の設定の文字は描かないが、一番外の物は中身のバイトのまま保管する（JWW で書き出すと戻る）。
+//   ブロックの中の物と寸法の端の点は保管しない（数だけ知らせる）。
 // - レイヤーは「下図_グループ名_レイヤー名」にしてロックする。
-import type { CadmixDocument, Entity, Layer, Vec2 } from '../core/types';
+import type { CadmixDocument, Entity, ForeignItem, JwwAttrs, JwwKeptClass, Layer, Vec2 } from '../core/types';
 import { Draft } from '../core/draft';
 import { newId } from '../core/ids';
 import { entityProblem } from '../core/entities';
@@ -88,21 +89,25 @@ class ArchiveReader {
   }
   /** 先を少しのぞく（戻せるように位置を覚える） */
   get size() { return this.b.length; }
+  /** 読んだ所のバイトの写し */
+  slice(from: number, to: number) { return this.b.slice(from, to); }
 }
 
-type Base = { style: number; color: number; width: number; layer: number; glayer: number; flag: number };
+type Base = { group: number; style: number; color: number; width: number; layer: number; glayer: number; flag: number };
 type Item = { g: number; l: number; color: number; e: DistEntity };
 type BlockRef = { base: Base; x: number; y: number; sx: number; sy: number; rot: number; number: number };
-type Ctx = { ver: number; items: Item[]; blocks: BlockRef[]; skipped: Record<string, number> };
+/** 保管する記録（共通部分の後ろの中身のバイト）。座標は用紙の mm */
+type KeptRaw = { g: number; l: number; type: string; cls: JwwKeptClass; attrs: JwwAttrs; data: Uint8Array; image?: string };
+type Ctx = { ver: number; items: Item[]; blocks: BlockRef[]; skipped: Record<string, number>; kept: KeptRaw[] };
 /** Jw_cad が設定を書く文字の形（「名前 = 値」。名前は英数字と _ だけ） */
 const JW_SETTING_TEXT = /^[A-Za-z][A-Za-z0-9_]* = \S*$/;
 const skip = (ctx: Ctx, why: string) => { ctx.skipped[why] = (ctx.skipped[why] ?? 0) + 1; };
 
 function readBase(ar: ArchiveReader, ver: number): Base {
-  const group = ar.dword(); void group;
+  const group = ar.dword();
   const style = ar.byte(), color = ar.word();
   const width = ver >= 351 ? ar.word() : 0;
-  return { style, color, width, layer: ar.word(), glayer: ar.word(), flag: ar.word() };
+  return { group, style, color, width, layer: ar.word(), glayer: ar.word(), flag: ar.word() };
 }
 
 /** 楕円（扁平率・傾き）を折れ線の点にする */
@@ -118,11 +123,20 @@ function ellipsePoints(c: Vec2, r: number, start: number, sweep: number, tilt: n
   return out;
 }
 
-/** 図形の中身を1つ読む（座標は用紙 mm のまま） */
-function readRecord(ar: ArchiveReader, ctx: Ctx, cls: string, into: Item[], blocks: BlockRef[], quiet = false) {
+/** 図形の中身を1つ読む（座標は用紙 mm のまま）。keep：描かない物を保管する（一番外の物だけ） */
+function readRecord(ar: ArchiveReader, ctx: Ctx, cls: string, into: Item[], blocks: BlockRef[], quiet = false, keep = false) {
   const ver = ctx.ver;
   const base = readBase(ar, ver);
+  const start = ar.pos;
   const put = (e: DistEntity) => into.push({ g: base.glayer, l: base.layer, color: base.color, e });
+  /** 描かない物：保管するか、数える */
+  const notDrawn = (why: string, image?: string) => {
+    if (keep) {
+      const { group, style, color, width, flag } = base;
+      ctx.kept.push({ g: base.glayer, l: base.layer, type: why, cls: cls as JwwKeptClass, attrs: { group, style, color, width, flag }, data: ar.slice(start, ar.pos), image });
+    }
+    skip(ctx, why);
+  };
   switch (cls) {
     case 'CDataSen': {
       const a = { x: ar.double(), y: ar.double() }, b = { x: ar.double(), y: ar.double() };
@@ -147,7 +161,7 @@ function readRecord(ar: ArchiveReader, ctx: Ctx, cls: string, into: Item[], bloc
       ar.double(); ar.double();
       const kari = ar.dword() !== 0;
       if (base.style === 100) { ar.dword(); ar.double(); ar.double(); }
-      if (!quiet) skip(ctx, kari ? '仮点' : '点');
+      if (!quiet) notDrawn(kari ? '仮点' : '点');
       return;
     }
     case 'CDataMoji': {
@@ -158,9 +172,9 @@ function readRecord(ar: ArchiveReader, ctx: Ctx, cls: string, into: Item[], bloc
       const deg = ar.double();
       ar.cstring(); // フォント
       const text = ar.cstring();
-      if (text.startsWith('^@BM')) { skip(ctx, '画像'); return; }
+      if (text.startsWith('^@BM')) { notDrawn('画像', text.slice(4).split(',')[0]); return; }
       // Jw_cad 10 は自分の設定（Printer_Orientation = 0 など）を、印刷しない補助線色（9）の文字として図面の外に書く
-      if (base.color === 9 && JW_SETTING_TEXT.test(text)) { skip(ctx, 'Jw_cad の設定の文字'); return; }
+      if (base.color === 9 && JW_SETTING_TEXT.test(text)) { notDrawn('Jw_cad の設定の文字'); return; }
       if (!text.trim()) return;
       put({ kind: 'text', at: s, text, height: sy, angle: (deg * Math.PI) / 180 });
       return;
@@ -179,7 +193,7 @@ function readRecord(ar: ArchiveReader, ctx: Ctx, cls: string, into: Item[], bloc
     case 'CDataSolid': {
       ar.doubles(8);
       if (base.color === 10) ar.dword();
-      skip(ctx, 'ソリッド（塗りつぶし）');
+      notDrawn('ソリッド（塗りつぶし）');
       return;
     }
     case 'CDataBlock': {
@@ -191,11 +205,11 @@ function readRecord(ar: ArchiveReader, ctx: Ctx, cls: string, into: Item[], bloc
   }
 }
 
-function readList(ar: ArchiveReader, ctx: Ctx, into: Item[], blocks: BlockRef[]) {
+function readList(ar: ArchiveReader, ctx: Ctx, into: Item[], blocks: BlockRef[], keep = false) {
   const n = ar.count();
   for (let i = 0; i < n; i++) {
     const cls = ar.objectClass();
-    readRecord(ar, ctx, cls, into, blocks);
+    readRecord(ar, ctx, cls, into, blocks, false, keep);
   }
 }
 
@@ -258,7 +272,15 @@ function readHeader(ar: ArchiveReader, ver: number) {
   return { scales, layerNames, groupNames, hidden };
 }
 
-export type JwwRead = { version: number; encoding: 'shift_jis' | 'utf-16'; items: { layer: string; hidden: boolean; color: number; e: DistEntity }[]; skipped: Record<string, number>; truncated: boolean };
+/** 保管する記録（実寸にはしない。scale は読んだ時のレイヤーグループの縮尺） */
+export type JwwKept = { layer: string; hidden: boolean; type: string; cls: JwwKeptClass; attrs: JwwAttrs; scale: number; data: Uint8Array; images?: { name: string; data: Uint8Array }[] };
+export type JwwRead = {
+  version: number; encoding: 'shift_jis' | 'utf-16'; items: { layer: string; hidden: boolean; color: number; e: DistEntity }[];
+  /** 描かない物の数（保管した物も数える） */
+  skipped: Record<string, number>; truncated: boolean;
+  /** 描かないが保管する物（一番外の点・ソリッド・画像・設定の文字） */
+  kept: JwwKept[];
+};
 
 /** JWW を読み、実寸の図形の並びにする（レイヤーはまだ作らない） */
 export function readJww(bytes: Uint8Array): JwwRead {
@@ -269,9 +291,9 @@ export function readJww(bytes: Uint8Array): JwwRead {
   const parse = (timeBytes: number) => {
     const ar = new ArchiveReader(bytes);
     ar.skip(12);
-    const ctx: Ctx = { ver, items: [], blocks: [], skipped: {} };
+    const ctx: Ctx = { ver, items: [], blocks: [], skipped: {}, kept: [] };
     const head = readHeader(ar, ver);
-    readList(ar, ctx, ctx.items, ctx.blocks);
+    readList(ar, ctx, ctx.items, ctx.blocks, true);
     const defs = new Map<number, Def>();
     const nDefs = ar.count();
     for (let i = 0; i < nDefs; i++) {
@@ -280,12 +302,13 @@ export function readJww(bytes: Uint8Array): JwwRead {
       const d = readDef(ar, ctx, timeBytes);
       defs.set(d.number, d);
     }
+    const images: { name: string; data: Uint8Array }[] = [];
     if (ver >= 700) {
       const nImages = ar.dword();
-      for (let i = 0; i < nImages; i++) { ar.cstring(); ar.skip(ar.dword()); }
+      for (let i = 0; i < nImages; i++) { const name = ar.cstring(); const n = ar.dword(); const at = ar.pos; ar.skip(n); images.push({ name, data: ar.slice(at, ar.pos) }); }
     }
     if (ar.pos !== ar.size) throw new Truncated();
-    return { ar, ctx, head, defs };
+    return { ar, ctx, head, defs, images };
   };
   let parsed: ReturnType<typeof parse>;
   try {
@@ -296,7 +319,7 @@ export function readJww(bytes: Uint8Array): JwwRead {
     if (e instanceof Truncated || e instanceof RangeError) throw new Error('JWW ファイルが途中で切れているか、壊れています');
     throw e;
   }
-  const { ar, ctx, head, defs } = parsed;
+  const { ar, ctx, head, defs, images } = parsed;
   let truncated = false;
 
   // ブロックを展開する（用紙 mm のまま。レイヤーは「置いた所」のもの）
@@ -348,9 +371,23 @@ export function readJww(bytes: Uint8Array): JwwRead {
   };
   place(ctx.blocks, { m: (p) => p, rot: 0, scale: 1, similar: true, mirror: false }, 0, null);
 
+  const layerName = (g: number, l: number) => {
+    const gName = head.groupNames[g]?.trim() || `グループ${g.toString(16).toUpperCase()}`;
+    const lName = head.layerNames[g]?.[l]?.trim() || `レイヤー${l.toString(16).toUpperCase()}`;
+    return `${gName}_${lName}`;
+  };
+  const scaleOf = (g: number) => (head.scales[g] && head.scales[g]! > 0 ? head.scales[g]! : 1);
+  // 画像は、名前の合う同梱の画像も一緒に持つ（%temp% の後ろの名前で比べる）
+  const baseName = (s: string) => s.replace(/^%temp%/i, '').split(/[\\/]/).pop()!.toLowerCase();
+  const kept: JwwKept[] = ctx.kept.map((k) => {
+    const g = Math.min(15, k.g), l = Math.min(15, k.l);
+    const imgs = k.image === undefined ? [] : images.filter((im) => baseName(im.name) === baseName(k.image!));
+    return { layer: layerName(g, l), hidden: head.hidden.has(`${g}-${l}`), type: k.type, cls: k.cls, attrs: k.attrs, scale: scaleOf(g), data: k.data, ...(imgs.length ? { images: imgs } : {}) };
+  });
+
   const items = out.map((it) => {
     const g = Math.min(15, it.g), l = Math.min(15, it.l);
-    const sc = head.scales[g] && head.scales[g]! > 0 ? head.scales[g]! : 1;
+    const sc = scaleOf(g);
     const P = (p: Vec2): Vec2 => ({ x: p.x * sc, y: p.y * sc });
     const e = it.e;
     let r: DistEntity;
@@ -362,11 +399,9 @@ export function readJww(bytes: Uint8Array): JwwRead {
       case 'text': r = { kind: 'text', at: P(e.at), text: e.text, height: e.height * sc, angle: e.angle }; break;
       default: r = e;
     }
-    const gName = head.groupNames[g]?.trim() || `グループ${g.toString(16).toUpperCase()}`;
-    const lName = head.layerNames[g]?.[l]?.trim() || `レイヤー${l.toString(16).toUpperCase()}`;
-    return { layer: `${gName}_${lName}`, hidden: head.hidden.has(`${g}-${l}`), color: it.color, e: r };
+    return { layer: layerName(g, l), hidden: head.hidden.has(`${g}-${l}`), color: it.color, e: r };
   });
-  return { version: ver, encoding: ar.encoding, items, skipped: ctx.skipped, truncated };
+  return { version: ver, encoding: ar.encoding, items, skipped: ctx.skipped, truncated, kept };
 }
 
 /** JWW を下図として読み込む。元の図面は変えない */
@@ -401,8 +436,33 @@ export function importJww(doc: CadmixDocument, bytes: Uint8Array, opts: { prefix
     d.addEnt(ent);
     added++;
   }
+  // 描かないが保管する物（数は「読み込まない物」から「保管する物」に移す）
+  const kept: Record<string, number> = {};
+  const foreign: ForeignItem[] = rd.kept.map((k) => {
+    kept[k.type] = (kept[k.type] ?? 0) + 1;
+    if (skipped[k.type] && --skipped[k.type]! <= 0) delete skipped[k.type];
+    return {
+      source: 'jww', kind: 'record', type: k.type, layerId: layerFor(k.layer, k.attrs.color, k.hidden), cls: k.cls, attrs: k.attrs, scale: k.scale, data: toBase64(k.data),
+      ...(k.images ? { images: k.images.map((im) => ({ name: im.name, data: toBase64(im.data) })) } : {}),
+    };
+  });
+  d.addForeign(foreign);
   return {
     doc: d.done(),
-    report: { encoding: rd.encoding, version: `JWW ${(rd.version / 100).toFixed(2)}`, unitsMm: 1, added, layers: created, skipped, truncated: rd.truncated },
+    report: { encoding: rd.encoding, version: `JWW ${(rd.version / 100).toFixed(2)}`, unitsMm: 1, added, layers: created, skipped, truncated: rd.truncated, ...(foreign.length ? { kept } : {}) },
   };
+}
+
+/** バイト → base64（ブラウザと Node のどちらでも動く形） */
+export function toBase64(b: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+/** base64 → バイト */
+export function fromBase64(s: string): Uint8Array {
+  const t = atob(s);
+  const out = new Uint8Array(t.length);
+  for (let i = 0; i < t.length; i++) out[i] = t.charCodeAt(i);
+  return out;
 }

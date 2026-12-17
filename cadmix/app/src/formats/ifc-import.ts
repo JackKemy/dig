@@ -1,15 +1,18 @@
 // IFC を開いて、配管（管・継手・つながり）に戻す。
 // - STEP の DATA を小さな読み手（readStep）で読み、管（IfcPipeSegment／IfcFlowSegment）と継手（IfcPipeFitting／IfcFlowFitting）を取り出す。
-// - 管の芯：IfcSweptDiskSolid の芯の線か、円（IfcCircleProfileDef）を押し出した IfcExtrudedAreaSolid。置き場所の入れ子を全部かけて実寸の3D 座標にする。
+// - 管の芯：IfcSweptDiskSolid の芯の線（IfcPolyline・IfcIndexedPolyCurve）か、円（IfcCircleProfileDef）を押し出した IfcExtrudedAreaSolid。置き場所の入れ子を全部かけて実寸の3D 座標にする。
 // - 管径・材料・系統：Pset_CADMIX があればそれ。無ければ標準の属性（NominalDiameter）か外径、IfcMaterial、系統の名前から。
 // - 継手：Pset_CADMIX の FittingType。無ければ種類（BEND・JUNCTION・TRANSITION）と、つながる管の角度から決める。
 // - つながりは、管の端と継手の位置（1mm 以内）から CAD MIX の決まりで作り直す（DXF から戻す時と同じ関数）。
+//   継手の近くの管の端は升目（1mm）で探す（管 1 万本でも速く開くため）。
+// - 型の参照（IfcRelDefinesByType）が無い番号を指している時は、型なしで読んで数を知らせる。
 import type { CadmixDocument, FittingType, SystemKind, Vec3 } from '../core/types';
 import { createDocument } from '../core/doc';
 import { Draft } from '../core/draft';
 import { MATERIALS, OD_MM, SIZES, SYSTEM_DEFS } from '../core/catalog';
 import { pipeAngle } from '../core/geom';
 import { rebuildPipes, type RawFitting, type RawSegment } from './pipe-rebuild';
+import { keepIfcProducts } from './ifc-keep';
 
 // ---------------- STEP の読み手 ----------------
 export type StepRef = { ref: number };
@@ -166,6 +169,12 @@ export type IfcRestoreReport = {
   guessedSystem: number;
   /** 管でない設備（ダクト・器具など）や、形の読めない管の数 */
   skipped: Record<string, number>;
+  /** 型の参照が無い番号を指していたので、型なしで読んだ管・継手の数 */
+  missingTypes: number;
+  /** 配管にしないで保管した物（壁・床・部屋・ダクトなど）の種類ごとの数。IFC で書き出すと戻る */
+  kept: Record<string, number>;
+  /** 保管しなかった理由ごとの数（skipped の中にも入っている）。units：長さが mm でない。angles：角度が「度」などで、角度の値を持つ物 */
+  notKept: { units: number; angles: number };
 };
 
 const SEG_TYPES = new Set(['IFCPIPESEGMENT', 'IFCFLOWSEGMENT']);
@@ -209,7 +218,7 @@ export function openIfc(bytes: Uint8Array, fileName: string): { doc: CadmixDocum
   const schema = (/FILE_SCHEMA\s*\(\s*\(\s*'([^']*)'/i.exec(text)?.[1] ?? '').toUpperCase();
   if (!schema.startsWith('IFC')) throw new Error(`IFC ではありません（${schema || '形式の名前がありません'}）`);
   const m = readStep(text);
-  const report: IfcRestoreReport = { schema, segments: 0, fittings: 0, links: 0, unconnected: 0, lostFittings: 0, guessedSystem: 0, skipped: {} };
+  const report: IfcRestoreReport = { schema, segments: 0, fittings: 0, links: 0, unconnected: 0, lostFittings: 0, guessedSystem: 0, skipped: {}, missingTypes: 0, kept: {}, notKept: { units: 0, angles: 0 } };
   const skip = (why: string) => { report.skipped[why] = (report.skipped[why] ?? 0) + 1; };
 
   const ent = (v: StepValue | undefined): StepEntity | undefined => (v && typeof v === 'object' && 'ref' in v ? m.get(v.ref) : undefined);
@@ -279,16 +288,33 @@ export function openIfc(bytes: Uint8Array, fileName: string): { doc: CadmixDocum
     return { x: mul(x, s), y: mul(y, s), z: mul(z, s), o: point(e.args[2]) };
   };
 
+  /** 芯の線を、折れ線の並びにする（実寸）。IfcPolyline と IfcIndexedPolyCurve（点の並び＋区切り）。
+   *  IfcIndexedPolyCurve の円弧（IfcArcIndex）は3つの点を結ぶ折れ線で近似する（管にはまっすぐな所だけを使うため） */
+  const curvePieces = (c: StepEntity | undefined): Vec3[][] => {
+    if (c?.type === 'IFCPOLYLINE') return [refs(c.args[0]).map((x) => point({ ref: x }))];
+    if (c?.type !== 'IFCINDEXEDPOLYCURVE') return [];
+    const list = ent(c.args[0]);
+    if (list?.type !== 'IFCCARTESIANPOINTLIST3D' && list?.type !== 'IFCCARTESIANPOINTLIST2D') return [];
+    const pts = (Array.isArray(list.args[0]) ? list.args[0] : []).map((xs) => {
+      const v = Array.isArray(xs) ? xs.map((x) => num(x)) : [];
+      return { x: (v[0] ?? 0) * k, y: (v[1] ?? 0) * k, z: (v[2] ?? 0) * k };
+    });
+    const segsArg = c.args[1];
+    if (!Array.isArray(segsArg)) return [pts];
+    return segsArg.map((sg) => {
+      const idx = sg && typeof sg === 'object' && 'type' in sg && Array.isArray(sg.value) ? sg.value.map((x) => num(x)) : [];
+      return idx.map((i) => pts[i - 1]).filter((p): p is Vec3 => !!p);
+    });
+  };
   /** 形の中の「円い棒」：芯の線と半径（実寸） */
   type Rod = { a: Vec3; b: Vec3; r: number };
   const rodsOf = (item: StepEntity | undefined, f: Frame, out: Rod[], depth = 0) => {
     if (!item || depth > 16) return;
     switch (item.type) {
       case 'IFCSWEPTDISKSOLID': {
-        const dir = ent(item.args[0]);
         const r = num(item.args[1]) * k;
-        if (dir?.type === 'IFCPOLYLINE') {
-          const ps = refs(dir.args[0]).map((x) => at(f, point({ ref: x })));
+        for (const piece of curvePieces(ent(item.args[0]))) {
+          const ps = piece.map((p) => at(f, p));
           for (let i = 0; i + 1 < ps.length; i++) out.push({ a: ps[i]!, b: ps[i + 1]!, r });
         }
         return;
@@ -333,7 +359,11 @@ export function openIfc(bytes: Uint8Array, fileName: string): { doc: CadmixDocum
   const push = (map: Map<number, number[]>, key: number, v: number) => map.set(key, [...(map.get(key) ?? []), v]);
   for (const e of m.values()) {
     if (e.type === 'IFCRELDEFINESBYPROPERTIES') { const p = ent(e.args[5]) ? (e.args[5] as StepRef).ref : null; if (p !== null) for (const o of refs(e.args[4])) push(psetsOf, o, p); }
-    else if (e.type === 'IFCRELDEFINESBYTYPE') { const t = (e.args[5] as StepRef | null)?.ref; if (t) for (const o of refs(e.args[4])) typeOf.set(o, t); }
+    else if (e.type === 'IFCRELDEFINESBYTYPE') {
+      const t = (e.args[5] as StepRef | null)?.ref;
+      if (t && m.has(t)) for (const o of refs(e.args[4])) typeOf.set(o, t);
+      else if (t) for (const o of refs(e.args[4])) { const ty = m.get(o)?.type ?? ''; if (SEG_TYPES.has(ty) || FIT_TYPES.has(ty)) report.missingTypes++; } // 何も指さない型：型なしで読む
+    }
     else if (e.type === 'IFCRELASSIGNSTOGROUP') { const g = (e.args[6] as StepRef | null)?.ref; if (g) for (const o of refs(e.args[4])) if (!groupOf.has(o)) groupOf.set(o, g); }
     else if (e.type === 'IFCRELASSOCIATESMATERIAL') { const mt = (e.args[5] as StepRef | null)?.ref; if (mt) for (const o of refs(e.args[4])) matOf.set(o, mt); }
   }
@@ -384,11 +414,13 @@ export function openIfc(bytes: Uint8Array, fileName: string): { doc: CadmixDocum
   const segs: RawSegment[] = [];
   type PendingFit = { id: number; at: Vec3; pre: string; cad: Map<string, StepValue> | undefined; material: string; systemId: string };
   const pending: PendingFit[] = [];
-  const isPipeType = (id: number) => { const t = typeOf.get(id); return !(t && NOT_PIPE_TYPES.has(m.get(t)!.type)); };
+  const typeName = (id: number) => { const t = typeOf.get(id); return t ? m.get(t)?.type ?? '' : ''; };
+  const isPipeType = (id: number) => !NOT_PIPE_TYPES.has(typeName(id));
+  const used = new Set<number>(); // 配管・継手にした物
   for (const [id, e] of m) {
     if (OTHER_MEP.has(e.type)) { skip(e.type); continue; }
     if (!SEG_TYPES.has(e.type) && !FIT_TYPES.has(e.type)) continue;
-    if (!isPipeType(id)) { skip(m.get(typeOf.get(id)!)!.type.replace(/TYPE$/, '')); continue; }
+    if (!isPipeType(id)) { skip(typeName(id).replace(/TYPE$/, '')); continue; }
     const props = propsOf(id);
     const cad = props.get('Pset_CADMIX');
     const rods = productRods(e);
@@ -400,22 +432,40 @@ export function openIfc(bytes: Uint8Array, fileName: string): { doc: CadmixDocum
         const nd = num(anyProp(props, 'NominalDiameter'), NaN) * k;
         size = Number.isFinite(nd) && (SIZES as readonly string[]).includes(`${Math.round(nd)}A`) ? `${Math.round(nd)}A` : sizeFromOd(rod.r * 2);
       }
+      used.add(id);
       segs.push({ start: tidy(rod.a), end: tidy(rod.b), size, material: materialOf(id, cad), systemId: sysId(systemOf(id, cad)) });
     } else {
       // 継手の位置：棒が全部1点から出ていればその点（CAD MIX の形）、そうでなければ置き場所の原点
       const first = rods[0]?.a;
       const pos = first && rods.every((r) => Math.hypot(r.a.x - first.x, r.a.y - first.y, r.a.z - first.z) <= SAME) ? first : placement(e.args[5]).o;
       const t = typeOf.get(id);
-      const pre = enumv(e.args[8]) || (t ? enumv(m.get(t)!.args[9]) : '');
+      const pre = enumv(e.args[8]) || (t ? enumv(m.get(t)?.args[9]) : '');
+      used.add(id);
       pending.push({ id, at: tidy(pos), pre, cad, material: materialOf(id, cad), systemId: sysId(systemOf(id, cad)) });
     }
   }
 
   // ---- 継手の種類と管径（Pset_CADMIX が無ければ、つながる管の端の向きと管径から） ----
-  const ends = segs.flatMap((s) => [{ at: s.start, other: s.end, s }, { at: s.end, other: s.start, s }]);
+  // 管の端を 1mm の升目に入れておき、継手のまわりの升目（3×3×3）だけを見る
+  type End = { at: Vec3; other: Vec3; s: RawSegment };
+  const cellKey = (x: number, y: number, z: number) => `${x},${y},${z}`;
+  const grid = new Map<string, End[]>();
+  for (const s of segs) {
+    for (const x of [{ at: s.start, other: s.end, s }, { at: s.end, other: s.start, s }]) {
+      const key = cellKey(Math.round(x.at.x / SAME), Math.round(x.at.y / SAME), Math.round(x.at.z / SAME));
+      const list = grid.get(key);
+      if (list) list.push(x); else grid.set(key, [x]);
+    }
+  }
+  const endsNear = (p: Vec3): End[] => {
+    const cx = Math.round(p.x / SAME), cy = Math.round(p.y / SAME), cz = Math.round(p.z / SAME);
+    const out: End[] = [];
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) out.push(...(grid.get(cellKey(cx + dx, cy + dy, cz + dz)) ?? []));
+    return out;
+  };
   const fits: RawFitting[] = [];
   for (const f of pending) {
-    const touching = ends.filter((x) => x.s.systemId === f.systemId && Math.hypot(x.at.x - f.at.x, x.at.y - f.at.y, x.at.z - f.at.z) <= SAME);
+    const touching = endsNear(f.at).filter((x) => x.s.systemId === f.systemId && Math.hypot(x.at.x - f.at.x, x.at.y - f.at.y, x.at.z - f.at.z) <= SAME);
     const dirs = touching.map((x) => norm({ x: x.other.x - x.at.x, y: x.other.y - x.at.y, z: x.other.z - x.at.z })!).filter(Boolean);
     const sizesNear = [...new Set(touching.map((x) => x.s.size))].sort((a, b) => sizeRank(b) - sizeRank(a));
     let type = strv(f.cad?.get('FittingType')) as FittingType;
@@ -434,6 +484,7 @@ export function openIfc(bytes: Uint8Array, fileName: string): { doc: CadmixDocum
   }
 
   const rb = rebuildPipes(d, sheetId, segs, fits, SAME);
+  keepIfcProducts(d, text, m, { schema, used, lengthMm: k, countedByType: (t) => OTHER_MEP.has(t), report, frameOf: (id) => placement({ ref: id }) });
   Object.assign(report, { segments: rb.segments, fittings: rb.fittings, links: rb.links, unconnected: rb.unconnected, lostFittings: rb.lostFittings });
   return { doc: d.done(), report };
 }

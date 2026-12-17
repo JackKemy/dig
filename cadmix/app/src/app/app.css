@@ -30,3 +30,13 @@ html, body, #app { height: 100%; overflow: hidden; }
 .color-choices legend { margin-bottom: var(--space-2); }
 .color-choice { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; font-size: var(--text-sm-size); }
 .color-choice input { margin: 0; accent-color: var(--color-accent); }
+
+/* 版（残す・戻す） */
+.versions-keep { align-items: flex-end; margin-top: 0; }
+.versions-keep .field { flex: 1; min-width: var(--layout-panel-min); }
+.versions { margin-top: var(--space-3); max-height: var(--layout-panel); overflow: auto; border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
+.versions .list__item { padding: var(--space-2); }
+/* 3D 表示：平面の作図領域は見えなくする（大きさは保つので、3D の間に開いた図面の全体表示も正しく計算できる）。3D の画面はつかんで回す形のカーソル */
+.shell__canvas canvas.behind3d { visibility: hidden; }
+.shell__canvas canvas.canvas3d { cursor: grab; touch-action: none; }
+.shell__canvas canvas.canvas3d[data-dragging='true'] { cursor: grabbing; }

@@ -23,13 +23,13 @@ JWWで保存・JWWを開く,ファイル変換,must,Rebro/Jw_cad/Tfas,yes,M4 で
 IFC（2x3・4）で配管・継手・属性を保存,ファイル変換,must,Rebro/Revit,yes,M4：IFC4・IFC2x3。管・継手・接続口・つながり・系統・材料・管径・高さ。IfcOpenShell の検査で問題0。レブロビューアでの確認はまだ
 IFCを開いて配管として編集を続ける,ファイル変換,must,Rebro/Revit,yes,M6：IFC4・IFC2x3 を「開く」で配管に戻す。ほかの BIM ソフトの IFC も、管径（呼び径・外径）と継手の種類から戻し、戻せない物は数で知らせる
 変換で欠ける情報を一覧で知らせる,ファイル変換,must,なし（CAD MIX独自）,yes,M4：書き出す画面で、形式ごとに図面にある物だけを数つきで出す（DXF R12・R2018・JWW・IFC4・IFC2x3）
-相手のCAD固有の情報を消さずに保管する,ファイル変換,must,なし（CAD MIX独自）,partial,M6：DXF のハッチ・点・3D の面などと、ほかのアプリのおまけ情報を保管し、DXF で書き戻す（.cadmix にも残る）。JWW・IFC の相手固有の情報はまだ保管しない
+相手のCAD固有の情報を消さずに保管する,ファイル変換,must,なし（CAD MIX独自）,yes,M6・M7：DXF・IFC・JWW で、CAD MIX が描かない物（DXF のハッチ・点・おまけ情報、IFC の壁・床・部屋・ダクト、JWW の点・ソリッド・画像）を .cadmix に保管し、同じ形式に書き戻す。IFC は長さの単位が mm で同じ版（IFC4／IFC2x3）の時だけ（角度が「度」の IFC では、角度の値を持つ物だけ保管せず理由を知らせる）、JWW の画像は縮尺が同じ時だけ。保管した物は画面には描かない（レイヤーの設定で数を見て消せる）
 印刷・PDF出力（施工図）,成果物出力,must,全7種,yes,M6：四角で印刷の範囲を決める、全部の図面をまとめて印刷（1枚ずつ別のページ）。M2 の縮尺どおり・表題欄・白黒と合わせて
 図面の保存・読み込み・自動保存,図面管理,must,全7種,yes,M2：自動保存（ブラウザの中に1つ）。開き直すと「前回の続き」から戻せる
 ブラウザで動く,基本システム,must,AutoCAD Web のみ一部,yes,M1：Chrome・Edge 推奨
-3Dで立体表示・回転,3D CAD,should,Rebro/Linx/Revit/FILDER/Tfas,no,v0.1 に簡易版あり
+3Dで立体表示・回転,3D CAD,should,Rebro/Linx/Revit/FILDER/Tfas,yes,M7：道具の「3D 表示（V）」で、管・立て管を立体で見られる。ドラッグで回す、ホイールで近づく。V か Esc で平面に戻る（自前の遠近法で、部品を足していない）
 平面から断面図・立面図を自動で作る,2D CAD,should,Rebro/Revit/Linx/FILDER,no,
-干渉チェック（配管・ダクト・梁・壁）,干渉検査,should,Rebro/Revit/Linx/FILDER,no,
+干渉チェック（配管・ダクト・梁・壁）,干渉検査,should,Rebro/Revit/Linx/FILDER,partial,M7：管どうしの重なりと「近すぎ（外径のすき間 20mm 未満）」を探して一覧にし、押すとその2本を選んで、その場所を画面の真ん中に出す。ダクト・梁・壁との干渉はまだ（梁・壁の読み込みが先）
 ダクトを描く（角・丸）,空調,should,Rebro/Tfas/Linx/FILDER/Revit,no,
 空調機器の配置,空調,should,Rebro/FILDER/Tfas/Revit,no,
 冷媒配管と自動サイズ決め,空調,should,FILDER,no,ダイキンの強み
@@ -41,11 +41,11 @@ BE-Bridge（.ceq）で保存・読み込み,ファイル変換,should,Rebro,no,�
 DWGで保存・読み込み,ファイル変換,should,AutoCAD/Rebro/Revit/Tfas,no,正規部品はODA会員（年額）→費用の許可が必要
 操作モード切替（統合・Jw_cad風・AutoCAD風・Rebro風…）,操作モード,should,なし（CAD MIX独自）,no,v0.1 に4種類あり。中身のデザインは写さない
 キー操作の割り当てをモードで変える,操作モード,should,AutoCAD/Jw_cad,no,
-変更履歴と版の復元,図面管理,should,Linx/Revit,no,
+変更履歴と版の復元,図面管理,should,Linx/Revit,yes,M7：名前をつけて版を残し（図面ごとに30まで、ブラウザの中だけ）、あとで戻せる。戻すのも元に戻す（Ctrl+Z）で取り消せる
 発注用の材料表（数量の手直し）,発注管理,should,Tfas/FILDER,no,
 AIに日本語で頼んで図面を直す（確認してから適用）,AI操作,should,なし（CAD MIX独自）,no,7種どれにもない→最大の違い
 AIで干渉・勾配・材料を自動で再確認,AI操作,should,なし（CAD MIX独自）,no,
-画像を書き出す（PNG・SVG）,成果物出力,should,Jw_cad/AutoCAD,partial,M2：印刷用の SVG を保存できる。PNG はまだ
+画像を書き出す（PNG・SVG）,成果物出力,should,Jw_cad/AutoCAD,yes,M7：PNG（100〜300dpi、用紙の大きさに合わせる。大きすぎる時は自動で細かさを下げて知らせる）と、M2 からの SVG
 JSONで完全に保存・復元,図面管理,should,なし（CAD MIX独自）,yes,M1：.cadmix（中身はJSON）。読み込み時に中身を確認
 PDFの建築図をCADの線に起こす,ファイル変換,should,FILDER/AutoCAD,no,
 相手のCADで直された図面との差分を表示,ファイル変換,should,なし（CAD MIX独自）,no,双方向の帰り道（F06）

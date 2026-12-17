@@ -5,8 +5,11 @@
 // - 座標は「用紙の上の mm」（実寸 ÷ 縮尺）。原点は動かさない（DXF と同じ座標になる）。
 // - 図形：線・円・円弧・点・文字。折れ線は線に、寸法は線と文字に分ける。管は系統の色の線＋文字、立て管は円、継手は点。
 // - レイヤー：CAD MIX のレイヤーを順に、レイヤーグループ0 のレイヤー0〜F、次にグループ1…に入れる（最大 256）。
+// - JWW を下図で読んだ時に保管した記録（点・ソリッド・画像・設定の文字）は、図形の後ろに同じクラスで書き戻す。
+//   座標は縮尺の違いだけ直す。画像は大きさが用紙の mm なので、縮尺が同じ時だけ書き、同梱の画像も最後に書く。
 import Encoding from 'encoding-japanese';
-import type { CadmixDocument, Entity, Fitting, PipeSegment, Vec2 } from '../core/types';
+import type { CadmixDocument, Entity, Fitting, ForeignItem, JwwKeptClass, PipeSegment, Vec2 } from '../core/types';
+import { fromBase64 } from './jww-import';
 import { OD_MM, SYSTEM_DEFS } from '../core/catalog';
 import { isRiser } from '../core/pipe';
 import { pipeLabel } from '../core/slope';
@@ -111,6 +114,27 @@ const RGB = (r: number, g: number, b: number) => r | (g << 8) | (b << 16);
 
 /** 文字の幅（用紙 mm）。全角＝幅、半角＝幅/2 */
 const textWidth = (s: string, w: number) => { let n = 0; for (const ch of s) n += /[\x20-\x7e]/.test(ch) ? 0.5 : 1; return n * w; };
+
+/** 記録の中身の、縮尺で直す実数の位置（バイト）と、中身の一番短い長さ */
+const SCALED: Record<JwwKeptClass, { at: number[]; min: number }> = {
+  CDataTen: { at: [0, 8], min: 20 },                              // 点の位置・仮点の印
+  CDataSolid: { at: [0, 8, 16, 24, 32, 40, 48, 56], min: 64 },     // 4つの角
+  CDataMoji: { at: [0, 8, 16, 24, 36, 44, 52], min: 70 },          // 始め・終わりの点・文字の幅・高さ・間隔（文字種の後ろ）、2つの文字の長さ
+};
+
+/** 保管した記録の中身。縮尺が違う時は、実寸が同じになるように座標を直す */
+function keptData(f: Extract<ForeignItem, { source: 'jww' }>, scale: number): Uint8Array | null {
+  const spec = SCALED[f.cls];
+  let b: Uint8Array;
+  try { b = fromBase64(f.data); } catch { return null; }
+  if (!spec || b.length < spec.min) return null;
+  const k = f.scale / scale;
+  if (k !== 1) {
+    const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    for (const at of spec.at) v.setFloat64(at, v.getFloat64(at, true) * k, true);
+  }
+  return b;
+}
 
 export function exportJww(doc: CadmixDocument): { bytes: Uint8Array; replaced: number; overflowLayers: number } {
   const sheet = doc.sheets[0]!;
@@ -251,7 +275,13 @@ export function exportJww(doc: CadmixDocument): { bytes: Uint8Array; replaced: n
   }
   for (const f of Object.values(doc.mep).filter((e): e is Fitting => e.kind === 'fitting')) point(sysOf(f.systemId).layerId, f.at);
 
-  ar.count(recs.length);
+  // 保管した記録（画像は縮尺が同じ時だけ。中身の短すぎる物は書かない）
+  const kept = (doc.foreign ?? []).flatMap((f) => {
+    if (f.source !== 'jww' || (f.type === '画像' && f.scale !== scale)) return [];
+    const data = keptData(f, scale);
+    return data ? [{ f, data }] : [];
+  });
+  ar.count(recs.length + kept.length);
   for (const r of recs) {
     const pos = layerMap.get(r.layerId) ?? { g: 0, l: 0 };
     ar.objectTag(r.cls);
@@ -259,7 +289,17 @@ export function exportJww(doc: CadmixDocument): { bytes: Uint8Array; replaced: n
     ar.dword(0).byte(r.style).word(r.color).word(0).word(pos.l).word(pos.g).word(0);
     r.write();
   }
+  for (const { f, data } of kept) {
+    const pos = layerMap.get(f.layerId) ?? { g: 0, l: 0 };
+    ar.objectTag(f.cls);
+    ar.dword(f.attrs.group).byte(f.attrs.style).word(f.attrs.color).word(f.attrs.width).word(pos.l).word(pos.g).word(f.attrs.flag);
+    ar.bytes(data);
+  }
   ar.count(0);   // ブロックの定義（書かない）
-  ar.dword(0);   // 同梱の画像の数
+  // 同梱の画像（保管した画像が持っていた物。同じ名前は1回だけ）
+  const images = new Map<string, string>();
+  for (const { f } of kept) for (const im of (f.source === 'jww' && f.images) || []) if (!images.has(im.name)) images.set(im.name, im.data);
+  ar.dword(images.size);
+  for (const [name, b64] of images) { const b = fromBase64(b64); ar.cstring(name).dword(b.length).bytes(b); }
   return { bytes: ar.result(), replaced: ar.replaced.replaced, overflowLayers: overflow };
 }
