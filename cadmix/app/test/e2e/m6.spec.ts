@@ -129,3 +129,51 @@ test('レイヤーの名前・色・線種を変える。DXF のレイヤー表�
   await key(page, 'Control+z');
   await expect(page.getByRole('button', { name: '作図', exact: true })).toBeVisible();
 });
+
+test('印刷の範囲を四角で指定して、印刷のダイアログに戻る', async ({ page }) => {
+  await key(page, 'l');
+  await enter(page, '0,0', '3000,0');
+  await key(page, 'Escape');
+  await page.getByRole('button', { name: '印刷' }).click();
+  const dlg = page.getByRole('dialog', { name: '印刷' });
+  await expect(dlg.getByLabel('印刷する図面')).toHaveValue('current');
+  await dlg.getByLabel('範囲').selectOption('window');
+  await expect(dlg).toBeHidden();
+  await expect(page.locator('.cmdline')).toContainText('印刷の範囲：1つ目の角');
+  await enter(page, '0,-500');
+  await expect(page.locator('.cmdline')).toContainText('印刷の範囲：反対の角');
+  await enter(page, '3000,500');
+  await expect(dlg).toBeVisible();
+  await expect(dlg.getByLabel('範囲')).toHaveValue('window');
+  await expect(dlg).toContainText('範囲：3000 × 1000 mm');
+  await expect(dlg.getByRole('img', { name: /印刷のプレビュー（A3・1\/50・範囲）/ })).toBeVisible();
+  expect(await axe(page)).toEqual([]);
+  await shot(page, 'S10-print-window');
+  // 図面全体に戻す
+  await dlg.getByLabel('範囲').selectOption('all');
+  await expect(dlg.getByRole('img', { name: /印刷のプレビュー（A3・1\/50）/ })).toBeVisible();
+});
+
+test('印刷の範囲の指定は Esc でやめて、ダイアログに戻る', async ({ page }) => {
+  await page.getByRole('button', { name: '印刷' }).click();
+  const dlg = page.getByRole('dialog', { name: '印刷' });
+  await dlg.getByLabel('範囲').selectOption('window');
+  await expect(dlg).toBeHidden();
+  await key(page, 'Escape');
+  await expect(dlg).toBeVisible();
+  await expect(dlg.getByLabel('範囲')).toHaveValue('all');
+});
+
+test('印刷の範囲は、作図領域を2回クリックしても決められる', async ({ page }) => {
+  await page.getByRole('button', { name: '印刷' }).click();
+  const dlg = page.getByRole('dialog', { name: '印刷' });
+  await dlg.getByLabel('範囲').selectOption('window');
+  await expect(dlg).toBeHidden();
+  const box = (await canvas(page).boundingBox())!;
+  await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.3);
+  await expect(page.locator('.cmdline')).toContainText('反対の角');
+  await page.mouse.click(box.x + box.width * 0.6, box.y + box.height * 0.6);
+  await expect(dlg).toBeVisible();
+  await expect(dlg.getByLabel('範囲')).toHaveValue('window');
+  await expect(page.locator('.statusbar')).toContainText('印刷の範囲を決めました');
+});

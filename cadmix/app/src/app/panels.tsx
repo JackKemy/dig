@@ -9,7 +9,9 @@ import type { CadmixDocument, Layer, Sheet } from '../core/types';
 import { ACI_COLORS, LINE_TYPES } from '../core/catalog';
 import { PAPERS, SCALES } from '../core/sheets';
 import type { ImportReport } from '../formats/dxf-import';
-import { PAPER_MM, sheetToSvg } from '../formats/print';
+import { PAPER_MM, sheetToSvg, sheetsToPages } from '../formats/print';
+import type { PrintPage } from './printing';
+import type { Box } from '../core/geom';
 
 const SYS_TOKEN: Record<string, string> = {
   supply: 'var(--color-canvas-sys-supply)', hot: 'var(--color-canvas-sys-hot)', drain: 'var(--color-canvas-sys-drain)',
@@ -146,33 +148,53 @@ export function ImportDialog({ open, kind, fileName, report, units, onUnits, onC
   );
 }
 
-export function PrintDialog({ open, doc, onClose, onSheet, onPrint, onSaveSvg }: {
+export function PrintDialog({ open, doc, window: win, onClose, onSheet, onPickWindow, onClearWindow, onPrint, onSaveSvg }: {
   open: boolean; doc: CadmixDocument;
+  /** 四角で指定した印刷の範囲（実寸）。null なら図面全体 */
+  window: Box | null;
   onClose: () => void;
   onSheet: (change: Partial<Pick<Sheet, 'scale' | 'paper'>>) => void;
-  onPrint: (svg: string, w: number, h: number) => void;
+  onPickWindow: () => void;
+  onClearWindow: () => void;
+  onPrint: (pages: PrintPage[]) => void;
   onSaveSvg: (svg: string) => void;
 }) {
   const [color, setColor] = useState(true);
+  const [which, setWhich] = useState<'current' | 'all'>('current');
   const sheet = doc.sheets[0]!;
-  const r = useMemo(() => (open ? sheetToSvg(doc, { color }) : null), [open, doc, color]);
-  const [pw, ph] = PAPER_MM[sheet.paper];
+  const many = which === 'all' && doc.sheets.length > 1;
+  const pages = useMemo(() => (open
+    ? sheetsToPages(doc, which === 'all' ? doc.sheets.map((x) => x.id) : [sheet.id], { color, ...(win && which === 'current' ? { window: win } : {}) })
+    : []), [open, doc, color, win, which]);
+  const r = useMemo(() => (open ? sheetToSvg(doc, { color, ...(win && which === 'current' ? { window: win } : {}) }) : null), [open, doc, color, win, which]);
+  const useWin = !!win && which === 'current';
   return (
     <Dialog open={open} title="印刷" onClose={onClose} footer={
       <>
         <Button onClick={onClose}>閉じる</Button>
         <Button disabled={!r} onClick={() => r && onSaveSvg(r.svg)}>SVG で保存</Button>
-        <Button variant="primary" disabled={!r} onClick={() => r && onPrint(r.svg, pw, ph)}>印刷する</Button>
+        <Button variant="primary" disabled={!pages.length} onClick={() => onPrint(pages)}>{many ? `${pages.length} 枚を印刷する` : '印刷する'}</Button>
       </>
     }>
       <div class="print-opts">
         <Select label="用紙" value={sheet.paper} options={PAPERS.map((p) => ({ value: p, label: `${p} 横（${PAPER_MM[p][0]}×${PAPER_MM[p][1]}mm）` }))} onChange={(v) => onSheet({ paper: v as Sheet['paper'] })} />
         <Select label="縮尺" value={String(sheet.scale)} options={SCALES.map((s) => ({ value: String(s), label: `1/${s}` }))} onChange={(v) => onSheet({ scale: Number(v) })} />
+        <Select label="範囲" value={win ? 'window' : 'all'} options={[{ value: 'all', label: '図面全体' }, { value: 'window', label: '四角で指定（作図領域で2点）' }]}
+          onChange={(v) => (v === 'window' ? onPickWindow() : onClearWindow())} />
+        <Select label="印刷する図面" value={which} options={[{ value: 'current', label: `今の図面（${sheet.name}）` }, { value: 'all', label: `全部（${doc.sheets.length} 枚）` }]}
+          onChange={(v) => setWhich(v as 'current' | 'all')} />
         <Checkbox label="色をつける（外すと白黒）" checked={color} onChange={setColor} />
       </div>
-      {r && <img class="print-preview" src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(r.svg)}`} alt={`印刷のプレビュー（${sheet.paper}・1/${sheet.scale}）`} />}
+      {win && (
+        <p class="panel-note">
+          範囲：{Math.round(win.maxX - win.minX)} × {Math.round(win.maxY - win.minY)} mm{' '}
+          <Button size="sm" onClick={onPickWindow}>範囲を指定し直す</Button>
+          {which === 'all' && '（全部を印刷する時は、範囲を使わず図面全体を印刷します）'}
+        </p>
+      )}
+      {r && <img class="print-preview" src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(r.svg)}`} alt={`印刷のプレビュー（${sheet.paper}・1/${sheet.scale}${useWin ? '・範囲' : ''}）`} />}
       {r && !r.fits && (
-        <div class="notice notice--warning" role="note">図面が用紙の枠に入りきりません。縮尺を小さく（1/100 など）するか、大きな用紙にしてください。</div>
+        <div class="notice notice--warning" role="note">{useWin ? '指定した範囲' : '図面'}が用紙の枠に入りきりません。縮尺を小さく（1/100 など）するか、大きな用紙にしてください。</div>
       )}
       <p class="panel-note">縮尺どおりに印刷するには、印刷画面で「実際のサイズ（100%）」と「余白なし」を選んでください。縮尺や用紙を変えると、DXF の文字の大きさも合わせて変わります。</p>
     </Dialog>

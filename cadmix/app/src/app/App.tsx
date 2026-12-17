@@ -23,7 +23,7 @@ import { addLayer, setLayer } from '../core/layers';
 import { deleteElements } from '../core/edit';
 import { setSheet } from '../core/sheets';
 import { FITTING_NAMES, MATERIALS, SIZES, SYSTEM_DEFS } from '../core/catalog';
-import { dist3 } from '../core/geom';
+import { dist3, type Box } from '../core/geom';
 import type { CadmixDocument, Entity, PipeSegment, SystemKind, Vec2 } from '../core/types';
 import { encodeDxf, exportDxf } from '../formats/dxf';
 import { importDxf, type ImportReport } from '../formats/dxf-import';
@@ -39,7 +39,7 @@ import { parseCoord, parseHeight, snapIntersection, snapPerpendicular, snapPoint
 import { download, openCadmix, saveCadmix, type Handle } from './files';
 import { clickPoint, enterNumber, enterText, finishPolyline, ghostFor, promptFor, usesRubber, DIM_MODE_NAMES, TOOL_NAMES, type DimMode, type StepResult, type Tool, type ToolCtx } from './tools';
 import { clearDraft, loadDraft, saveDraft, type Draft } from './autosave';
-import { printSvg } from './printing';
+import { printPages } from './printing';
 import { ImportDialog, LayersPanel, PrintDialog } from './panels';
 
 const GRID = 50; // スナップの間隔（mm）
@@ -99,6 +99,9 @@ export function App() {
   const [exportFmt, setExportFmt] = useState<ExportFormat>('dxf-r12');
   const [restoreAsk, setRestoreAsk] = useState<{ name: string; bytes: Uint8Array } | null>(null);
   const [dlgPrint, setDlgPrint] = useState(false);
+  const [printWin, setPrintWin] = useState<Box | null>(null);
+  /** 印刷の範囲を作図領域で指定している途中の点（null なら指定していない） */
+  const [printPick, setPrintPick] = useState<Vec2[] | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [imp, setImp] = useState<{ name: string; kind: ImportKind; bytes: Uint8Array; units: string; report: ImportReport; doc: CadmixDocument } | null>(null);
   const [newName, setNewName] = useState('');
@@ -180,14 +183,14 @@ export function App() {
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       drawOverlay(g, colors, v, {
         pts, cursor: tool === 'select' ? null : cursor, cursorError: routeError,
-        rubber: usesRubber(tool, pts.length) && !(tool === 'dim' && dimMode !== 'linear'), ghost, rect: rect ? { a: rect.a, b: rect.b } : null,
+        rubber: usesRubber(tool, pts.length) && !(tool === 'dim' && dimMode !== 'linear'), ghost, rect: rect ? { a: rect.a, b: rect.b } : printPick?.length && cursor ? { a: printPick[0]!, b: cursor } : null,
       });
     };
     draw();
     const ro = new ResizeObserver(() => draw());
     ro.observe(c);
     return () => ro.disconnect();
-  }, [doc, view, selection, pts, cursor, routeError, ghost, rect, tool, redrawTick]);
+  }, [doc, view, selection, pts, cursor, routeError, ghost, rect, tool, redrawTick, printPick]);
   useEffect(() => () => clearTimeout(redrawTimer.current), []);
 
   // ---------- 道具の結果を画面に反映 ----------
@@ -239,6 +242,7 @@ export function App() {
   };
 
   const cancel = () => {
+    if (printPick) { endPrintPick(); setMessage('印刷の範囲の指定をやめました'); return; }
     if (pts.length || waitingText) { setPts([]); setWaitingText(false); setMessage(`${TOOL_NAMES[tool]}をやめました`); }
     else if (EDIT_TOOLS.includes(tool)) setTool('select');
     else if (selection.size) setSelection(new Set());
@@ -265,9 +269,27 @@ export function App() {
     setMessage(`${r.count} 個消しました${r.count < selection.size ? '（ロックされた物は残しました）' : ''}`);
   };
 
+  // ---------- 印刷の範囲（2点の四角） ----------
+  const endPrintPick = () => { setPrintPick(null); setCmdError(null); setDlgPrint(true); };
+  const addPrintPick = (p: Vec2) => {
+    if (!printPick) return;
+    if (!printPick.length) { setPrintPick([p]); setCmdError(null); return; }
+    const a = printPick[0]!;
+    if (Math.abs(p.x - a.x) < 1 || Math.abs(p.y - a.y) < 1) { setCmdError('幅と高さのある四角にしてください（反対の角を選びます）'); return; }
+    setPrintWin({ minX: Math.min(a.x, p.x), minY: Math.min(a.y, p.y), maxX: Math.max(a.x, p.x), maxY: Math.max(a.y, p.y) });
+    setMessage('印刷の範囲を決めました');
+    endPrintPick();
+  };
+
   // ---------- 命令入力欄 ----------
   const submitCmd = (text: string) => {
     const t = text.trim();
+    if (printPick) {
+      if (!t) { endPrintPick(); return; }
+      const p = parseCoord(t, printPick[printPick.length - 1]);
+      if (typeof p === 'string') { setCmdError(p); return; }
+      addPrintPick(p); return;
+    }
     if (waitingText && tool === 'text') { if (t) apply(enterText(pts, t, ctx)); return; }
     if (!t) { finish(); return; }
     if (tool === 'polyline' && /^(c|ｃ|C|Ｃ|閉じる?)$/.test(t)) { apply(finishPolyline(pts, true, ctx)); return; }
@@ -511,6 +533,7 @@ export function App() {
     if (e.button !== 0) return;
     canvasRef.current?.focus();
     const s = local(e);
+    if (printPick) { addPrintPick(snapAt(s)); return; }
     if (tool === 'select') {
       const w = screenToWorld(view, s);
       const id = pickAt(doc, w, 8 / view.scale);
@@ -692,7 +715,7 @@ export function App() {
     return <Panel title="属性"><Empty>物をクリックすると、ここに属性が出ます。<br />ドラッグで四角に囲んで、まとめて選べます。</Empty></Panel>;
   };
 
-  const prompt = promptFor(tool, pts.length, waitingText, dimMode);
+  const prompt = printPick ? (printPick.length ? '印刷の範囲：反対の角（Esc でやめる）' : '印刷の範囲：1つ目の角（Esc でやめる）') : promptFor(tool, pts.length, waitingText, dimMode);
   const nothingYet = Object.keys(doc.mep).length === 0 && Object.keys(doc.entities).length === 0 && pts.length === 0;
   const nSeg = Object.values(doc.mep).filter((e) => e.kind === 'segment').length;
 
@@ -878,8 +901,11 @@ export function App() {
         onUnits={(u) => imp && runImport(imp.name, imp.kind, imp.bytes, u)} onCancel={() => setImp(null)} onConfirm={confirmImport} />
 
       <PrintDialog open={dlgPrint} doc={doc} onClose={() => setDlgPrint(false)}
+        window={printWin}
         onSheet={(change) => { try { commit('図面の設定', setSheet(doc, doc.sheets[0]!.id, change)); } catch (err) { toast('danger', (err as Error).message); } }}
-        onPrint={(svg, w, h) => printSvg(svg, w, h)}
+        onPickWindow={() => { setDlgPrint(false); setPts([]); setPrintPick([]); setCmdError(null); setTimeout(() => canvasRef.current?.focus(), 0); }}
+        onClearWindow={() => setPrintWin(null)}
+        onPrint={(pages) => printPages(pages)}
         onSaveSvg={(svg) => { download(`${fileBase}_印刷.svg`, svg, 'image/svg+xml'); toast('success', `SVG で保存しました（${fileBase}_印刷.svg）`); }} />
 
       <Dialog open={!!draft} title="前回の続きがあります" onClose={() => { setDraft(null); void clearDraft(); }} footer={
