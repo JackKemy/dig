@@ -139,3 +139,71 @@ describe('トリミング・伸ばすの道具', () => {
     expect(r.message).toBe('切る線をクリックしてください（今は線だけ）');
   });
 });
+
+describe('円弧・折れ線（M6）', () => {
+  test('arcFrom3：始まり→途中→終わりの3点から、反時計回りの円弧にする', async () => {
+    const { arcFrom3 } = await import('../../src/core/geom');
+    const a = arcFrom3(P(0, 0), P(1000, 1000), P(2000, 0))!;
+    expect(a.c.x).toBeCloseTo(1000, 9); expect(a.c.y).toBeCloseTo(0, 9);
+    expect(a.r).toBeCloseTo(1000, 9);
+    // 時計回りに描いたので、反時計回りに直すと 0°（2000,0）から 180°（0,0）まで
+    expect(a.start).toBeCloseTo(0, 9); expect(a.end).toBeCloseTo(Math.PI, 9);
+    const b = arcFrom3(P(2000, 0), P(1000, -1000), P(0, 0))!;
+    expect(b.start).toBeCloseTo(Math.PI, 9); expect(b.end).toBeCloseTo(2 * Math.PI, 9);
+  });
+  test('arcFrom3：3点が一直線・同じ点なら null', async () => {
+    const { arcFrom3 } = await import('../../src/core/geom');
+    expect(arcFrom3(P(0, 0), P(1000, 0), P(2000, 0))).toBeNull();
+    expect(arcFrom3(P(0, 0), P(0, 0), P(2000, 0))).toBeNull();
+  });
+  test('円弧の道具：3回クリックで円弧が1つでき、途中の点を通る', async () => {
+    const { distToEntity } = await import('../../src/core/entities');
+    const d = createDocument('a');
+    let r = clickPoint('arc', [], P(0, 0), ctx(d));
+    r = clickPoint('arc', r.pts, P(1000, 1000), ctx(d));
+    expect(r.doc).toBeUndefined();
+    r = clickPoint('arc', r.pts, P(2000, 0), ctx(d));
+    const arcs = ents(r.doc!);
+    expect(arcs).toHaveLength(1);
+    expect(arcs[0]).toMatchObject({ kind: 'arc' });
+    expect(distToEntity(P(1000, 1000), arcs[0]!)).toBeLessThan(1e-6);
+    expect(distToEntity(P(1000, -1000), arcs[0]!)).toBeGreaterThan(100); // 反対側は通らない
+    expect(r.pts).toEqual([]);
+  });
+  test('円弧の道具：一直線なら断る', () => {
+    const d = createDocument('a');
+    let r = clickPoint('arc', [], P(0, 0), ctx(d));
+    r = clickPoint('arc', r.pts, P(1000, 0), ctx(d));
+    r = clickPoint('arc', r.pts, P(2000, 0), ctx(d));
+    expect(r.error).toBe(true);
+    expect(r.message).toBe('円弧になりません。3つの点を一直線にしないでください');
+    expect(r.doc).toBeUndefined();
+  });
+  test('折れ線の道具：点を足して Enter で1本、閉じれば closed', async () => {
+    const { finishPolyline } = await import('../../src/app/tools');
+    const d = createDocument('a');
+    let r = clickPoint('polyline', [], P(0, 0), ctx(d));
+    r = clickPoint('polyline', r.pts, P(1000, 0), ctx(d));
+    r = clickPoint('polyline', r.pts, P(1000, 1000), ctx(d));
+    expect(r.doc).toBeUndefined();
+    expect(r.pts).toHaveLength(3);
+    const open = finishPolyline(r.pts, false, ctx(d));
+    expect(ents(open.doc!)[0]).toMatchObject({ kind: 'polyline', closed: false, pts: [P(0, 0), P(1000, 0), P(1000, 1000)] });
+    const closed = finishPolyline(r.pts, true, ctx(d));
+    expect(ents(closed.doc!)[0]).toMatchObject({ kind: 'polyline', closed: true });
+  });
+  test('折れ線の道具：点が1つで終えても何も作らない。閉じるには3点いる', async () => {
+    const { finishPolyline } = await import('../../src/app/tools');
+    const d = createDocument('a');
+    expect(finishPolyline([P(0, 0)], false, ctx(d)).doc).toBeUndefined();
+    const r = finishPolyline([P(0, 0), P(1000, 0)], true, ctx(d));
+    expect(r.doc).toBeUndefined();
+    expect(r.error).toBe(true);
+  });
+  test('折れ線の道具：同じ点を続けてクリックしても点は増えない', () => {
+    const d = createDocument('a');
+    let r = clickPoint('polyline', [], P(0, 0), ctx(d));
+    r = clickPoint('polyline', r.pts, P(0, 0), ctx(d));
+    expect(r.pts).toHaveLength(1);
+  });
+});

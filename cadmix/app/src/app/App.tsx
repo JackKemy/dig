@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import {
   Circle, Copy, FileInput, FileOutput, FilePlus, FolderOpen, Maximize, Minus, MousePointer2, Move, Printer, Redo2,
-  ArrowRightToLine, RotateCw, Ruler, Save, Scissors, Trash2, TrendingDown, Type, Undo2, Waypoints,
+  ArrowRightToLine, RotateCw, Ruler, Save, Scissors, Spline, Trash2, TrendingDown, Type, Undo2, Waypoints, Activity,
 } from 'lucide-preact';
 import { IconButton, Button } from '../ui/components/Button';
 import { Checkbox, NumberField, Select, TextField } from '../ui/components/Field';
@@ -37,7 +37,7 @@ import { drawOverlay, drawStatic, readColors } from '../render/draw';
 import { fitView, screenToWorld, zoomAt, type Bounds, type View } from '../render/view';
 import { parseCoord, parseHeight, snapIntersection, snapPerpendicular, snapPoint, snapToPoints, snapToSegment } from './input';
 import { download, openCadmix, saveCadmix, type Handle } from './files';
-import { clickPoint, enterNumber, enterText, ghostFor, promptFor, usesRubber, TOOL_NAMES, type StepResult, type Tool, type ToolCtx } from './tools';
+import { clickPoint, enterNumber, enterText, finishPolyline, ghostFor, promptFor, usesRubber, TOOL_NAMES, type StepResult, type Tool, type ToolCtx } from './tools';
 import { clearDraft, loadDraft, saveDraft, type Draft } from './autosave';
 import { printSvg } from './printing';
 import { ImportDialog, LayersPanel, PrintDialog } from './panels';
@@ -52,7 +52,7 @@ const materialOptions = MATERIALS.map((m) => ({ value: m.code, label: m.name }))
 const systemOptions = (Object.keys(SYSTEM_DEFS) as SystemKind[]).map((k) => ({ value: k, label: SYSTEM_DEFS[k].name }));
 const fmt = (n: number) => n.toLocaleString('ja-JP', { maximumFractionDigits: 1 });
 const ENTITY_NAMES: Record<Entity['kind'], string> = { line: '線', circle: '円', arc: '円弧', polyline: '折れ線', text: '文字', dim: '寸法' };
-const DRAW_TOOLS: Tool[] = ['pipe', 'line', 'circle', 'text', 'dim', 'slope', 'trim', 'extend'];
+const DRAW_TOOLS: Tool[] = ['pipe', 'line', 'arc', 'polyline', 'circle', 'text', 'dim', 'slope', 'trim', 'extend'];
 const EDIT_TOOLS: Tool[] = ['move', 'copy', 'rotate'];
 type ImportKind = 'DXF' | 'JWW';
 const FORMAT_NAME: Record<ExportFormat, string> = { 'dxf-r12': 'DXF R12', 'dxf-r2018': 'DXF R2018', jww: 'JWW', ifc4: 'IFC4', ifc2x3: 'IFC2x3' };
@@ -233,6 +233,7 @@ export function App() {
   const finish = () => {
     if (tool === 'pipe') finishRoute();
     else if (tool === 'line' && pts.length) { setPts([]); setMessage('線を終えました'); }
+    else if (tool === 'polyline' && pts.length) apply(finishPolyline(pts, false, ctx));
   };
 
   const cancel = () => {
@@ -267,6 +268,7 @@ export function App() {
     const t = text.trim();
     if (waitingText && tool === 'text') { if (t) apply(enterText(pts, t, ctx)); return; }
     if (!t) { finish(); return; }
+    if (tool === 'polyline' && /^(c|ｃ|C|Ｃ|閉じる?)$/.test(t)) { apply(finishPolyline(pts, true, ctx)); return; }
     const size = t.toUpperCase().replace(/Ａ/g, 'A');
     if ((SIZES as readonly string[]).includes(size)) {
       if (selection.size) applyProps({ size }); else { setPipeDefaults({ ...pipeDefaults, size }); setMessage(`これから描く配管を ${size} にしました`); }
@@ -441,9 +443,10 @@ export function App() {
       if (e.key === 'F8') { e.preventDefault(); setSnapAngle((x) => !x); return; }
       if (e.key === 'F9') { e.preventDefault(); setSnapGrid((x) => !x); return; }
       if (isTyping(e.target) || ctrl || e.altKey || document.querySelector('dialog[open]')) return;
-      const keys: Record<string, Tool> = { p: 'pipe', s: 'select', l: 'line', c: 'circle', t: 'text', d: 'dim', m: 'move', k: 'copy', r: 'rotate', g: 'slope', x: 'trim', e: 'extend' };
+      const keys: Record<string, Tool> = { p: 'pipe', s: 'select', l: 'line', a: 'arc', o: 'polyline', c: 'circle', t: 'text', d: 'dim', m: 'move', k: 'copy', r: 'rotate', g: 'slope', x: 'trim', e: 'extend' };
       const k = e.key.toLowerCase();
-      if (keys[k]) switchTool(keys[k]!);
+      if (tool === 'polyline' && pts.length && k === 'c') apply(finishPolyline(pts, true, ctx)); // 描いている途中の c は「閉じる」
+      else if (keys[k]) switchTool(keys[k]!);
       else if (k === 'f') fit();
       else if (e.key === 'Escape') cancel();
       else if (e.key === 'Enter') finish();
@@ -669,7 +672,7 @@ export function App() {
         </Panel>
       );
     }
-    if (tool === 'line' || tool === 'circle' || tool === 'text' || tool === 'dim') {
+    if (tool === 'line' || tool === 'arc' || tool === 'polyline' || tool === 'circle' || tool === 'text' || tool === 'dim') {
       return (
         <Panel title={`これから描く${TOOL_NAMES[tool]}`}>
           <PropertyTable caption="これから描く図形の設定" rows={[
@@ -702,6 +705,8 @@ export function App() {
           <IconButton label="選ぶ" shortcut="S" pressed={tool === 'select'} onClick={() => switchTool('select')}><MousePointer2 size={18} /></IconButton>
           <IconButton label="配管を描く" shortcut="P" pressed={tool === 'pipe'} onClick={() => switchTool('pipe')}><Waypoints size={18} /></IconButton>
           <IconButton label="線" shortcut="L" pressed={tool === 'line'} onClick={() => switchTool('line')}><Minus size={18} /></IconButton>
+          <IconButton label="円弧（3点）" shortcut="A" pressed={tool === 'arc'} onClick={() => switchTool('arc')}><Spline size={18} /></IconButton>
+          <IconButton label="折れ線" shortcut="O" pressed={tool === 'polyline'} onClick={() => switchTool('polyline')}><Activity size={18} /></IconButton>
           <IconButton label="円" shortcut="C" pressed={tool === 'circle'} onClick={() => switchTool('circle')}><Circle size={18} /></IconButton>
           <IconButton label="文字" shortcut="T" pressed={tool === 'text'} onClick={() => switchTool('text')}><Type size={18} /></IconButton>
           <IconButton label="寸法" shortcut="D" pressed={tool === 'dim'} onClick={() => switchTool('dim')}><Ruler size={18} /></IconButton>

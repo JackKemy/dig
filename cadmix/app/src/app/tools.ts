@@ -3,13 +3,13 @@
 import type { CadmixDocument, Vec2 } from '../core/types';
 import { addEntity, entitySegments } from '../core/entities';
 import { copyElements, moveElements, previewSegments, rotateElements } from '../core/edit';
-import { rotatePoint } from '../core/geom';
+import { arcFrom3, rotatePoint } from '../core/geom';
 import { applySlope, findOutlet } from '../core/slope';
 import { extendAt, trimAt } from '../core/trim';
 import { distToEntity } from '../core/entities';
 import { isEditable } from '../core/layers';
 
-export type Tool = 'select' | 'pipe' | 'line' | 'circle' | 'text' | 'dim' | 'move' | 'copy' | 'rotate' | 'slope' | 'trim' | 'extend';
+export type Tool = 'select' | 'pipe' | 'line' | 'arc' | 'polyline' | 'circle' | 'text' | 'dim' | 'move' | 'copy' | 'rotate' | 'slope' | 'trim' | 'extend';
 /** pickTol：クリックで物を探す範囲（mm）。画面の拡大率から決める */
 export type ToolCtx = { doc: CadmixDocument; selection: string[]; layerId: string; textHeight: number; pickTol?: number };
 export type StepResult = {
@@ -24,7 +24,7 @@ export type StepResult = {
 };
 
 export const TOOL_NAMES: Record<Tool, string> = {
-  select: '選ぶ', pipe: '配管', line: '線', circle: '円', text: '文字', dim: '寸法', move: '移動', copy: '複写', rotate: '回転', slope: '勾配', trim: 'トリミング', extend: '伸ばす',
+  select: '選ぶ', pipe: '配管', line: '線', arc: '円弧', polyline: '折れ線', circle: '円', text: '文字', dim: '寸法', move: '移動', copy: '複写', rotate: '回転', slope: '勾配', trim: 'トリミング', extend: '伸ばす',
 };
 
 /** 命令入力欄の左に出す案内 */
@@ -33,6 +33,8 @@ export function promptFor(tool: Tool, n: number, waitingText: boolean): string {
     case 'select': return '選ぶ：クリック（Shift で追加）、ドラッグで四角（右へ＝囲んだ物、左へ＝触れた物）';
     case 'pipe': return n === 0 ? '配管：始まりの点（z-300 で高さ）' : '配管：次の点（z2500 で立て管、Enter で終わり）';
     case 'line': return n === 0 ? '線：始まりの点' : '線：次の点（Enter・Esc で終わり）';
+    case 'arc': return n === 0 ? '円弧：始まりの点' : n === 1 ? '円弧：通る点' : '円弧：終わりの点';
+    case 'polyline': return n === 0 ? '折れ線：始まりの点' : '折れ線：次の点（Enter で終わり、c と打って Enter で閉じる）';
     case 'circle': return n === 0 ? '円：中心の点' : '円：円周の点、または半径を数字で';
     case 'text': return waitingText ? '文字：入れたい文字を打って Enter' : '文字：置く場所をクリック';
     case 'dim': return n === 0 ? '寸法：測る始まりの点' : n === 1 ? '寸法：測る終わりの点' : '寸法：寸法線を置く位置';
@@ -47,7 +49,7 @@ export function promptFor(tool: Tool, n: number, waitingText: boolean): string {
 
 /** 最後の点からカーソルまで線を引いて見せるか */
 export const usesRubber = (tool: Tool, n: number) =>
-  n > 0 && (tool === 'pipe' || tool === 'line' || tool === 'move' || tool === 'copy' || tool === 'rotate' || (tool === 'dim' && n === 1));
+  n > 0 && (tool === 'pipe' || tool === 'line' || tool === 'polyline' || (tool === 'arc' && n === 1) || tool === 'move' || tool === 'copy' || tool === 'rotate' || (tool === 'dim' && n === 1));
 
 const needsSelection = (t: Tool) => t === 'move' || t === 'copy' || t === 'rotate';
 
@@ -74,6 +76,17 @@ export function clickPoint(tool: Tool, pts: Vec2[], p: Vec2, ctx: ToolCtx): Step
     case 'line':
       if (!pts.length) return { pts: [p] };
       return tryAdd(ctx, { kind: 'line', a: pts[0]!, b: p, layerId: L }, '線を描く', [p], '線を描きました');
+    case 'arc': {
+      if (pts.length < 2) return { pts: [...pts, p] };
+      const a = arcFrom3(pts[0]!, pts[1]!, p);
+      if (!a) return { pts: pts.slice(0, 2), message: '円弧になりません。3つの点を一直線にしないでください', error: true };
+      return tryAdd(ctx, { kind: 'arc', ...a, layerId: L }, '円弧を描く', [], '円弧を描きました');
+    }
+    case 'polyline': {
+      const q = pts[pts.length - 1];
+      if (q && Math.hypot(q.x - p.x, q.y - p.y) < 1e-9) return { pts };
+      return { pts: [...pts, p] };
+    }
     case 'circle':
       if (!pts.length) return { pts: [p] };
       return tryAdd(ctx, { kind: 'circle', c: pts[0]!, r: Math.hypot(p.x - pts[0]!.x, p.y - pts[0]!.y), layerId: L }, '円を描く', [], '円を描きました');
@@ -144,6 +157,13 @@ export function enterNumber(tool: Tool, pts: Vec2[], n: number, ctx: ToolCtx): S
   return null;
 }
 
+/** 折れ線を終える（Enter）。closed なら最後の点と最初の点をつなぐ */
+export function finishPolyline(pts: Vec2[], closed: boolean, ctx: ToolCtx): StepResult {
+  if (closed && pts.length < 3) return { pts, message: '閉じるには3つ以上の点が必要です', error: true };
+  if (pts.length < 2) return { pts: [], message: '折れ線をやめました' };
+  return tryAdd(ctx, { kind: 'polyline', pts: pts.map((p) => ({ x: p.x, y: p.y })), closed, layerId: ctx.layerId }, '折れ線を描く', [], closed ? '閉じた折れ線を描きました' : '折れ線を描きました');
+}
+
 export function enterText(pts: Vec2[], text: string, ctx: ToolCtx): StepResult {
   if (!pts.length) return { pts, message: '先に文字を置く場所をクリックしてください', error: true };
   return tryAdd(ctx, { kind: 'text', at: pts[0]!, text, height: ctx.textHeight, angle: 0, layerId: ctx.layerId }, '文字を書く', [], '文字を書きました');
@@ -156,6 +176,16 @@ export function ghostFor(tool: Tool, pts: Vec2[], cursor: Vec2 | null, ctx: Tool
   const tmp = (e: Parameters<typeof entitySegments>[0]) => entitySegments(e);
   const stub = { id: '', layerId: '', sheetId: '' };
   switch (tool) {
+    case 'polyline': {
+      const out: [Vec2, Vec2][] = [];
+      for (let i = 0; i < pts.length - 1; i++) out.push([pts[i]!, pts[i + 1]!]);
+      return out;
+    }
+    case 'arc': {
+      if (pts.length < 2) return [];
+      const a = arcFrom3(pts[0]!, pts[1]!, cursor);
+      return a ? tmp({ ...stub, kind: 'arc', ...a }) : [[pts[0]!, cursor]];
+    }
     case 'circle': {
       const r = Math.hypot(cursor.x - base.x, cursor.y - base.y);
       return r > 0 ? tmp({ ...stub, kind: 'circle', c: base, r }) : [];
