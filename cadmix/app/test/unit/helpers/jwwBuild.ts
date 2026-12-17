@@ -4,7 +4,7 @@ import { ArchiveWriter, sjis } from '../../../src/formats/jww';
 export type Base = { style?: number; color?: number; width?: number; layer?: number; glayer?: number; flag?: number };
 export type Rec = { cls: string; base?: Base; body: (ar: ArchiveWriter, ver: number) => void };
 export type Def = { number: number; name: string; time8?: boolean; recs: Rec[] };
-export type BuildOpts = { scales?: number[]; layerNames?: Record<string, string>; groupNames?: Record<number, string>; unicode?: boolean; memo?: string };
+export type BuildOpts = { scales?: number[]; layerNames?: Record<string, string>; groupNames?: Record<number, string>; unicode?: boolean; memo?: string; images?: { name: string; data: Uint8Array }[] };
 
 /** CString（unicode の時は MFC の Unicode の印 0xFF 0xFFFE を付けて UTF-16） */
 export function cstr(ar: ArchiveWriter, s: string, unicode = false) {
@@ -100,7 +100,11 @@ export function buildJww(ver: number, recs: Rec[], defs: Def[] = [], o: BuildOpt
     ar.cstring(d.name);
     writeRecs(d.recs);
   }
-  if (ver >= 700) ar.dword(0);
+  if (ver >= 700) {
+    // 同梱の画像（名前と中身）
+    ar.dword(o.images?.length ?? 0);
+    for (const im of o.images ?? []) { cstr(ar, im.name, u); ar.dword(im.data.length).bytes(im.data); }
+  }
   return ar.result();
 }
 
