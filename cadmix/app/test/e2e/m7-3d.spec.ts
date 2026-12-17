@@ -143,3 +143,16 @@ test('何も無い図面でも 3D に切りかえられ、その旨を出す。�
   await expect(canvas(page)).toBeVisible();
   await expect(page.getByRole('button', { name: /^線/ })).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('3D 表示のまま印刷の範囲を選ぶと、平面に戻って範囲を選べる', async ({ page }) => {
+  await drawSite(page);
+  await toggle(page).click();
+  await expect(canvas3d(page)).toBeVisible();
+  await page.getByRole('button', { name: '印刷' }).click();
+  const dlg = page.getByRole('dialog', { name: '印刷' });
+  await dlg.getByLabel('範囲').selectOption('window');
+  await expect(dlg).toBeHidden();
+  await expect(canvas3d(page)).toBeHidden();
+  await expect(canvas(page)).toBeVisible();
+  await expect(page.locator('.cmdline')).toContainText('印刷の範囲：1つ目の角');
+});

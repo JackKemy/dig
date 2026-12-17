@@ -983,7 +983,7 @@ export function App() {
       <PrintDialog open={dlgPrint} doc={doc} onClose={() => setDlgPrint(false)}
         window={printWin}
         onSheet={(change) => { try { commit('図面の設定', setSheet(doc, doc.sheets[0]!.id, change)); } catch (err) { toast('danger', (err as Error).message); } }}
-        onPickWindow={() => { setDlgPrint(false); setPts([]); setPrintPick([]); setCmdError(null); setTimeout(() => canvasRef.current?.focus(), 0); }}
+        onPickWindow={() => { setDlgPrint(false); setMode3d(false); setPts([]); setPrintPick([]); setCmdError(null); setTimeout(() => canvasRef.current?.focus(), 0); }}
         onClearWindow={() => setPrintWin(null)}
         onPrint={(pages) => printPages(pages)}
         onSaveSvg={(svg) => { download(`${fileBase}_印刷.svg`, svg, 'image/svg+xml'); toast('success', `SVG で保存しました（${fileBase}_印刷.svg）`); }} />
