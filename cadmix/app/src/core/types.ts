@@ -60,12 +60,22 @@ export interface CadmixDocument {
 
 /** DXF の組（グループコードと値）。値は読んだままの文字 */
 export type ForeignCodes = [number, string][];
+/** Jw_cad の記録の共通部分（レイヤーとレイヤーグループは書く時に付け直すので持たない） */
+export type JwwAttrs = { group: number; style: number; color: number; width: number; flag: number };
+/** 保管する Jw_cad の記録のクラス */
+export type JwwKeptClass = 'CDataTen' | 'CDataSolid' | 'CDataMoji';
 /**
  * 相手の CAD 固有の情報。
- * - entity：CAD MIX が読まない図形（ハッチ・点など）。持ち主・目印・レイヤー（8）は外して保管し、書く時に付け直す
- * - xdata：CAD MIX が読んだ図形に付いていた、ほかのアプリのおまけ情報（1001 から次の 1001 の前まで）。type はアプリ名
+ * - dxf entity：CAD MIX が読まない図形（ハッチ・点など）。持ち主・目印・レイヤー（8）は外して保管し、書く時に付け直す
+ * - dxf xdata：CAD MIX が読んだ図形に付いていた、ほかのアプリのおまけ情報（1001 から次の 1001 の前まで）。type はアプリ名
+ * - ifc product：IFC を開いた時に配管にしなかった物（壁・床・ダクトなど）。root の物と、それが指す物全部を
+ *   STEP の文のまま（元の #番号で）持つ。schema が同じ IFC で書き出す時に、新しい番号を付けて書き戻す。file は元のファイルの印
+ * - jww record：JWW を下図で読んだ時に描かない記録（点・ソリッド・画像・設定の文字）。共通部分の後ろの中身を base64 で持つ。
+ *   座標は用紙の mm なので、読んだ時の縮尺（scale）も持つ。画像なら同梱の画像も持つ
  * レイヤーは名前ではなく id で持つ（名前を変えても切れないように）
  */
 export type ForeignItem =
   | { source: 'dxf'; kind: 'entity'; type: string; layerId: string; codes: ForeignCodes }
-  | { source: 'dxf'; kind: 'xdata'; type: string; ownerId: string; codes: ForeignCodes };
+  | { source: 'dxf'; kind: 'xdata'; type: string; ownerId: string; codes: ForeignCodes }
+  | { source: 'ifc'; kind: 'product'; type: string; layerId: string; schema: string; file: string; root: number; step: string }
+  | { source: 'jww'; kind: 'record'; type: string; layerId: string; cls: JwwKeptClass; attrs: JwwAttrs; scale: number; data: string; images?: { name: string; data: string }[] };

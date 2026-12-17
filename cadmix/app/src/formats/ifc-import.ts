@@ -12,6 +12,7 @@ import { Draft } from '../core/draft';
 import { MATERIALS, OD_MM, SIZES, SYSTEM_DEFS } from '../core/catalog';
 import { pipeAngle } from '../core/geom';
 import { rebuildPipes, type RawFitting, type RawSegment } from './pipe-rebuild';
+import { keepIfcProducts } from './ifc-keep';
 
 // ---------------- STEP の読み手 ----------------
 export type StepRef = { ref: number };
@@ -170,6 +171,8 @@ export type IfcRestoreReport = {
   skipped: Record<string, number>;
   /** 型の参照が無い番号を指していたので、型なしで読んだ管・継手の数 */
   missingTypes: number;
+  /** 配管にしないで保管した物（壁・床・部屋・ダクトなど）の種類ごとの数。IFC で書き出すと戻る */
+  kept: Record<string, number>;
 };
 
 const SEG_TYPES = new Set(['IFCPIPESEGMENT', 'IFCFLOWSEGMENT']);
@@ -213,7 +216,7 @@ export function openIfc(bytes: Uint8Array, fileName: string): { doc: CadmixDocum
   const schema = (/FILE_SCHEMA\s*\(\s*\(\s*'([^']*)'/i.exec(text)?.[1] ?? '').toUpperCase();
   if (!schema.startsWith('IFC')) throw new Error(`IFC ではありません（${schema || '形式の名前がありません'}）`);
   const m = readStep(text);
-  const report: IfcRestoreReport = { schema, segments: 0, fittings: 0, links: 0, unconnected: 0, lostFittings: 0, guessedSystem: 0, skipped: {}, missingTypes: 0 };
+  const report: IfcRestoreReport = { schema, segments: 0, fittings: 0, links: 0, unconnected: 0, lostFittings: 0, guessedSystem: 0, skipped: {}, missingTypes: 0, kept: {} };
   const skip = (why: string) => { report.skipped[why] = (report.skipped[why] ?? 0) + 1; };
 
   const ent = (v: StepValue | undefined): StepEntity | undefined => (v && typeof v === 'object' && 'ref' in v ? m.get(v.ref) : undefined);
@@ -411,6 +414,7 @@ export function openIfc(bytes: Uint8Array, fileName: string): { doc: CadmixDocum
   const pending: PendingFit[] = [];
   const typeName = (id: number) => { const t = typeOf.get(id); return t ? m.get(t)?.type ?? '' : ''; };
   const isPipeType = (id: number) => !NOT_PIPE_TYPES.has(typeName(id));
+  const used = new Set<number>(); // 配管・継手にした物
   for (const [id, e] of m) {
     if (OTHER_MEP.has(e.type)) { skip(e.type); continue; }
     if (!SEG_TYPES.has(e.type) && !FIT_TYPES.has(e.type)) continue;
@@ -426,6 +430,7 @@ export function openIfc(bytes: Uint8Array, fileName: string): { doc: CadmixDocum
         const nd = num(anyProp(props, 'NominalDiameter'), NaN) * k;
         size = Number.isFinite(nd) && (SIZES as readonly string[]).includes(`${Math.round(nd)}A`) ? `${Math.round(nd)}A` : sizeFromOd(rod.r * 2);
       }
+      used.add(id);
       segs.push({ start: tidy(rod.a), end: tidy(rod.b), size, material: materialOf(id, cad), systemId: sysId(systemOf(id, cad)) });
     } else {
       // 継手の位置：棒が全部1点から出ていればその点（CAD MIX の形）、そうでなければ置き場所の原点
@@ -433,6 +438,7 @@ export function openIfc(bytes: Uint8Array, fileName: string): { doc: CadmixDocum
       const pos = first && rods.every((r) => Math.hypot(r.a.x - first.x, r.a.y - first.y, r.a.z - first.z) <= SAME) ? first : placement(e.args[5]).o;
       const t = typeOf.get(id);
       const pre = enumv(e.args[8]) || (t ? enumv(m.get(t)?.args[9]) : '');
+      used.add(id);
       pending.push({ id, at: tidy(pos), pre, cad, material: materialOf(id, cad), systemId: sysId(systemOf(id, cad)) });
     }
   }
@@ -476,6 +482,7 @@ export function openIfc(bytes: Uint8Array, fileName: string): { doc: CadmixDocum
   }
 
   const rb = rebuildPipes(d, sheetId, segs, fits, SAME);
+  keepIfcProducts(d, text, m, { schema, used, lengthMm: k, countedByType: (t) => OTHER_MEP.has(t), report, frameOf: (id) => placement({ ref: id }) });
   Object.assign(report, { segments: rb.segments, fittings: rb.fittings, links: rb.links, unconnected: rb.unconnected, lostFittings: rb.lostFittings });
   return { doc: d.done(), report };
 }

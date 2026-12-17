@@ -51,7 +51,7 @@ interface Sink {
 /** DXF のアプリ名は大文字小文字を区別しないので、大文字にして重なりを見る（最初に出てきた書き方で書く）。CADMIX・ACAD は自分で書くので外す */
 function foreignApps(doc: CadmixDocument): string[] {
   const apps = new Map<string, string>([['CADMIX', ''], ['ACAD', '']]);
-  for (const f of doc.foreign ?? []) for (const [c, v] of f.codes) if (c === 1001 && v.trim() && !apps.has(v.trim().toUpperCase())) apps.set(v.trim().toUpperCase(), v.trim());
+  for (const f of doc.foreign ?? []) if (f.source === 'dxf') for (const [c, v] of f.codes) if (c === 1001 && v.trim() && !apps.has(v.trim().toUpperCase())) apps.set(v.trim().toUpperCase(), v.trim());
   return [...apps.values()].filter(Boolean);
 }
 /** 保管した組を書く。1005（ほかの図形の目印）は、書き出すと目印が付け直されて何も指さなくなるので外す */

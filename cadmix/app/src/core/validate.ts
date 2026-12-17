@@ -56,11 +56,49 @@ export function validateDocument(d: CadmixDocument): string[] {
     const a = d.mep[p.ownerId], b = d.mep[q.ownerId];
     if (a && b && a.systemId !== b.systemId) out.push(`違う系統の部材がつながっています（${p.id}）`);
   }
-  // 相手の CAD の情報：形と、図形ならレイヤー。持ち主の図形が消えたおまけ情報は、書き出さないだけで問題にしない
-  for (const f of d.foreign ?? []) {
-    const okCodes = Array.isArray(f?.codes) && f.codes.every((c) => Array.isArray(c) && c.length === 2 && Number.isInteger(c[0]) && typeof c[1] === 'string');
-    if (!f || f.source !== 'dxf' || typeof f.type !== 'string' || !okCodes || (f.kind !== 'entity' && f.kind !== 'xdata') || (f.kind === 'xdata' && typeof f.ownerId !== 'string')) { out.push('相手の CAD の情報の形が違います'); continue; }
-    if (f.kind === 'entity' && !layerIds.has(f.layerId)) out.push(`相手の CAD の図形（${f.type}）のレイヤーがありません`);
+  out.push(...foreignProblems(d.foreign, layerIds));
+  return out;
+}
+
+const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+const isInt = (v: unknown, lo: number, hi: number) => Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi;
+const JWW_CLASSES = new Set(['CDataTen', 'CDataSolid', 'CDataMoji']);
+
+/**
+ * 相手の CAD の情報（foreign）の確認。.cadmix は人の手で書きかえられることもあるので、形を細かく見る。
+ * 持ち主の図形が消えたおまけ情報は、書き出さないだけで問題にしない
+ */
+function foreignProblems(foreign: unknown, layerIds: Set<string>): string[] {
+  if (foreign === undefined) return [];
+  if (!Array.isArray(foreign)) return ['相手の CAD の情報の形が違います（一覧になっていません）'];
+  const out: string[] = [];
+  const shape = '相手の CAD の情報の形が違います';
+  for (const f of foreign as Record<string, unknown>[]) {
+    if (!f || typeof f !== 'object' || typeof f.type !== 'string' || !f.type) { out.push(shape); continue; }
+    const type = f.type;
+    if (f.source === 'dxf') {
+      const codes = f.codes;
+      const okCodes = Array.isArray(codes) && codes.every((c) => Array.isArray(c) && c.length === 2 && typeof c[0] === 'number' && typeof c[1] === 'string');
+      if (!okCodes || (f.kind !== 'entity' && f.kind !== 'xdata') || (f.kind === 'xdata' && typeof f.ownerId !== 'string') || (f.kind === 'entity' && typeof f.layerId !== 'string')) { out.push(shape); continue; }
+      // 0 は次の図形の始まり、1072 から上は DXF に無い。改行が入ると、書いた時に組がずれる
+      const badCode = (codes as [number, string][]).find(([c]) => !isInt(c, 1, 1071));
+      if (badCode) out.push(`相手の CAD の情報（${type}）の組の番号がおかしいです（${badCode[0]}）`);
+      if ((codes as [number, string][]).some(([, v]) => /[\r\n]/.test(v))) out.push(`相手の CAD の情報（${type}）の値に改行が入っています`);
+    } else if (f.source === 'ifc') {
+      const ok = f.kind === 'product' && /^IFC[A-Z0-9_]+$/.test(type) && typeof f.layerId === 'string' && typeof f.schema === 'string' && /^IFC[A-Z0-9_]+$/.test(f.schema)
+        && typeof f.file === 'string' && isInt(f.root, 1, Number.MAX_SAFE_INTEGER) && typeof f.step === 'string';
+      if (!ok) { out.push(shape); continue; }
+      if (!new RegExp(`(?:^|[;\\s])#${f.root as number}\\s*=`).test(f.step as string)) out.push(`相手の CAD の情報（${type}）の中身に、元の物（#${f.root as number}）がありません`);
+    } else if (f.source === 'jww') {
+      const a = f.attrs as Record<string, unknown> | null;
+      const images = f.images;
+      const okImages = images === undefined || (Array.isArray(images) && images.every((x) => x && typeof x.name === 'string' && typeof x.data === 'string' && BASE64.test(x.data)));
+      const ok = f.kind === 'record' && typeof f.layerId === 'string' && JWW_CLASSES.has(f.cls as string) && typeof f.data === 'string' && BASE64.test(f.data)
+        && typeof f.scale === 'number' && Number.isFinite(f.scale) && f.scale > 0 && okImages
+        && !!a && typeof a === 'object' && isInt(a.group, 0, 0xffffffff) && isInt(a.style, 0, 0xff) && isInt(a.color, 0, 0xffff) && isInt(a.width, 0, 0xffff) && isInt(a.flag, 0, 0xffff);
+      if (!ok) { out.push(shape); continue; }
+    } else { out.push(shape); continue; }
+    if (f.kind !== 'xdata' && !layerIds.has(f.layerId as string)) out.push(`相手の CAD の図形（${type}）のレイヤーがありません`);
   }
   return out;
 }

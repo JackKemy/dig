@@ -23,6 +23,16 @@ const SYS_TOKEN: Record<string, string> = {
 };
 const isUnderlay = (name: string) => name === '下図' || name.startsWith('下図_');
 
+/** IFC を開いた時に保管した物の呼び名（IFC の型の名前も添える） */
+const IFC_NAME: Record<string, string> = Object.fromEntries(Object.entries({
+  IFCWALL: ['壁', 'IfcWall'], IFCWALLSTANDARDCASE: ['壁', 'IfcWallStandardCase'], IFCSLAB: ['床・屋根の板', 'IfcSlab'], IFCBEAM: ['梁', 'IfcBeam'],
+  IFCCOLUMN: ['柱', 'IfcColumn'], IFCDOOR: ['戸', 'IfcDoor'], IFCWINDOW: ['窓', 'IfcWindow'], IFCSPACE: ['部屋', 'IfcSpace'], IFCROOF: ['屋根', 'IfcRoof'],
+  IFCSTAIR: ['階段', 'IfcStair'], IFCRAILING: ['手すり', 'IfcRailing'], IFCCOVERING: ['仕上げ', 'IfcCovering'], IFCFURNISHINGELEMENT: ['家具', 'IfcFurnishingElement'],
+  IFCBUILDINGELEMENTPROXY: ['そのほかの物', 'IfcBuildingElementProxy'], IFCDUCTSEGMENT: ['ダクト', 'IfcDuctSegment'], IFCDUCTFITTING: ['ダクトの継手', 'IfcDuctFitting'],
+  IFCAIRTERMINAL: ['吹出口・吸込口', 'IfcAirTerminal'], IFCSANITARYTERMINAL: ['衛生器具', 'IfcSanitaryTerminal'], IFCVALVE: ['弁', 'IfcValve'],
+  IFCFLOWTERMINAL: ['器具', 'IfcFlowTerminal'], IFCFLOWSEGMENT: ['流れの部材', 'IfcFlowSegment'],
+}).map(([k, [ja, cls]]) => [k, `${ja}（${cls}）`]));
+
 export type LayerChange = Partial<Pick<Layer, 'name' | 'color' | 'lineType'>>;
 
 const LINE_TYPE_NAME: Record<string, string> = { CONTINUOUS: '実線', DASHED: '破線', DOT: '点線', DASHDOT: '一点鎖線' };
@@ -103,7 +113,7 @@ function LayerDialog({ layer, kept, onRemoveKept, onClose, onSave }: {
       {keptList.length > 0 && (
         <div class="notice" role="note" aria-label="保管している物">
           <div>
-            このレイヤーには、描かずに保管している相手の CAD の図形があります（DXF で書き出すと、読み込んだ時の位置のまま戻ります）。
+            このレイヤーには、描かずに保管している相手の CAD の物があります（読み込んだ時と同じ形式で書き出すと、読み込んだ時の位置のまま戻ります）。
             <ul>{keptList.map(([k, n]) => <li key={k}>{SKIP_NAME[k] ?? k}：{n} 個</li>)}</ul>
             <Button size="sm" onClick={onRemoveKept}>保管した図形を消す</Button>
           </div>
@@ -120,7 +130,7 @@ const UNIT_OPTIONS = [
   { value: '1000', label: 'm（1単位 = 1000mm）' },
 ];
 const ENC_NAME = { 'utf-8': 'UTF-8', shift_jis: 'Shift_JIS', 'utf-16': 'UTF-16' } as const;
-const SKIP_NAME: Record<string, string> = { 塗りだけの形: '塗りつぶしだけの形（線の無い物）', HATCH: 'ハッチ（塗りつぶし）', POINT: '点', IMAGE: '画像', MTEXT: '複数行の文字', VIEWPORT: 'ビューポート', '3DFACE': '3D の面', RAY: '半直線', XLINE: '無限の線', REGION: '領域', WIPEOUT: 'ワイプアウト' };
+const SKIP_NAME: Record<string, string> = { 塗りだけの形: '塗りつぶしだけの形（線の無い物）', HATCH: 'ハッチ（塗りつぶし）', POINT: '点', IMAGE: '画像', MTEXT: '複数行の文字', VIEWPORT: 'ビューポート', '3DFACE': '3D の面', RAY: '半直線', XLINE: '無限の線', REGION: '領域', WIPEOUT: 'ワイプアウト', ...IFC_NAME };
 
 export function ImportDialog({ open, kind, fileName, report, units, onUnits, onPdf, onCancel, onConfirm }: {
   open: boolean; kind: 'DXF' | 'JWW' | 'PDF'; fileName: string; report: ImportReport | null; units: string;
@@ -170,7 +180,7 @@ export function ImportDialog({ open, kind, fileName, report, units, onUnits, onP
           {kept.length > 0 && (
             <div class="notice" role="note" aria-label="保管する物">
               <div>
-                次の物は描きませんが、図面に保管します。DXF で書き出すと戻ります。
+                次の物は描きませんが、図面に保管します。{kind} で書き出すと戻ります。
                 <ul>
                   {kept.map(([k, n]) => <li key={k}>{SKIP_NAME[k] ?? k}：{n} 個</li>)}
                 </ul>

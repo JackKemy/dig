@@ -119,7 +119,7 @@ describe('欠ける情報の報告', () => {
   test('JWW・IFC では書き出せない、R12 ではハッチを書けないと知らせる', () => {
     const { doc } = under('foreign-r2018.dxf');
     const texts = (f: Parameters<typeof exportLosses>[1]) => exportLosses(doc, f).map((x) => x.text);
-    for (const f of ['jww', 'ifc4', 'ifc2x3'] as const) expect(texts(f)).toContain('相手の CAD の情報 3 個は書き出せません（.cadmix と DXF には残ります）');
+    for (const f of ['jww', 'ifc4', 'ifc2x3'] as const) expect(texts(f)).toContain('DXF から保管した相手の CAD の情報 3 個は書き出せません（.cadmix と DXF には残ります）');
     expect(texts('dxf-r12')).toContain('R12 には無い種類の相手の CAD の図形（HATCH 1 個）は書けません。R2018 なら残ります');
     expect(texts('dxf-r2018').join('\n')).not.toMatch(/書き出せません|書けません/);
   });

@@ -1,4 +1,4 @@
-import type { CadmixDocument, Layer } from './types';
+import type { CadmixDocument, ForeignItem, Layer } from './types';
 import { newId } from './ids';
 import { Draft } from './draft';
 import { LINE_TYPES } from './catalog';
@@ -42,16 +42,19 @@ export function layerOf(doc: CadmixDocument, id: string): Layer | undefined {
 /** 選べる・動かせる（表示されていて、ロックされていない） */
 export const isEditable = (doc: CadmixDocument, id: string) => { const l = layerOf(doc, id); return !!l && l.visible && !l.locked; };
 
-/** そのレイヤーに保管している相手の CAD の図形の数（種類ごと） */
+/** レイヤーに載る、保管した相手の CAD の物（DXF の図形・IFC の物・JWW の記録。おまけ情報はレイヤーを持たない） */
+const onLayer = (f: ForeignItem, layerId: string) => f.kind !== 'xdata' && f.layerId === layerId;
+
+/** そのレイヤーに保管している相手の CAD の物の数（種類ごと） */
 export function keptOnLayer(doc: CadmixDocument, layerId: string): Record<string, number> {
   const out: Record<string, number> = {};
-  for (const f of doc.foreign ?? []) if (f.kind === 'entity' && f.layerId === layerId) out[f.type] = (out[f.type] ?? 0) + 1;
+  for (const f of doc.foreign ?? []) if (onLayer(f, layerId)) out[f.type] = (out[f.type] ?? 0) + 1;
   return out;
 }
 
 /** そのレイヤーに保管している相手の CAD の図形を消す（違う下図を読んだ時、下図を動かした時など）。元の図面は変えない */
 export function removeKept(doc: CadmixDocument, layerId: string): { doc: CadmixDocument; removed: number } {
   const all = doc.foreign ?? [];
-  const rest = all.filter((f) => !(f.kind === 'entity' && f.layerId === layerId));
+  const rest = all.filter((f) => !onLayer(f, layerId));
   return { doc: { ...doc, foreign: rest }, removed: all.length - rest.length };
 }
