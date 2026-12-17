@@ -28,7 +28,7 @@ export function exportLosses(doc: CadmixDocument, format: ExportFormat): LossIte
   const polys = ents.filter((e) => e.kind === 'polyline').length;
   const links = Object.values(doc.ports).filter((p) => p.connectedTo).length / 2;
   // 相手の CAD の情報（持ち主の図形が消えたおまけ情報は、どの形式でも書かないので数えない）
-  const foreign = (doc.foreign ?? []).filter((f) => f.kind === 'entity' || doc.entities[f.ownerId]);
+  const foreign = (doc.foreign ?? []).filter((f) => f.source === 'dxf' && (f.kind === 'entity' || !!doc.entities[f.ownerId]));
   const notInR12 = new Map<string, number>();
   for (const f of foreign) if (f.kind === 'entity' && f.type !== 'POINT' && f.type !== '3DFACE') notInR12.set(f.type, (notInR12.get(f.type) ?? 0) + 1);
   const foreignLost = () => { if (foreign.length) add('info', `相手の CAD の情報 ${foreign.length} 個は書き出せません（.cadmix と DXF には残ります）`, foreign.length); };

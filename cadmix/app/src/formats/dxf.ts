@@ -49,7 +49,7 @@ interface Sink {
 /** 保管した情報に出てくる、ほかのアプリの名前（APPID 表に足す） */
 function foreignApps(doc: CadmixDocument): string[] {
   const apps = new Set<string>();
-  for (const f of doc.foreign ?? []) for (const [c, v] of f.codes) if (c === 1001) apps.add(v.trim());
+  for (const f of doc.foreign ?? []) if (f.source === 'dxf') for (const [c, v] of f.codes) if (c === 1001) apps.add(v.trim());
   apps.delete('CADMIX'); apps.delete('ACAD');
   return [...apps].filter(Boolean);
 }
