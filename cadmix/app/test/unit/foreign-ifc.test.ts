@@ -128,6 +128,38 @@ describe('IFC を開く時に保管する', () => {
   });
 });
 
+describe('大きい IFC', () => {
+  test('同じ型・材料の壁 3,000 枚でも、開く・書き出すが合わせて 5 秒未満で、数が合う', () => {
+    const base = exportIfc(toiletDrain(), { schema: 'IFC4', now: NOW });
+    const m = readStep(base);
+    const idOf = (type: string) => [...m].find(([, e]) => e.type === type)![0];
+    const oh = idOf('IFCOWNERHISTORY'), body = idOf('IFCGEOMETRICREPRESENTATIONSUBCONTEXT'), storey = idOf('IFCBUILDINGSTOREY');
+    const L = ['#80001=IFCCARTESIANPOINT((0.,0.,0.));', '#80002=IFCAXIS2PLACEMENT3D(#80001,$,$);', '#80003=IFCRECTANGLEPROFILEDEF(.AREA.,$,$,1000.,200.);',
+      '#80004=IFCDIRECTION((0.,0.,1.));', '#80005=IFCEXTRUDEDAREASOLID(#80003,#80002,#80004,2700.);'];
+    const walls: string[] = [];
+    for (let i = 0; i < 3000; i++) {
+      const b = 100000 + i * 10;
+      L.push(`#${b}=IFCCARTESIANPOINT((${i * 1000}.,0.,0.));`, `#${b + 1}=IFCAXIS2PLACEMENT3D(#${b},$,$);`, `#${b + 2}=IFCLOCALPLACEMENT($,#${b + 1});`,
+        `#${b + 3}=IFCSHAPEREPRESENTATION(#${body},'Body','SweptSolid',(#80005));`, `#${b + 4}=IFCPRODUCTDEFINITIONSHAPE($,$,(#${b + 3}));`,
+        `#${b + 5}=IFCWALL('${`3W${i}`.padEnd(22, '0')}',#${oh},$,$,$,#${b + 2},#${b + 4},$,.STANDARD.);`);
+      walls.push(`#${b + 5}`);
+    }
+    L.push(`#90001=IFCRELCONTAINEDINSPATIALSTRUCTURE('3BigCont00000000000000',#${oh},$,$,(${walls.join(',')}),#${storey});`,
+      `#90002=IFCWALLTYPE('3BigType00000000000000',#${oh},'T',$,$,$,$,$,$,.STANDARD.);`, `#90003=IFCRELDEFINESBYTYPE('3BigRelType00000000000',#${oh},$,$,(${walls.join(',')}),#90002);`,
+      "#90004=IFCMATERIAL('Concrete',$,$);", `#90005=IFCRELASSOCIATESMATERIAL('3BigRelMat000000000000',#${oh},$,$,(${walls.join(',')}),#90004);`);
+    const text = base.replace(/\nENDSEC;\nEND-ISO-10303-21;/, `\n${L.join('\n')}\nENDSEC;\nEND-ISO-10303-21;`);
+    const t0 = performance.now();
+    const doc = openIfc(enc(text), 'big.ifc').doc;
+    const out = exportIfc(doc, { schema: 'IFC4', now: NOW });
+    const ms = performance.now() - t0;
+    expect(keptTypes(doc)).toHaveLength(3000);
+    expect(out.match(/=IFCWALL\(/g)).toHaveLength(3000);
+    expect(out.match(/=IFCWALLTYPE\(/g)).toHaveLength(1);
+    expect(out.match(/=IFCRELDEFINESBYTYPE\(/g)).toHaveLength(1);
+    expect(ms).toBeLessThan(5000);
+  }, 30_000);
+});
+
 describe.skipIf(!hasIfcos)('IFC に書き戻す（IfcOpenShell で検査）', { timeout: 60_000 }, () => {
   test.each(['IFC4', 'IFC2X3'] as const)('%s：試験に使う「建物つきの IFC」そのものが検査に合う', (schema) => {
     const out = check(withBuilding(schema, { duct: schema === 'IFC4' }));

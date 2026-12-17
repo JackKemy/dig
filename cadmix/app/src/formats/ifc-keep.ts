@@ -203,7 +203,8 @@ export function keepIfcProducts(d: Draft, text: string, m: Map<number, StepEntit
     const p = e.args[5];
     if (p && typeof p === 'object' && 'ref' in p && m.get(p.ref)?.type === 'IFCLOCALPLACEMENT') placeOwner.set(p.ref, id);
   }
-  let nextId = Math.max(0, ...m.keys()) + 1;
+  let nextId = 1;
+  for (const id of m.keys()) if (id >= nextId) nextId = id + 1; // 大きいファイルでも止まらないように、1つずつ比べる
   const items: IfcKept[] = [];
   let total = 0;
   for (const root of [...candidates].sort((a, b) => a - b)) {
@@ -284,7 +285,7 @@ export function writeKeptIfc(foreign: ForeignItem[] | undefined, schema: string,
   const res = { contained: [] as string[], spaces: [] as string[], contexts: [] as string[] };
   const items = (foreign ?? []).filter((f): f is IfcKept => f.source === 'ifc' && f.schema === schema);
   const byFile = new Map<string, IfcKept[]>();
-  for (const f of items) byFile.set(f.file, [...(byFile.get(f.file) ?? []), f]);
+  for (const f of items) { const g = byFile.get(f.file); if (g) g.push(f); else byFile.set(f.file, [f]); }
   for (const group of byFile.values()) {
     const bodies = new Map<number, string>();
     const related = new Map<number, Set<number>>();
