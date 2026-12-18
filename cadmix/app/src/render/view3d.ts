@@ -1,8 +1,9 @@
 // 3D 表示の計算（部品を足さず、Canvas 2D に描くための自前の遠近法）。
 // 図面の座標：X は東、Y は北、Z は上（FL からの mm）。
 // カメラは図面の真ん中（target）のまわりを回る：yaw は横の向き、pitch は見下ろす角度（0 で真横、90° で真上）。
-import type { CadmixDocument, SystemKind, Vec3 } from '../core/types';
+import type { CadmixDocument, DuctShape, SystemKind, Vec3 } from '../core/types';
 import { OD_MM, SYSTEM_DEFS } from '../core/catalog';
+import { ductOutlines } from '../core/duct';
 import { entitySegments } from '../core/entities';
 import { pipeLabel } from '../core/slope';
 
@@ -24,12 +25,16 @@ const OD_FALLBACK = 50;
 
 export type Pipe3D = { id: string; kind: SystemKind; a: Vec3; b: Vec3; od: number; label: string };
 export type Fitting3D = { id: string; kind: SystemKind; at: Vec3; od: number };
+/** ダクト：a・b は中心の線、w は幅（丸は直径）、h は高さ */
+export type Duct3D = { id: string; shape: DuctShape; a: Vec3; b: Vec3; w: number; h: number; label: string };
 /** flat・underlay は床（Z=0）の線分。4 つずつ x1,y1,x2,y2 */
-export type Scene3D = { pipes: Pipe3D[]; fittings: Fitting3D[]; flat: Float64Array; underlay: Float64Array };
+export type Scene3D = { pipes: Pipe3D[]; fittings: Fitting3D[]; ducts: Duct3D[]; flat: Float64Array; underlay: Float64Array };
 
 export type Projected3D =
   | { type: 'pipe'; id: string; kind: SystemKind; label: string; ax: number; ay: number; bx: number; by: number; wa: number; wb: number; depth: number }
-  | { type: 'fitting'; id: string; kind: SystemKind; x: number; y: number; r: number; depth: number };
+  | { type: 'fitting'; id: string; kind: SystemKind; x: number; y: number; r: number; depth: number }
+  /** ダクト：角は箱の8つの角（画面の x,y を 16 個。始まりの側の4つ、終わりの側の4つ）、丸は管と同じ帯 */
+  | { type: 'duct'; id: string; label: string; depth: number; box?: Float64Array; band?: { ax: number; ay: number; bx: number; by: number; wa: number; wb: number } };
 
 const isUnderlay = (name: string) => name === '下図' || name.startsWith('下図_'); // draw.ts と同じ決まり
 
@@ -48,6 +53,12 @@ export function buildScene(doc: CadmixDocument): Scene3D {
     if (e.kind === 'segment') pipes.push({ id: e.id, kind: s.kind, a: e.start, b: e.end, od: OD_MM[e.size] ?? OD_FALLBACK, label: pipeLabel(e, SYSTEM_DEFS[s.kind].mark) });
     else fittings.push({ id: e.id, kind: s.kind, at: e.at, od: Math.max(...e.sizes.map((z) => OD_MM[z] ?? OD_FALLBACK)) });
   }
+  const ducts: Duct3D[] = [];
+  for (const o of ductOutlines(doc)) {
+    if (layerById.get(o.layerId)?.visible === false) continue;
+    const d = doc.ducts![o.id]!;
+    ducts.push({ id: o.id, shape: d.shape, a: o.start, b: o.end, w: d.width, h: d.height, label: o.label });
+  }
   const flat: number[] = [], underlay: number[] = [];
   for (const e of Object.values(doc.entities)) {
     if (e.kind === 'text') continue;
@@ -56,7 +67,7 @@ export function buildScene(doc: CadmixDocument): Scene3D {
     const out = isUnderlay(l.name) ? underlay : flat;
     for (const [a, b] of entitySegments(e)) out.push(a.x, a.y, b.x, b.y);
   }
-  return { pipes, fittings, flat: Float64Array.from(flat), underlay: Float64Array.from(underlay) };
+  return { pipes, fittings, ducts, flat: Float64Array.from(flat), underlay: Float64Array.from(underlay) };
 }
 
 /** 見せる物すべての囲み（何も無ければ null） */
@@ -69,6 +80,7 @@ export function sceneBounds(s: Scene3D): Bounds3D | null {
   };
   for (const p of s.pipes) { add(p.a.x, p.a.y, p.a.z); add(p.b.x, p.b.y, p.b.z); }
   for (const f of s.fittings) add(f.at.x, f.at.y, f.at.z);
+  for (const d of s.ducts) for (const p of ductCorners(d)) add(p.x, p.y, p.z);
   for (const arr of [s.flat, s.underlay]) for (let i = 0; i < arr.length; i += 2) add(arr[i]!, arr[i + 1]!, 0);
   return Number.isFinite(b.minX) ? b : null;
 }
@@ -142,6 +154,15 @@ function clipNear(c: Float64Array, near: number): boolean {
   return true;
 }
 
+/** ダクトの箱の8つの角（始まりの側の4つ、終わりの側の4つ。順は 左下・右下・右上・左上） */
+export function ductCorners(d: Duct3D): Vec3[] {
+  const dx = d.b.x - d.a.x, dy = d.b.y - d.a.y, L = Math.hypot(dx, dy) || 1;
+  const n = { x: -dy / L, y: dx / L }, hw = d.w / 2, hh = d.h / 2;
+  const out: Vec3[] = [];
+  for (const p of [d.a, d.b]) for (const [s, t] of [[1, -1], [-1, -1], [-1, 1], [1, 1]] as const) out.push({ x: p.x + n.x * hw * s, y: p.y + n.y * hw * s, z: p.z + hh * t });
+  return out;
+}
+
 /** 管と継手を画面に写し、奥の物から順に並べる（手前の物を後から描けば、手前が奥を隠す） */
 export function projectScene(scene: Scene3D, cam: Camera3D, vp: Viewport): Projected3D[] {
   const k = basis(cam, vp);
@@ -164,6 +185,27 @@ export function projectScene(scene: Scene3D, cam: Camera3D, vp: Viewport): Proje
     const s = k.f / c[2]!;
     // 継手は管の端と同じ所にあるので、少し手前として並べる（管に隠れないように）
     out.push({ type: 'fitting', id: f.id, kind: f.kind, x: k.cx + c[0]! * s, y: k.cz - c[1]! * s, r: (f.od / 2) * 1.25 * s, depth: c[2]! - f.od });
+  }
+  for (const d of scene.ducts) {
+    if (d.shape === 'round') {
+      toCam(k, d.a.x, d.a.y, d.a.z, c, 0);
+      toCam(k, d.b.x, d.b.y, d.b.z, c, 3);
+      if (!clipNear(c, k.near)) continue;
+      const sa = k.f / c[2]!, sb = k.f / c[5]!;
+      out.push({ type: 'duct', id: d.id, label: d.label, depth: (c[2]! + c[5]!) / 2,
+        band: { ax: k.cx + c[0]! * sa, ay: k.cz - c[1]! * sa, bx: k.cx + c[3]! * sb, by: k.cz - c[4]! * sb, wa: d.w * sa, wb: d.w * sb } });
+      continue;
+    }
+    // 角ダクト：8つの角を写す（1つでもカメラの後ろなら描かない）
+    const box = new Float64Array(16);
+    let depth = 0, ok = true;
+    ductCorners(d).forEach((p, i) => {
+      toCam(k, p.x, p.y, p.z, c, 0);
+      if (c[2]! < k.near) { ok = false; return; }
+      const s = k.f / c[2]!;
+      box[i * 2] = k.cx + c[0]! * s; box[i * 2 + 1] = k.cz - c[1]! * s; depth += c[2]! / 8;
+    });
+    if (ok) out.push({ type: 'duct', id: d.id, label: d.label, depth, box });
   }
   out.sort((a, b) => b.depth - a.depth);
   return out;

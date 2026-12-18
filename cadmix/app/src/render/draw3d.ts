@@ -3,7 +3,7 @@
 // 奥の物から順に描くので、手前の管が奥の管を隠す。
 import { SYSTEM_STYLE } from '../ui/components/CanvasPreview';
 import type { CanvasColors } from './draw';
-import { axisDirs, projectFlat, projectScene, type Camera3D, type Scene3D, type Viewport } from './view3d';
+import { axisDirs, projectFlat, projectScene, type Camera3D, type Projected3D, type Scene3D, type Viewport } from './view3d';
 
 const MIN_W = 1.5; // 遠くても、これより細くは描かない（px）
 const LABEL_MIN_LEN = 120; // これより短く写った管には、文字を付けない（px）
@@ -36,6 +36,7 @@ export function drawScene3D(g: CanvasRenderingContext2D, vp: Viewport, c: Canvas
   const items = projectScene(scene, cam, vp);
   const labels: { x: number; y: number; ang: number; off: number; text: string; color: string }[] = [];
   for (const it of items) {
+    if (it.type === 'duct') { drawDuct3D(g, c, it, selection.has(it.id), labels); continue; }
     const color = selection.has(it.id) ? c.select : c.sys[it.kind];
     if (it.type === 'fitting') {
       const r = Math.max(it.r, 2.5);
@@ -97,4 +98,50 @@ export function drawScene3D(g: CanvasRenderingContext2D, vp: Viewport, c: Canvas
   }
   g.textBaseline = 'alphabetic';
   return items.length;
+}
+
+/** 箱の6つの面（角の番号。ductCorners の順） */
+const BOX_FACES = [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+
+/** ダクト：角は薄く塗った箱と縁の線、丸は帯。色は線の色（管の系統の色と分ける） */
+function drawDuct3D(g: CanvasRenderingContext2D, c: CanvasColors, it: Extract<Projected3D, { type: 'duct' }>, sel: boolean,
+  labels: { x: number; y: number; ang: number; off: number; text: string; color: string }[]) {
+  const color = sel ? c.select : c.line;
+  g.fillStyle = color; g.strokeStyle = color;
+  let x0: number, y0: number, x1: number, y1: number, off: number;
+  if (it.box) {
+    const b = it.box;
+    g.globalAlpha = 0.18;
+    for (const f of BOX_FACES) {
+      g.beginPath();
+      f.forEach((k, i) => { if (i) g.lineTo(b[k * 2]!, b[k * 2 + 1]!); else g.moveTo(b[k * 2]!, b[k * 2 + 1]!); });
+      g.closePath(); g.fill();
+    }
+    g.globalAlpha = 1; g.lineWidth = sel ? 2 : 1;
+    g.beginPath();
+    for (const f of BOX_FACES) f.forEach((k, i) => { if (i) g.lineTo(b[k * 2]!, b[k * 2 + 1]!); else g.moveTo(b[k * 2]!, b[k * 2 + 1]!); });
+    g.stroke();
+    // 文字の場所：始まりの側と終わりの側の真ん中
+    const mid = (from: number) => { let x = 0, y = 0; for (let k = from; k < from + 4; k++) { x += b[k * 2]! / 4; y += b[k * 2 + 1]! / 4; } return [x, y] as const; };
+    [x0, y0] = mid(0); [x1, y1] = mid(4);
+    off = 8;
+  } else {
+    const d = it.band!;
+    const ha = Math.max(d.wa, MIN_W) / 2, hb = Math.max(d.wb, MIN_W) / 2;
+    const dx = d.bx - d.ax, dy = d.by - d.ay, len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len, ny = dx / len;
+    g.globalAlpha = 0.35;
+    g.beginPath();
+    g.moveTo(d.ax + nx * ha, d.ay + ny * ha); g.lineTo(d.bx + nx * hb, d.by + ny * hb);
+    g.lineTo(d.bx - nx * hb, d.by - ny * hb); g.lineTo(d.ax - nx * ha, d.ay - ny * ha);
+    g.closePath(); g.fill();
+    g.globalAlpha = 1; g.lineWidth = sel ? 2 : 1; g.stroke();
+    x0 = d.ax; y0 = d.ay; x1 = d.bx; y1 = d.by; off = Math.max(ha, hb) + 4;
+  }
+  const len = Math.hypot(x1 - x0, y1 - y0);
+  if (len >= LABEL_MIN_LEN && labels.length < MAX_LABELS) {
+    let ang = Math.atan2(y1 - y0, x1 - x0);
+    if (ang > Math.PI / 2 || ang <= -Math.PI / 2) ang += Math.PI;
+    labels.push({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, ang, off, text: it.label, color });
+  }
 }

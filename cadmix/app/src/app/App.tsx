@@ -694,7 +694,8 @@ export function App() {
   /** 干渉の項目から図へ：ぶつかっている2本を選んで、その場所を画面の真ん中に持ってくる */
   const showClash = (k: Clash) => {
     const c = canvasRef.current;
-    if (!c || !view || !doc.mep[k.a] || !doc.mep[k.b]) return;
+    const has = (id: string) => !!(doc.mep[id] ?? doc.ducts?.[id]);
+    if (!c || !view || !has(k.a) || !has(k.b)) return;
     setMode3d(false); setTool('select'); setPts([]);
     setSelection(new Set([k.a, k.b]));
     setView({ ...view, ox: c.clientWidth / 2 - k.at.x * view.scale, oy: c.clientHeight / 2 + k.at.y * view.scale });
