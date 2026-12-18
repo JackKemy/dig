@@ -7,10 +7,13 @@ import path from 'node:path';
 export function museCallMessage(env = {}) {
   if (env.MUSE_CALL_MESSAGE) return env.MUSE_CALL_MESSAGE;
   const relay = env.RELAY_URL ? new URL(env.RELAY_URL).origin : 'https://kemy-council-relay.floot.app';
-  const roomUrl = env.MUSE_CALL_ROOM_URL || env.PHONE_HTTPS_ORIGIN;
-  const room = roomUrl ? `会議室：${roomUrl}` : '';
+  // 入口は中継所だけを伝える（PCへ直接の入口はノリの環境からつながらない）。
+  // ノリは会議室に居続けられないので、会議の間は10分ごとに見に来てもらう（会議室は15分来ないと「席を外した」とみなす）
   return `ノリへ（KEMY井戸端会議から自動のお知らせ）：${env.OWNER_NAME || 'Jack'}が会議室を開きました。` +
-    `前回と同じ中継所（${relay}）につないで、新しい発言を読み、まとめ役として会議に入ってください。${room}`;
+    `前回と同じ中継所（${relay}）につないで、新しい発言を読み、まとめ役として会議に入ってください。` +
+    'PCへ直接の入口は使わず、中継所から入ってください。' +
+    '会議の間は10分ごとに中継所を見に来て、新しい発言があればまとめ役として発言してください。' +
+    '新しい発言が1時間なければ、見に来るのをやめて大丈夫です。';
 }
 
 export function createMuseCall({ enabled, isPresent, launch, cooldownMs = 3 * 60 * 60 * 1000, now = Date.now, onCalled }) {
