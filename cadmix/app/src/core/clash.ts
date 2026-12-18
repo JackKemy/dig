@@ -250,7 +250,7 @@ export function clashText(doc: CadmixDocument, c: Clash, opts: { clearance?: num
   const title = c.level === 'sleeve'
     ? `${name(c.a)} が ${name(c.b)} を通ります（スリーブか開口が要ります）`
     : c.level === 'danger'
-    ? `${pair} が ${Math.max(1, Math.round(c.overlap))} mm 重なっています`
-    : `${pair} のすき間が ${Math.max(0, Math.round(-c.overlap))} mm しかありません（${opts.clearance ?? CLASH_CLEARANCE} mm 以上あけてください）`;
+    ? `${pair} が ${Math.max(1, Math.round(c.overlap))} ミリ重なっています`
+    : `${pair} のすき間が ${Math.max(0, Math.round(-c.overlap))} ミリしかありません（${opts.clearance ?? CLASH_CLEARANCE} ミリ以上あけてください）`;
   return { title, detail: `(${Math.round(c.at.x)}, ${Math.round(c.at.y)}) 付近・管の中心 ${fl(c.at.z)}` };
 }

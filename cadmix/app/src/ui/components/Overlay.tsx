@@ -103,7 +103,7 @@ export function AiProposalCard({ request, steps, changes, state, onApply, onReje
   const stateText = { thinking: '考えています…', review: '確認待ち', applied: '適用しました', failed: 'できませんでした' }[state];
   const badge = { thinking: 'info', review: 'warning', applied: 'success', failed: 'danger' }[state];
   return (
-    <article class="ai-card" aria-label="AIの変更案" aria-busy={state === 'thinking' ? 'true' : undefined}>
+    <article class="ai-card" aria-label="エーアイの変更案" aria-busy={state === 'thinking' ? 'true' : undefined}>
       <div class="ai-card__head">
         <Sparkles size={16} aria-hidden="true" />
         <span class="grow" style={{ flex: 1 }}>{request}</span>

@@ -7,7 +7,7 @@ import { Button } from '../ui/components/Button';
 import { NumberField, TextField } from '../ui/components/Field';
 import { Dialog } from '../ui/components/Overlay';
 
-const fmt = (n: number | null, unit: string) => (n === null ? '—' : unit === 'm' ? `${n.toFixed(2)} m` : `${n} ${unit}`);
+const fmt = (n: number | null, unit: string) => (n === null ? '—' : unit === 'm' ? `${n.toFixed(2)} メートル` : `${n} ${unit}`);
 
 export function OrderPanel({ doc, onChange, onCsv, onXlsx }: {
   doc: CadmixDocument;
@@ -25,7 +25,7 @@ export function OrderPanel({ doc, onChange, onCsv, onXlsx }: {
         <NumberField label="割り増し（全体）" unit="%" size="sm" min={0} max={100} value={doc.order?.allowance ?? 0}
           onCommit={(v) => onChange('割り増しを変える', setOrderAllowance(doc, null, v))} />
         {materials.map((m) => (
-          <NumberField key={m} label={`定尺 ${m}`} unit="mm" size="sm" step={500} min={0} max={MAX_STOCK_MM} value={stockLengthFor(doc, m) ?? 0}
+          <NumberField key={m} label={`定尺 ${m}`} unit="ミリ" size="sm" step={500} min={0} max={MAX_STOCK_MM} value={stockLengthFor(doc, m) ?? 0}
             onCommit={(v) => onChange(`定尺（${m}）を変える`, setStockLength(doc, m, v))} />
         ))}
       </div>
@@ -52,9 +52,9 @@ export function OrderPanel({ doc, onChange, onCsv, onXlsx }: {
       </table>
       <div class="panel-actions">
         <Button size="sm" onClick={() => onCsv(rows)}>発注用を CSV で保存</Button>
-        <Button size="sm" onClick={onXlsx}>発注用を Excel で保存</Button>
+        <Button size="sm" onClick={onXlsx}>発注用をエクセルで保存</Button>
       </div>
-      <p class="panel-note">直管は、割り増しを足した長さを定尺で割って切り上げた本数です（定尺を 0 にすると m のまま）。定尺の決まり（VP・HIVP は 4000 mm、SGP は 5500 mm）は、問屋に合わせて変えてください。手直しした数は図面とは別に残り、図面からの数も横に出ます。</p>
+      <p class="panel-note">直管は、割り増しを足した長さを定尺で割って切り上げた本数です（定尺を 0 にするとメートルのまま）。定尺の決まり（VP・HIVP は 4000 ミリ、SGP は 5500 ミリ）は、問屋に合わせて変えてください。手直しした数は図面とは別に残り、図面からの数も横に出ます。</p>
       {editing && <OverrideDialog row={editing} onClose={() => setEditing(null)}
         onSave={(qty, note) => { onChange('発注の数を直す', setOrderOverride(doc, editing, { qty, note })); setEditing(null); }} />}
     </>

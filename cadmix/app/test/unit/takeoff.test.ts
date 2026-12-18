@@ -23,7 +23,7 @@ test('直管は管径・材質ごとに長さを m で合計、継手は個数',
   ]);
 });
 
-test('CSV は Excel で文字化けしないよう先頭に BOM、見出しつき', () => {
+test('CSV はエクセルで文字化けしないよう先頭に BOM、見出しつき', () => {
   const csv = takeoffCsv([{ kind: 'エルボ 90°', size: '75A', material: 'VP', qty: 2, unit: '個' }]);
   expect(csv.startsWith('﻿品名,管径,材質,数量,単位\r\n')).toBe(true);
   expect(csv).toContain('エルボ 90°,75A,VP,2,個\r\n');

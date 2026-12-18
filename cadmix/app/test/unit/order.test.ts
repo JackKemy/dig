@@ -227,12 +227,12 @@ describe('発注用の材料表の書き出し', () => {
 
   test('CSV：見出し・定尺の本数・手直し・メモ（カンマと引用符は囲む）', () => {
     const csv = orderCsv(computeOrder(sample()));
-    expect(csv.startsWith('\uFEFF品名,管径,材質,図面の数,単位,割り増し(%),定尺(mm),定尺の本数,発注の数,発注の単位,手直しの数,発注数,メモ,図面に無い\r\n')).toBe(true);
+    expect(csv.startsWith('\uFEFF品名,管径,材質,図面の数,単位,割り増し(%),定尺(ミリ),定尺の本数,発注の数,発注の単位,手直しの数,発注数,メモ,図面に無い\r\n')).toBe(true);
     expect(csv).toContain('直管,50A,VP,9,m,10,4000,3,3,本,5,5,"メモ ""予備"", 2本",\r\n');
     expect(csv).toContain('エルボ 90°,75A,VP,1,個,0,,,1,個,,1,,\r\n');
   });
 
-  test.skipIf(!hasOpenpyxl)('Excel：openpyxl で開け、シート「発注用」に同じ行が入る', () => {
+  test.skipIf(!hasOpenpyxl)('エクセル：openpyxl で開け、シート「発注用」に同じ行が入る', () => {
     const r = readBack(orderXlsx(sample()));
     expect(r.warnings).toEqual([]);
     expect(r.sheets).toEqual(['発注用']);

@@ -14,7 +14,7 @@ const fl = (z: number) => `FL${z >= 0 ? '+' : '−'}${Math.abs(Math.round(z))}`;
 export function DuctDefaultsPanel({ value, onChange, prompt }: { value: DuctDefaults; onChange: (v: DuctDefaults) => void; prompt: string }) {
   const round = value.shape === 'round';
   const size = (label: string, key: 'width' | 'height') => (
-    <NumberField hideLabel size="sm" label={label} value={value[key]} unit="mm" step={50} min={DUCT_SIZE_MIN} max={DUCT_SIZE_MAX} onCommit={(v) => onChange({ ...value, [key]: v })} />
+    <NumberField hideLabel size="sm" label={label} value={value[key]} unit="ミリ" step={50} min={DUCT_SIZE_MIN} max={DUCT_SIZE_MAX} onCommit={(v) => onChange({ ...value, [key]: v })} />
   );
   return (
     <Panel title="これから描くダクト">
@@ -24,9 +24,9 @@ export function DuctDefaultsPanel({ value, onChange, prompt }: { value: DuctDefa
         ...(round
           ? [{ kind: 'row' as const, label: '直径', control: size('ダクトの直径', 'width') }]
           : [{ kind: 'row' as const, label: '幅', control: size('ダクトの幅', 'width') }, { kind: 'row' as const, label: '高さ', control: size('ダクトの高さ', 'height') }]),
-        { kind: 'row', label: '中心の高さ', control: <NumberField hideLabel size="sm" label="ダクトの中心の高さ（FLから）" value={value.z} unit="mm（FL）" step={50} min={-5000} max={20000} onCommit={(v) => onChange({ ...value, z: v })} /> },
+        { kind: 'row', label: '中心の高さ', control: <NumberField hideLabel size="sm" label="ダクトの中心の高さ（FLから）" value={value.z} unit="ミリ（FL）" step={50} min={-5000} max={20000} onCommit={(v) => onChange({ ...value, z: v })} /> },
       ]} />
-      <p class="panel-note">{prompt}。曲がり角にはエルボが自動で入ります（45° か 90°）。大きさは内のりで {DUCT_SIZE_MIN}〜{DUCT_SIZE_MAX} mm。</p>
+      <p class="panel-note">{prompt}。曲がり角にはエルボが自動で入ります（45° か 90°）。大きさは内のりで {DUCT_SIZE_MIN}〜{DUCT_SIZE_MAX} ミリ。</p>
     </Panel>
   );
 }
@@ -44,7 +44,7 @@ export function DuctSelectionPanel({ items }: { items: DuctElement[] }) {
         { kind: 'row', label: '大きさ', control: <span class="num">{same('shape') && same('width') && same('height') ? `${first.shape === 'rect' ? '角' : '丸'} ${ductSizeText(first)}` : '（いろいろ）'}</span> },
         { kind: 'row', label: '中心の高さ', control: <span class="num">{fl(first.kind === 'duct' ? first.start.z : first.at.z)}</span> },
       ]} />
-      <p class="panel-note">Delete で消せます（くっついたエルボも消えます）。ダクトの移動・複写・大きさの変更は、まだできません（消して描き直してください）。</p>
+      <p class="panel-note">デリートで消せます（くっついたエルボも消えます）。ダクトの移動・複写・大きさの変更は、まだできません（消して描き直してください）。</p>
     </Panel>
   );
 }
@@ -54,7 +54,7 @@ export function DuctTakeoffPanel({ rows }: { rows: DuctTakeoffRow[] }) {
     <Panel title="ダクトの材料表">
       <table class="table">
         <caption class="sr-only">ダクトの材料表</caption>
-        <thead><tr><th scope="col">品名</th><th scope="col">大きさ</th><th scope="col">系統</th><th scope="col" class="n">長さ（m）</th><th scope="col" class="n">板の面積（m²）</th><th scope="col" class="n">個数</th></tr></thead>
+        <thead><tr><th scope="col">品名</th><th scope="col">大きさ</th><th scope="col">系統</th><th scope="col" class="n">長さ（メートル）</th><th scope="col" class="n">板の面積（平方メートル）</th><th scope="col" class="n">個数</th></tr></thead>
         <tbody>
           {rows.map((r, i) => (
             <tr key={i}><td>{r.kind}</td><td class="num">{r.size}</td><td>{r.system}</td>

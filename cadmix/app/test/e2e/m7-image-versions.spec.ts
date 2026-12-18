@@ -65,7 +65,7 @@ test('PNG：大きな用紙で細かくしすぎると、上限に下げるこ�
   await dlg.getByLabel('用紙').selectOption('A1');
   await dlg.getByLabel('PNG の細かさ').selectOption('300');
   await expect(dlg).toContainText('大きすぎる');
-  await expect(dlg).toContainText(/\d+dpi に下げて/);
+  await expect(dlg).toContainText(/細かさ \d+ に下げて/);
 });
 
 test('版を残す → 変える → 版に戻す → 元に戻すで今の図面に戻る。開き直しても版は残る', async ({ page }) => {
@@ -98,7 +98,7 @@ test('版を残す → 変える → 版に戻す → 元に戻すで今の図�
   // 図面を変える
   await pipe(page, '0,3000', '@2000,0');
   await page.getByRole('tab', { name: /材料表/ }).click();
-  await expect(takeoffRow(page, /直管 75A VP 5\.00 m/)).toBeVisible();
+  await expect(takeoffRow(page, /直管 75A VP 5\.00 メートル/)).toBeVisible();
 
   // 版に戻す
   dlg = await openVersions();
@@ -106,12 +106,12 @@ test('版を残す → 変える → 版に戻す → 元に戻すで今の図�
   await list.getByRole('listitem').filter({ hasText: '管1本' }).getByRole('button', { name: 'この版に戻す' }).click();
   await expect(dlg).toBeHidden();
   await expect(page.locator('.statusbar')).toContainText('版「管1本」に戻しました');
-  await expect(takeoffRow(page, /直管 75A VP 3\.00 m/)).toBeVisible();
+  await expect(takeoffRow(page, /直管 75A VP 3\.00 メートル/)).toBeVisible();
 
   // 元に戻すで、戻す前の図面に
   await page.getByRole('button', { name: /^元に戻す/ }).click();
   await expect(page.locator('.statusbar')).toContainText('元に戻しました：版に戻す');
-  await expect(takeoffRow(page, /直管 75A VP 5\.00 m/)).toBeVisible();
+  await expect(takeoffRow(page, /直管 75A VP 5\.00 メートル/)).toBeVisible();
 
   // 版を消す（確認を出す）
   dlg = await openVersions();

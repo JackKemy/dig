@@ -105,18 +105,18 @@ describe('3. 宙に浮く目印（1005）は書かない', () => {
   });
 });
 
-describe('4. R12：保管したおまけ情報の文字も、Shift_JIS に無い文字を数える', () => {
-  test('おまけ情報の 1000 の文字に、Shift_JIS に無い文字が2つあれば数える', () => {
+describe('4. R12：保管したおまけ情報の文字も、シフトJISに無い文字を数える', () => {
+  test('おまけ情報の 1000 の文字に、シフトJISに無い文字が2つあれば数える', () => {
     const doc = withXdata([{ app: 'OTHERAPP', codes: [[1000, '😀と🎉']] }]);
     const base = withXdata([{ app: 'OTHERAPP', codes: [[1000, 'ふつう']] }]);
-    const count = (d: CadmixDocument) => exportLosses(d, 'dxf-r12').find((x) => x.text.startsWith('Shift_JIS にない文字'))?.count ?? 0;
+    const count = (d: CadmixDocument) => exportLosses(d, 'dxf-r12').find((x) => x.text.startsWith('シフトJISにない文字'))?.count ?? 0;
     expect(count(doc) - count(base)).toBe(2);
   });
   test('持ち主の消えたおまけ情報・R12 に書かないハッチの文字は数えない', () => {
     const doc = withXdata([{ app: 'OTHERAPP', codes: [[1000, '😀']] }]);
     const gone = { ...doc, foreign: doc.foreign!.map((f) => (f.kind === 'xdata' ? { ...f, ownerId: 'nobody' } : f)) };
     const hatch = { ...doc, foreign: doc.foreign!.map((f) => (f.kind === 'xdata' ? f : { ...f, codes: [...f.codes, [1001, 'X'], [1000, '😀']] as [number, string][] })) };
-    const count = (d: CadmixDocument) => exportLosses(d, 'dxf-r12').find((x) => x.text.startsWith('Shift_JIS にない文字'))?.count ?? 0;
+    const count = (d: CadmixDocument) => exportLosses(d, 'dxf-r12').find((x) => x.text.startsWith('シフトJISにない文字'))?.count ?? 0;
     expect(count(gone)).toBe(0);
     // ハッチ（R12 に書かない）に付けた 😀 は数えず、点（書く）に付けた 😀 は数える。xdata の 😀 で 1
     const types = (hatch.foreign ?? []).filter((f) => f.kind === 'entity').map((f) => f.type).sort();

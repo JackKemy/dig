@@ -37,21 +37,21 @@ export function promptFor(tool: Tool, n: number, waitingText: boolean, dimMode: 
   if (tool === 'dim' && dimMode === 'angle') return n === 0 ? '角度の寸法：1本目の線をクリック' : n === 1 ? '角度の寸法：2本目の線をクリック' : '角度の寸法：弧を置く位置（測りたい角の中）';
   if (tool === 'dim' && (dimMode === 'radius' || dimMode === 'diameter')) return n === 0 ? `${DIM_MODE_NAMES[dimMode]}の寸法：円か円弧をクリック` : `${DIM_MODE_NAMES[dimMode]}の寸法：引き出す向きをクリック`;
   switch (tool) {
-    case 'select': return '選ぶ：クリック（Shift で追加）、ドラッグで四角（右へ＝囲んだ物、左へ＝触れた物）';
-    case 'pipe': return n === 0 ? '配管：始まりの点（z-300 で高さ）' : '配管：次の点（z2500 で立て管、Enter で終わり）';
-    case 'duct': return n === 0 ? 'ダクト：始まりの点' : 'ダクト：次の点（曲がりは 45° か 90°、Enter で終わり）';
-    case 'line': return n === 0 ? '線：始まりの点' : '線：次の点（Enter・Esc で終わり）';
+    case 'select': return '選ぶ：クリック（シフトで追加）、ドラッグで四角（右へ＝囲んだ物、左へ＝触れた物）';
+    case 'pipe': return n === 0 ? '配管：始まりの点（z-300 で高さ）' : '配管：次の点（z2500 で立て管、エンターで終わり）';
+    case 'duct': return n === 0 ? 'ダクト：始まりの点' : 'ダクト：次の点（曲がりは 45° か 90°、エンターで終わり）';
+    case 'line': return n === 0 ? '線：始まりの点' : '線：次の点（エンター・エスケープで終わり）';
     case 'arc': return n === 0 ? '円弧：始まりの点' : n === 1 ? '円弧：通る点' : '円弧：終わりの点';
-    case 'polyline': return n === 0 ? '折れ線：始まりの点' : '折れ線：次の点（Enter で終わり、c と打って Enter で閉じる）';
+    case 'polyline': return n === 0 ? '折れ線：始まりの点' : '折れ線：次の点（エンターで終わり、c と打ってエンターで閉じる）';
     case 'circle': return n === 0 ? '円：中心の点' : '円：円周の点、または半径を数字で';
-    case 'text': return waitingText ? '文字：入れたい文字を打って Enter' : '文字：置く場所をクリック';
+    case 'text': return waitingText ? '文字：入れたい文字を打ってエンター' : '文字：置く場所をクリック';
     case 'dim': return n === 0 ? '寸法：測る始まりの点' : n === 1 ? '寸法：測る終わりの点' : '寸法：寸法線を置く位置';
     case 'move': return n === 0 ? '移動：基準の点' : '移動：行き先の点（@1000,0 のような入力も可）';
     case 'copy': return n === 0 ? '複写：基準の点' : '複写：行き先の点（@1000,0 のような入力も可）';
     case 'rotate': return n === 0 ? '回転：中心の点' : '回転：角度を数字で（反時計回り・度）、またはクリック';
     case 'trim': return 'トリミング：消したい部分をクリック（交わる線・円の間を消します）';
     case 'extend': return '伸ばす：伸ばしたい端の近くをクリック（次の線・円まで伸ばします）';
-    case 'slope': return n === 0 ? '勾配：出口（いちばん下流の、何もつながっていない管の端）をクリック' : '勾配：出口の管底高を数字で（FL からの mm、例：-300）';
+    case 'slope': return n === 0 ? '勾配：出口（いちばん下流の、何もつながっていない管の端）をクリック' : '勾配：出口の管底高を数字で（FL からのミリ、例：-300）';
   }
 }
 

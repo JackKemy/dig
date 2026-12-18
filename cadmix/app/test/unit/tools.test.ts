@@ -179,7 +179,7 @@ describe('円弧・折れ線（M6）', () => {
     expect(r.message).toBe('円弧になりません。3つの点を一直線にしないでください');
     expect(r.doc).toBeUndefined();
   });
-  test('折れ線の道具：点を足して Enter で1本、閉じれば closed', async () => {
+  test('折れ線の道具：点を足してエンターで1本、閉じれば closed', async () => {
     const { finishPolyline } = await import('../../src/app/tools');
     const d = createDocument('a');
     let r = clickPoint('polyline', [], P(0, 0), ctx(d));

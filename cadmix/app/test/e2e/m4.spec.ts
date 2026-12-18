@@ -93,7 +93,7 @@ test('CAD MIX が出した DXF を、配管に戻して新しい図面として�
   await expect(page.locator('.shell__title')).toContainText('未保存の変更あり');
   await page.getByRole('tab', { name: /材料表/ }).click();
   const table = page.getByRole('table', { name: '材料表' });
-  await expect(table.getByRole('row', { name: /直管 75A VP 5\.00 m/ })).toBeVisible();
+  await expect(table.getByRole('row', { name: /直管 75A VP 5\.00 メートル/ })).toBeVisible();
   await expect(table.getByRole('row', { name: /エルボ 90° 75A VP 1 個/ })).toBeVisible();
 });
 
@@ -113,7 +113,7 @@ test('CAD MIX が出した DXF でも、下図として読み込める', async (
   await page.getByLabel('下図にする DXF・JWW・PDF ファイル').setInputFiles({ name: '戻す.dxf', mimeType: 'application/dxf', buffer: dxf.bytes });
   await page.getByRole('dialog', { name: 'CAD MIX の配管が入った DXF です' }).getByRole('button', { name: '下図にする' }).click();
   const dlg = page.getByRole('dialog', { name: '下図を読み込む（DXF）' });
-  await expect(dlg).toContainText('文字コード：Shift_JIS');
+  await expect(dlg).toContainText('文字コード：シフトJIS');
   await dlg.getByRole('button', { name: '読み込む' }).click();
   await expect(page.getByText(/下図を読み込みました（図形 \d+ 個）/)).toBeVisible();
 });

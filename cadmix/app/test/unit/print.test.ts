@@ -14,7 +14,7 @@ const lines = (svg: string) => [...svg.matchAll(/<line x1="([-\d.]+)" y1="([-\d.
   .map((m) => ({ x1: +m[1]!, y1: +m[2]!, x2: +m[3]!, y2: +m[4]!, rest: m[5]! }));
 
 describe('印刷用の図（sheetToSvg）', () => {
-  test('A3 横は 420×297mm、内側の座標も mm', () => {
+  test('A3 横は 420×297 ミリ、内側の座標もミリ', () => {
     const { svg } = sheetToSvg(doc());
     expect(PAPER_MM.A3).toEqual([420, 297]);
     expect(svg).toContain('width="420mm"');
@@ -22,7 +22,7 @@ describe('印刷用の図（sheetToSvg）', () => {
     expect(svg).toContain('viewBox="0 0 420 297"');
   });
 
-  test('1/50 なら 3000mm の管は用紙の上で 60mm', () => {
+  test('1/50 なら 3000 ミリの管は用紙の上で 60 ミリ', () => {
     const pipe = lines(sheetToSvg(doc()).svg).find((l) => l.rest.includes('data-kind="pipe"'))!;
     expect(Math.hypot(pipe.x2 - pipe.x1, pipe.y2 - pipe.y1)).toBeCloseTo(60);
   });

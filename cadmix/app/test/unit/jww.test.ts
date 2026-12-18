@@ -42,7 +42,7 @@ describe('JWW 書き出し', () => {
     expect(v.getUint32(13 + memo.length, true)).toBe(3);
   });
 
-  test('図形の並び：数、初めての線は名前つきの印、2本目は番号の印、中身は用紙 mm（実寸 ÷ 50）', () => {
+  test('図形の並び：数、初めての線は名前つきの印、2本目は番号の印、中身は用紙ミリ（実寸 ÷ 50）', () => {
     const { bytes } = exportJww(shapes());
     const v = new DataView(bytes.buffer);
     const at = find(bytes, newClass('CDataSen'));
@@ -62,7 +62,7 @@ describe('JWW 書き出し', () => {
     expect(v.getUint16(p, true)).toBe(0x8001);      // 2本目の線：クラスの番号 1
   });
 
-  test('円は CDataEnko（半径は用紙 mm、全円の印 1）、文字は CDataMoji（Shift_JIS、大きさは用紙 mm）', () => {
+  test('円は CDataEnko（半径は用紙ミリ、全円の印 1）、文字は CDataMoji（シフトJIS、大きさは用紙ミリ）', () => {
     const { bytes } = exportJww(shapes());
     const v = new DataView(bytes.buffer);
     const e = find(bytes, newClass('CDataEnko')) + 6 + 9 + 15;
@@ -111,7 +111,7 @@ describe('JWW 書き出し', () => {
     expect(find(bytes, cat([label.length], label))).toBeGreaterThan(0);
   });
 
-  test('Shift_JIS にない文字は ? にして数を返す（落ちない）', () => {
+  test('シフトJISにない文字は ? にして数を返す（落ちない）', () => {
     let d = createDocument('トイレ🚽');
     d = addEntity(d, { kind: 'text', layerId: drawLayerId(d), at: P(0, 0), text: '𠮷野家①', height: 100, angle: 0 }).doc;
     const r = exportJww(d);

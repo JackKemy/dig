@@ -56,13 +56,13 @@ function Page() {
   return (
     <main style={{ maxWidth: '1180px', margin: '0 auto', padding: 'var(--space-6)' }}>
       <h1 style={{ fontSize: 'var(--text-display-size)', lineHeight: 'var(--text-display-line)', margin: 0 }}>CAD MIX 部品の見本帳</h1>
-      <p style={{ color: 'var(--color-text-muted)' }}>画面を作る前に、部品の見た目・状態・キーボード操作をここで確かめます。色や大きさは tokens.json から作られています。</p>
+      <p style={{ color: 'var(--color-text-muted)' }}>画面を作る前に、部品の見た目・状態・キーボード操作をここで確かめます。色や大きさは、決めた値の一覧から作られています。</p>
 
-      <Section id="toolbar" title="道具の帯（← → で移動、Tab で帯の外へ）">
+      <Section id="toolbar" title="道具の帯（← → で移動、タブで帯の外へ）">
         <Toolbar label="作図の道具">
           <ToolGroup label="ファイル">
-            <IconButton label="開く" shortcut="Ctrl+O"><FolderOpen size={18} /></IconButton>
-            <IconButton label="保存" shortcut="Ctrl+S"><Save size={18} /></IconButton>
+            <IconButton label="開く" shortcut="コントロール＋O"><FolderOpen size={18} /></IconButton>
+            <IconButton label="保存" shortcut="コントロール＋S"><Save size={18} /></IconButton>
           </ToolGroup>
           <ToolGroup label="作図">
             {tools.map(({ id, label, key, Icon }) => (
@@ -74,8 +74,8 @@ function Page() {
             <IconButton label="枝を出す" shortcut="B" pressed={tool === 'branch'} onClick={() => setTool('branch')}><Spline size={18} /></IconButton>
           </ToolGroup>
           <ToolGroup label="履歴">
-            <IconButton label="元に戻す" shortcut="Ctrl+Z"><Undo2 size={18} /></IconButton>
-            <IconButton label="やり直す" shortcut="Ctrl+Y" disabled><Redo2 size={18} /></IconButton>
+            <IconButton label="元に戻す" shortcut="コントロール＋Z"><Undo2 size={18} /></IconButton>
+            <IconButton label="やり直す" shortcut="コントロール＋Y" disabled><Redo2 size={18} /></IconButton>
           </ToolGroup>
         </Toolbar>
       </Section>
@@ -92,12 +92,12 @@ function Page() {
         </div>
       </Section>
 
-      <Section id="fields" title="入力欄（Enter で確定・Esc で戻す・↑↓ で増減）">
+      <Section id="fields" title="入力欄（エンターで確定・エスケープで戻す・↑↓ で増減）">
         <div style={row}>
-          <div style={{ width: '180px' }}><NumberField label="長さ" value={1500} unit="mm" step={10} onCommit={(v) => toast('success', `長さを ${v}mm にしました`)} /></div>
-          <div style={{ width: '180px' }}><NumberField label="高さ（FLから）" value={null} mixed unit="mm" /></div>
+          <div style={{ width: '180px' }}><NumberField label="長さ" value={1500} unit="ミリ" step={10} onCommit={(v) => toast('success', `長さを ${v} ミリにしました`)} /></div>
+          <div style={{ width: '180px' }}><NumberField label="高さ（FLから）" value={null} mixed unit="ミリ" /></div>
           <div style={{ width: '180px' }}><NumberField label="勾配の分母" value={100} unit="分の1" min={10} max={500} /></div>
-          <div style={{ width: '180px' }}><NumberField label="使えない欄" value={0} unit="mm" disabled /></div>
+          <div style={{ width: '180px' }}><NumberField label="使えない欄" value={0} unit="ミリ" disabled /></div>
           <div style={{ width: '160px' }}><Select label="管径" value="75A" options={sizes} /></div>
           <div style={{ width: '260px' }}><Select label="材質" value="VP" options={materials} mixed /></div>
           <div style={{ width: '220px' }}><TextField label="物件名" value="" placeholder="例：〇〇ビル新築工事" /></div>
@@ -114,9 +114,9 @@ function Page() {
               { kind: 'row', label: '管径', changed: true, control: <Select hideLabel size="sm" label="管径" value="75A" options={sizes} /> },
               { kind: 'row', label: '材質', control: <Select hideLabel size="sm" label="材質" value="VP" options={materials} mixed /> },
               { kind: 'group', title: '高さ・勾配' },
-              { kind: 'row', label: '管底高', control: <NumberField hideLabel size="sm" label="管底高" value={null} mixed unit="mm" /> },
+              { kind: 'row', label: '管底高', control: <NumberField hideLabel size="sm" label="管底高" value={null} mixed unit="ミリ" /> },
               { kind: 'row', label: '勾配', control: <NumberField hideLabel size="sm" label="勾配の分母" value={100} unit="分の1" /> },
-              { kind: 'row', label: '長さ（合計）', control: <span class="num">4,250 mm</span> },
+              { kind: 'row', label: '長さ（合計）', control: <span class="num">4,250 ミリ</span> },
             ]} />
           </Panel>
           <Panel title="レイヤー">
@@ -145,7 +145,7 @@ function Page() {
           <div style={{ width: '520px' }}>
             <ResultList onJump={(id) => toast('success', `${id} の場所へ移動します`)} items={[
               { id: 'r1', level: 'danger', title: '管がつながっていません', detail: '排水 75A の端（X 12,400 / Y 3,200）' },
-              { id: 'r2', level: 'warning', title: '勾配で高さが足りません', detail: '排水 100A：梁の下まで 35mm 足りない' },
+              { id: 'r2', level: 'warning', title: '勾配で高さが足りません', detail: '排水 100A：梁の下まで 35 ミリ足りない' },
               { id: 'r3', level: 'info', title: '異径の接続にレデューサーを入れました', detail: '給水 25A → 20A' },
             ]} />
           </div>
@@ -164,7 +164,7 @@ function Page() {
         </div>
       </Section>
 
-      <Section id="dialog" title="ダイアログ（Esc で閉じる）とお知らせ">
+      <Section id="dialog" title="ダイアログ（エスケープで閉じる）とお知らせ">
         <div style={row}>
           <Button variant="primary" onClick={() => setDlg(true)}>DXF で保存…</Button>
           <Button onClick={() => toast('success', '保存しました')}>成功のお知らせ</Button>
@@ -178,8 +178,8 @@ function Page() {
           </>
         }>
           <Select label="DXF の版と文字コード" value="r2000" options={[
-            { value: 'r2000', label: 'R2000・Shift_JIS（日本のCAD向け・おすすめ）' },
-            { value: 'r2018', label: 'R2018・UTF-8（新しいCAD向け）' },
+            { value: 'r2000', label: 'R2000・シフトJIS（日本のキャド向け・おすすめ）' },
+            { value: 'r2018', label: 'R2018・ユニコード（UTF-8）：新しいキャド向け' },
           ]} />
           <div class="notice notice--warning" role="note">
             <div>
@@ -190,7 +190,7 @@ function Page() {
         </Dialog>
       </Section>
 
-      <Section id="ai" title="AIの変更案（確認してから適用・あとから取り消し）">
+      <Section id="ai" title="エーアイの変更案（確認してから適用・あとから取り消し）">
         <div style={{ ...row, marginBottom: 'var(--space-3)' }}>
           {(['thinking', 'review', 'applied', 'failed'] as const).map((s) => (
             <Button key={s} size="sm" variant={aiState === s ? 'primary' : 'secondary'} onClick={() => setAiState(s)}>{s}</Button>

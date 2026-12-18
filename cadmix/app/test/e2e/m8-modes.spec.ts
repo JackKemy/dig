@@ -26,9 +26,9 @@ const axe = async (page: Page) => {
 };
 const mode = (page: Page) => page.getByRole('combobox', { name: '操作モード' });
 
-test('AutoCAD 風：文字は命令の欄に入り、空白か Enter で決まる。モードは開き直しても覚えている', async ({ page }) => {
+test('オートキャド風：文字は命令の欄に入り、空白かエンターで決まる。モードは開き直しても覚えている', async ({ page }) => {
   await mode(page).selectOption('acad');
-  await expect(page.locator('.statusbar')).toContainText('操作モードを「AutoCAD 風」にしました');
+  await expect(page.locator('.statusbar')).toContainText('操作モードを「オートキャド風」にしました');
   await expect(page.getByRole('button', { name: '複写（CO）' })).toBeVisible();
   await canvas(page).focus();
   await page.keyboard.press('l');
@@ -42,7 +42,7 @@ test('AutoCAD 風：文字は命令の欄に入り、空白か Enter で決ま�
   await expect(page.getByRole('button', { name: /^円（C）/ })).toHaveAttribute('aria-pressed', 'true');
   // キーの一覧
   await page.getByRole('button', { name: 'キーの一覧' }).click();
-  const dlg = page.getByRole('dialog', { name: 'キーの一覧（AutoCAD 風）' });
+  const dlg = page.getByRole('dialog', { name: 'キーの一覧（オートキャド風）' });
   await expect(dlg.getByRole('row', { name: /複写 CO・CP・COPY/ })).toBeVisible();
   expect(await axe(page)).toEqual([]);
   await dlg.getByRole('button', { name: '閉じる' }).click();
@@ -50,7 +50,7 @@ test('AutoCAD 風：文字は命令の欄に入り、空白か Enter で決ま�
   await expect(mode(page)).toHaveValue('acad');
 });
 
-test('Jw_cad 風：何もしていない時の Esc で1つ前に戻る。図面と記録はモードを変えても残る', async ({ page }) => {
+test('ジェイダブリューキャド風：何もしていない時のエスケープで1つ前に戻る。図面と記録はモードを変えても残る', async ({ page }) => {
   await enter(page, '0,0', '@3000,0');
   await cmd(page).press('Enter');
   await expect(page.locator('.statusbar')).toContainText('配管を描きました');
@@ -62,17 +62,17 @@ test('Jw_cad 風：何もしていない時の Esc で1つ前に戻る。図面�
   await expect(page.getByRole('tab', { name: '材料表（0）' })).toBeVisible();
 });
 
-test('3D 表示のまま干渉の「2本を選ぶ」を押すと、平面に戻ってその場所を出す', async ({ page }) => {
+test('立体表示のまま干渉の「2本を選ぶ」を押すと、平面に戻ってその場所を出す', async ({ page }) => {
   await enter(page, '100A', '0,0', '@4000,0');
   await cmd(page).press('Enter');
   await page.getByRole('combobox', { name: '系統' }).selectOption('supply');
   await enter(page, '20A', '2000,-1000', '@0,2000');
   await cmd(page).press('Enter');
-  await page.getByRole('button', { name: /^3D 表示/ }).click();
-  await expect(page.getByRole('application', { name: /^3D 表示/ })).toBeVisible();
+  await page.getByRole('button', { name: /^立体表示/ }).click();
+  await expect(page.getByRole('application', { name: /^立体表示/ })).toBeVisible();
   await page.getByRole('tab', { name: '確認（2）' }).click();
   await page.getByRole('list', { name: '干渉 1 件' }).getByRole('button', { name: '2本を選ぶ' }).click();
-  await expect(page.getByRole('application', { name: /^3D 表示/ })).toBeHidden();
+  await expect(page.getByRole('application', { name: /^立体表示/ })).toBeHidden();
   await expect(canvas(page)).toBeVisible();
   await expect(page.locator('.statusbar')).toContainText('ぶつかっている2本を選びました');
 });

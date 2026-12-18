@@ -34,7 +34,7 @@ export function exportLosses(doc: CadmixDocument, format: ExportFormat): LossIte
   const foreign = (doc.foreign ?? []).filter((f) => f.source === 'dxf' && (f.kind === 'entity' || !!doc.entities[f.ownerId]));
   const notInR12 = new Map<string, number>();
   for (const f of foreign) if (f.kind === 'entity' && !R12_FOREIGN.has(f.type)) notInR12.set(f.type, (notInR12.get(f.type) ?? 0) + 1);
-  const foreignLost = () => { if (foreign.length) add('info', `DXF から保管した相手の CAD の情報 ${foreign.length} 個は書き出せません（.cadmix と DXF には残ります）`, foreign.length); };
+  const foreignLost = () => { if (foreign.length) add('info', `DXF から保管した相手のキャドの情報 ${foreign.length} 個は書き出せません（.cadmix と DXF には残ります）`, foreign.length); };
   // IFC・JWW から保管した物（ほかの形式には書けない。IFC は同じ版の時だけ書ける）
   const ifcKept = (doc.foreign ?? []).filter((f) => f.source === 'ifc');
   const jwwKept = (doc.foreign ?? []).filter((f) => f.source === 'jww');
@@ -48,28 +48,28 @@ export function exportLosses(doc: CadmixDocument, format: ExportFormat): LossIte
 
   if (format === 'dxf-r12' || format === 'dxf-r2018') {
     const keptEnts = foreign.filter((f) => f.kind === 'entity').length;
-    if (keptEnts) add('info', `保管した相手の CAD の図形（${keptEnts} 個）は、読み込んだ時の位置のまま書きます。下図を動かした時は、レイヤーの設定で消せます`, keptEnts);
+    if (keptEnts) add('info', `保管した相手のキャドの図形（${keptEnts} 個）は、読み込んだ時の位置のまま書きます。下図を動かした時は、レイヤーの設定で消せます`, keptEnts);
     if (nSeg) add('info', `管・継手は線・点と文字になります。管径・材料・高さはおまけ情報に入れるので、CAD MIX で開けば配管に戻せます（管 ${nSeg} 本・継手 ${nFit} 個）`, nSeg);
     if (risers) add('info', `立て管は平面の丸で書きます（${risers} 本）。高さはおまけ情報だけに入ります`, risers);
-    if (dims) add('warning', `寸法は線と文字に分けて書きます（${dims} 個）。相手の CAD では寸法として直せません`, dims);
+    if (dims) add('warning', `寸法は線と文字に分けて書きます（${dims} 個）。相手のキャドでは寸法として直せません`, dims);
     otherLost(true, true);
     if (format === 'dxf-r12') {
       const n = nonSjis(doc, false, foreign.filter((f) => f.kind === 'xdata' || R12_FOREIGN.has(f.type)));
-      if (n) add('warning', `Shift_JIS にない文字を「?」（レイヤー名では「_」）にします（${n} 文字）`, n);
+      if (n) add('warning', `シフトJISにない文字を「?」（レイヤー名では「_」）にします（${n} 文字）`, n);
       const lost = [...notInR12.values()].reduce((a, b) => a + b, 0);
-      if (lost) add('info', `R12 には無い種類の相手の CAD の図形（${[...notInR12].map(([t, c]) => `${t} ${c} 個`).join('・')}）は書けません。R2018 なら残ります`, lost);
+      if (lost) add('info', `R12 には無い種類の相手のキャドの図形（${[...notInR12].map(([t, c]) => `${t} ${c} 個`).join('・')}）は書けません。R2018 なら残ります`, lost);
     }
     return out;
   }
 
   if (format === 'jww') {
     if (nSeg) add('warning', `管径・材料・高さは文字だけになり、CAD MIX で配管に戻せません（管 ${nSeg} 本・継手 ${nFit} 個）。戻したい時は .cadmix か DXF で保存してください`, nSeg);
-    if (dims) add('warning', `寸法は線と文字に分けて書きます（${dims} 個）。相手の CAD では寸法として直せません`, dims);
+    if (dims) add('warning', `寸法は線と文字に分けて書きます（${dims} 個）。相手のキャドでは寸法として直せません`, dims);
     const n = nonSjis(doc, true);
-    if (n) add('warning', `Shift_JIS にない文字を「?」にします（${n} 文字）`, n);
-    if (doc.layers.length > 256) add('warning', `Jw_cad のレイヤーは 256 までなので、超えた ${doc.layers.length - 256} 個は最後のレイヤー（F-F）にまとめます`, doc.layers.length - 256);
+    if (n) add('warning', `シフトJISにない文字を「?」にします（${n} 文字）`, n);
+    if (doc.layers.length > 256) add('warning', `ジェイダブリューキャドのレイヤーは 256 までなので、超えた ${doc.layers.length - 256} 個は最後のレイヤー（F-F）にまとめます`, doc.layers.length - 256);
     if (polys) add('info', `折れ線は1本ずつの線に分けます（${polys} 本）`, polys);
-    if (nSeg || ents.length) add('info', '色は Jw_cad の線色 1〜8 の近い色に、線の種類は近い線種になります');
+    if (nSeg || ents.length) add('info', '色はジェイダブリューキャドの線色 1〜8 の近い色に、線の種類は近い線種になります');
     foreignLost();
     otherLost(true, false);
     // 画像の大きさは用紙の mm で書いてあるので、縮尺が読み込んだ時と違うと大きさが変わる。その時は書かない
@@ -90,7 +90,7 @@ export function exportLosses(doc: CadmixDocument, format: ExportFormat): LossIte
   const schema = format === 'ifc4' ? 'IFC4' : 'IFC2X3';
   const ifcSame = ifcKept.filter((f) => f.schema === schema).length;
   if (!nSeg && ents.length && !ifcSame) add('warning', '管がありません。IFC には管と継手だけが入るので、中身のないファイルになります');
-  if (format === 'ifc2x3' && nSeg) add('info', 'IFC2x3 では、管と継手を IfcFlowSegment・IfcFlowFitting（管の型つき）として出します');
+  if (format === 'ifc2x3' && nSeg) add('info', 'IFC2x3 では、管と継手を、この版の管と継手の型（管の型つき）として出します');
   foreignLost();
   otherLost(false, true);
   if (ifcSame) add('info', `IFC から保管した物（壁・部屋など ${ifcSame} 個）は、そのまま書き戻します`, ifcSame);

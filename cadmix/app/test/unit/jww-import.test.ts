@@ -93,7 +93,7 @@ describe('JWW 読み込み（下図）', () => {
     expect(r.report.kept).toEqual({ 'ソリッド（塗りつぶし）': 2, 画像: 1 });
   });
 
-  test('Jw_cad が補助線色で隠し書きする設定の文字（例：Printer_Orientation = 0）は描かずに保管する', () => {
+  test('ジェイダブリューキャドが補助線色で隠し書きする設定の文字（例：Printer_Orientation = 0）は描かずに保管する', () => {
     const bytes = buildJww(700, [
       moji(0, -1000, 3, 0, 'Printer_Orientation = 0', { color: 9 }),
       moji(0, -1000, 3, 0, 'View_Direct2d = 1', { color: 9 }),
@@ -104,17 +104,17 @@ describe('JWW 読み込み（下図）', () => {
     const texts = ents(r.doc).flatMap((e) => (e.kind === 'text' ? [e.text] : [])).sort();
     expect(texts).toEqual(['A = 1', '補助の書き込み']);
     expect(r.report.skipped).toEqual({});
-    expect(r.report.kept).toEqual({ 'Jw_cad の設定の文字': 2 });
+    expect(r.report.kept).toEqual({ 'ジェイダブリューキャドの設定の文字': 2 });
   });
 
-  test('本物の Jw_cad 10.03.8 が保存し直した JWW を読むと、元の図形がそのまま戻り、設定の文字は入らない', () => {
+  test('本物のジェイダブリューキャド 10.03.8 が保存し直した JWW を読むと、元の図形がそのまま戻り、設定の文字は入らない', () => {
     const real = new Uint8Array(readFileSync(new URL('../fixtures/m5/jwcad-resaved.jww', import.meta.url)));
     const orig = new Uint8Array(readFileSync(new URL('../../../replica/samples/cadmix-sample-M4.jww', import.meta.url)));
     const a = readJww(orig), b = readJww(real);
     expect(b.encoding).toBe('utf-16');
     const key = (it: (typeof a.items)[number]) => `${it.layer}|${JSON.stringify(it.e)}`;
     expect(b.items.map(key)).toEqual(a.items.map(key));
-    expect(b.skipped).toMatchObject({ 'Jw_cad の設定の文字': 6 });
+    expect(b.skipped).toMatchObject({ 'ジェイダブリューキャドの設定の文字': 6 });
   });
 
   test('ブロックは展開する（位置・倍率・回転・入れ子）。作った時刻が 8 バイトの形も読む', () => {
@@ -139,7 +139,7 @@ describe('JWW 読み込み（下図）', () => {
     }
   });
 
-  test('Unicode の文字（Jw_cad Ver.10 の形）も読む', () => {
+  test('Unicode の文字（ジェイダブリューキャド Ver.10 の形）も読む', () => {
     const bytes = buildJww(700, [moji(0, 0, 3, 0, '𠮷野家・洗面', {}, true)], [], { unicode: true, layerNames: { '0-0': '設備' } });
     const r = importJww(createDocument('a'), bytes);
     expect(r.report.encoding).toBe('utf-16');

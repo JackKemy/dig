@@ -39,7 +39,7 @@ test('キーボードだけで配管を描くと、エルボが入り、材料�
   await expect(page.getByText('配管を描きました（管 2 本・エルボ 1 個）')).toBeVisible();
   await takeoffTab(page).click();
   const table = page.getByRole('table', { name: '材料表' });
-  await expect(table.getByRole('row', { name: /直管 75A VP 5\.00 m/ })).toBeVisible();
+  await expect(table.getByRole('row', { name: /直管 75A VP 5\.00 メートル/ })).toBeVisible();
   await expect(table.getByRole('row', { name: /エルボ 90° 75A VP 1 個/ })).toBeVisible();
 });
 
@@ -76,11 +76,11 @@ test('管を選んで管径を変える → 材料表が変わる → 元に戻�
   await expect(page.getByText('属性（管 1 本を選択中）')).toBeVisible();
   await page.getByLabel('管径', { exact: true }).selectOption('100A');
   await takeoffTab(page).click();
-  await expect(page.getByRole('row', { name: /直管 100A VP 4\.00 m/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /直管 100A VP 4\.00 メートル/ })).toBeVisible();
   await page.getByRole('button', { name: /元に戻す/ }).click();
-  await expect(page.getByRole('row', { name: /直管 75A VP 4\.00 m/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /直管 75A VP 4\.00 メートル/ })).toBeVisible();
   await page.getByRole('button', { name: /やり直す/ }).click();
-  await expect(page.getByRole('row', { name: /直管 100A VP 4\.00 m/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /直管 100A VP 4\.00 メートル/ })).toBeVisible();
 });
 
 test('保存して、新しい図面にして、開き直すと元に戻る', async ({ page }) => {
@@ -102,7 +102,7 @@ test('保存して、新しい図面にして、開き直すと元に戻る', as
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: /^開く/ }).click()]);
   await chooser.setFiles(path!);
   await expect(page.locator('.shell__title')).toContainText('無題の物件');
-  await expect(page.getByRole('row', { name: /直管 75A VP 4\.50 m/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /直管 75A VP 4\.50 メートル/ })).toBeVisible();
 });
 
 test('CAD MIX の図面でないファイルを開くと、理由を出す', async ({ page }) => {

@@ -33,7 +33,7 @@ const axe = async (page: Page) => {
   return r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' / ')}`);
 };
 
-test('線を描いて、選んで、Delete で消し、元に戻す', async ({ page }) => {
+test('線を描いて、選んで、デリートで消し、元に戻す', async ({ page }) => {
   await key(page, 'l');
   await enter(page, '0,0', '@2000,0', '@0,1000');
   await cmd(page).press('Enter');
@@ -58,7 +58,7 @@ test('文字を書いて直す', async ({ page }) => {
   await key(page, 't');
   await enter(page, '1000,1000');
   await expect(cmd(page)).toBeFocused();
-  await expect(page.locator('.cmdline__prompt')).toHaveText('文字：入れたい文字を打って Enter');
+  await expect(page.locator('.cmdline__prompt')).toHaveText('文字：入れたい文字を打ってエンター');
   await enter(page, '便所');
   await expect(page.locator('.statusbar')).toContainText('文字を書きました');
   // 選んで直す
@@ -94,7 +94,7 @@ test('建築図の DXF を下図として読み込む（UTF-8・ブロック付�
   await page.getByLabel('下図にする DXF・JWW・PDF ファイル').setInputFiles(join(here, '..', 'fixtures', 'arch-r2018-mm.dxf'));
   const dlg = page.getByRole('dialog', { name: '下図を読み込む（DXF）' });
   await expect(dlg).toBeVisible();
-  await expect(dlg).toContainText('文字コード：UTF-8');
+  await expect(dlg).toContainText('文字コード：ユニコード（UTF-8）');
   await expect(dlg).toContainText('ハッチ（塗りつぶし）：1 個');
   await shot(page, 'S05-import');
   expect(await axe(page)).toEqual([]);
@@ -118,10 +118,10 @@ test('建築図の DXF を下図として読み込む（UTF-8・ブロック付�
   expect(await axe(page)).toEqual([]);
 });
 
-test('Shift_JIS の古い DXF も文字化けせずに読める', async ({ page }) => {
+test('シフトJISの古い DXF も文字化けせずに読める', async ({ page }) => {
   await page.getByLabel('下図にする DXF・JWW・PDF ファイル').setInputFiles(join(here, '..', 'fixtures', 'arch-r12-sjis.dxf'));
   const dlg = page.getByRole('dialog', { name: '下図を読み込む（DXF）' });
-  await expect(dlg).toContainText('文字コード：Shift_JIS');
+  await expect(dlg).toContainText('文字コード：シフトJIS');
   await dlg.getByRole('button', { name: '読み込む' }).click();
   await page.getByRole('tab', { name: 'レイヤー' }).click();
   await expect(page.getByRole('list', { name: 'レイヤー' })).toContainText('下図_通り芯');
@@ -166,7 +166,7 @@ test('自動保存：ページを開き直すと「前回の続き」から戻�
   await dlg.getByRole('button', { name: '続きから戻す' }).click();
   await expect(page.locator('.shell__title')).toContainText('（未保存の変更あり）');
   await page.getByRole('tab', { name: /材料表/ }).click();
-  await expect(page.getByRole('table', { name: '材料表' }).getByRole('row', { name: /直管 75A VP 3\.00 m/ })).toBeVisible();
+  await expect(page.getByRole('table', { name: '材料表' }).getByRole('row', { name: /直管 75A VP 3\.00 メートル/ })).toBeVisible();
 });
 
 test('M2 の画面の見本（線・円・文字・寸法・配管）', async ({ page }) => {

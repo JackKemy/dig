@@ -42,7 +42,7 @@ describe('交点・垂線の吸着（M6）', () => {
     const t: S[] = [[{ x: 0, y: 0 }, { x: 1000, y: 0 }], [{ x: 1100, y: -500 }, { x: 1100, y: 500 }]];
     expect(snapIntersection({ x: 1100, y: 0 }, t, 50)).toBeNull();
   });
-  test('円（折れ線で近い形）と線の交点にも、1mm 以内で吸着する', async () => {
+  test('円（折れ線で近い形）と線の交点にも、1 ミリ以内で吸着する', async () => {
     const { entitySegments } = await import('../../src/core/entities');
     const circle = entitySegments({ id: '', layerId: '', sheetId: '', kind: 'circle', c: { x: 0, y: 0 }, r: 1000 });
     const p = snapIntersection({ x: 990, y: 10 }, [...circle, [{ x: 0, y: 0 }, { x: 2000, y: 0 }]], 50);

@@ -44,7 +44,7 @@ describe('M5 往復の試験：JWW', () => {
     const r = checkRoundTrip({ original: doc, resaved: { bytes: exportJww(doc).bytes, name: 'そのまま.jww' } });
     expect(r.format).toBe('jww');
     for (const name of ['ファイル認識', '図面表示', '座標・寸法', '再読み込み', '情報欠損']) expect(item(r, name).verdict, name).toBe('合格');
-    for (const name of ['図形編集', '再保存']) expect(item(r, name).verdict).toBe('相手のCADで確認');
+    for (const name of ['図形編集', '再保存']) expect(item(r, name).verdict).toBe('相手のキャドで確認');
     expect(item(r, '配管編集').verdict).toBe('対象外');
     expect(item(r, '属性情報').verdict).toBe('対象外');
     expect(item(r, '接続情報').verdict).toBe('対象外');
@@ -89,7 +89,7 @@ describe('M5 往復の試験：JWW', () => {
     expect(item(r, '再読み込み').verdict).toBe('合格');
   });
 
-  test(`許容誤差（${ROUNDTRIP_TOLERANCE_MM} mm）より小さいずれは合格、大きいずれは知らせる`, () => {
+  test(`許容誤差（${ROUNDTRIP_TOLERANCE_MM} ミリ）より小さいずれは合格、大きいずれは知らせる`, () => {
     const doc = original();
     const small = checkRoundTrip({ original: doc, resaved: { bytes: resaveJww(doc, moveLine(0.004)), name: 'a.jww' } });
     expect(small.shapes.moved).toEqual([]);
@@ -100,7 +100,7 @@ describe('M5 往復の試験：JWW', () => {
     expect(item(big, '座標・寸法').verdict).toBe('要確認');
   });
 
-  test('ほかの CAD がレイヤーの名前を変えた時は、名前の変化として知らせる（図形は欠けていない）', () => {
+  test('ほかのキャドがレイヤーの名前を変えた時は、名前の変化として知らせる（図形は欠けていない）', () => {
     const doc = original();
     const renamed = { ...doc, layers: doc.layers.map((l) => (l.name === '作図' ? { ...l, name: '0-1' } : l)) };
     const r = checkRoundTrip({ original: doc, resaved: { bytes: exportJww(renamed).bytes, name: 'c.jww' } });
@@ -122,7 +122,7 @@ describe('M5 往復の試験：JWW', () => {
     expect(r.shapes.missing).toEqual([]);
     expect(item(r, '図面表示').verdict).toBe('合格');
     expect(item(r, '座標・寸法').verdict).toBe('要確認');
-    expect(item(r, '座標・寸法').detail).toContain('図面全体が (100, 200) mm ずれていた');
+    expect(item(r, '座標・寸法').detail).toContain('図面全体が (100, 200) ミリずれていた');
   });
 
   test('開けないファイルは、ファイル認識が不合格で理由を出す（落ちない）', () => {
@@ -168,7 +168,7 @@ describe.skipIf(!hasEzdxf)('M5 往復の試験：ezdxf で保存し直した DXF
       const r = checkRoundTrip({ original: doc, resaved: { bytes, name: `ezdxf-${version}.dxf` } });
       expect(r.format).toBe('dxf');
       for (const name of ['ファイル認識', '図面表示', '座標・寸法', '属性情報', '接続情報', '再読み込み', '情報欠損']) expect(item(r, name).verdict, name).toBe('合格');
-      expect(item(r, '配管編集').verdict).toBe('相手のCADで確認');
+      expect(item(r, '配管編集').verdict).toBe('相手のキャドで確認');
       expect(r.pipes).toMatchObject({ xdata: true, expected: { segments: 5, fittings: 3, links: 7 }, restored: { segments: 5, fittings: 3, links: 7, unconnected: 0, lostFittings: 0, keptAsLines: 0 }, sameAttrs: 5, diffAttrs: [] });
       expect(r.shapes.missing).toEqual([]);
       expect(r.points).toEqual({ expected: 3, actual: 3 });
@@ -210,8 +210,8 @@ describe.skipIf(!hasEzdxf)('M5 往復の試験：ezdxf で保存し直した DXF
 
 // 本物の Jw_cad 10.03.8 が保存し直したファイル（オーナーのPCで、cadmix-sample-M4.jww を開いて直さずに保存した物）
 const M5 = join(__dirname, '..', 'fixtures', 'm5');
-describe('M5 往復の試験：本物の Jw_cad が保存し直したファイル', () => {
-  test('JWW：図形はすべて同じ位置のまま。Jw_cad が足した設定の文字 6 個は、欠けた情報ではなく知らせるだけ', () => {
+describe('M5 往復の試験：本物のジェイダブリューキャドが保存し直したファイル', () => {
+  test('JWW：図形はすべて同じ位置のまま。ジェイダブリューキャドが足した設定の文字 6 個は、欠けた情報ではなく知らせるだけ', () => {
     const r = checkRoundTrip({ original: original(), resaved: { bytes: new Uint8Array(readFileSync(join(M5, 'jwcad-resaved.jww'))), name: 'jwcad-resaved.jww' } });
     expect(r.version).toBe('JWW 7.00');
     expect(r.encoding).toBe('utf-16'); // Jw_cad 10 は文字を Unicode で書く
@@ -225,7 +225,7 @@ describe('M5 往復の試験：本物の Jw_cad が保存し直したファイ�
     expect(r.notes.join('\n')).toContain('設定の文字 6 個');
   });
 
-  test('JWW：Jw_cad で文字「洗面器」を消して保存した物は、消えた文字 1 個だけを見つけ、ほかの 14 個は同じ位置のまま', () => {
+  test('JWW：ジェイダブリューキャドで文字「洗面器」を消して保存した物は、消えた文字 1 個だけを見つけ、ほかの 14 個は同じ位置のまま', () => {
     const r = checkRoundTrip({ original: original(), resaved: { bytes: new Uint8Array(readFileSync(join(M5, 'jwcad-edited.jww'))), name: 'jwcad-edited.jww' } });
     expect(item(r, 'ファイル認識').verdict).toBe('合格');
     expect(item(r, '図面表示').verdict).toBe('不合格');
@@ -243,7 +243,7 @@ describe('M5 往復の試験：本物の Jw_cad が保存し直したファイ�
     expect(item(r, '再読み込み').verdict).toBe('合格');
   });
 
-  test('DXF：Jw_cad は原点を用紙の左下に動かす（A3・1/50 で 10500, 7425 mm）。形と寸法は同じ。管の情報は消える', () => {
+  test('DXF：ジェイダブリューキャドは原点を用紙の左下に動かす（A3・1/50 で 10500, 7425 ミリ）。形と寸法は同じ。管の情報は消える', () => {
     const r = checkRoundTrip({ original: original(), resaved: { bytes: new Uint8Array(readFileSync(join(M5, 'jwcad-resaved.dxf'))), name: 'jwcad-resaved.dxf' } });
     expect(r.version).toBe('AC1009');
     expect(r.encoding).toBe('shift_jis');

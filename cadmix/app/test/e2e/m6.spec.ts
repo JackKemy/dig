@@ -150,7 +150,7 @@ test('印刷の範囲を四角で指定して、印刷のダイアログに戻�
   await enter(page, '3000,500');
   await expect(dlg).toBeVisible();
   await expect(dlg.getByLabel('範囲')).toHaveValue('window');
-  await expect(dlg).toContainText('範囲：3000 × 1000 mm');
+  await expect(dlg).toContainText('範囲：3000 × 1000 ミリ');
   await expect(dlg.getByRole('img', { name: /印刷のプレビュー（A3・1\/50・範囲）/ })).toBeVisible();
   expect(await axe(page)).toEqual([]);
   await shot(page, 'S10-print-window');
@@ -159,7 +159,7 @@ test('印刷の範囲を四角で指定して、印刷のダイアログに戻�
   await expect(dlg.getByRole('img', { name: /印刷のプレビュー（A3・1\/50）/ })).toBeVisible();
 });
 
-test('印刷の範囲の指定は Esc でやめて、ダイアログに戻る', async ({ page }) => {
+test('印刷の範囲の指定はエスケープでやめて、ダイアログに戻る', async ({ page }) => {
   await page.getByRole('button', { name: '印刷' }).click();
   const dlg = page.getByRole('dialog', { name: '印刷' });
   await dlg.getByLabel('範囲').selectOption('window');
@@ -238,7 +238,7 @@ test('PDF の建築図を、縮尺を選んで下図にする', async ({ page })
   await expect(dlg).toContainText('読み込む図形：3 個');
   await expect(dlg.getByLabel('縮尺')).toHaveValue('100');
   await dlg.getByLabel('縮尺').selectOption('50');
-  await expect(dlg).toContainText('1pt（1/72 インチ）＝ 17.64 mm');
+  await expect(dlg).toContainText('1ポイント（1/72 インチ）＝ 17.64 ミリ');
   await dlg.getByLabel('ページ').selectOption('2');
   await expect(dlg).toContainText('読み込む図形：1 個');
   expect(await axe(page)).toEqual([]);
@@ -271,7 +271,7 @@ test('DXF のハッチ・点とほかのアプリのおまけ情報は、描か�
   await expect(page.getByText(/下図を読み込みました（図形 \d+ 個）/)).toBeVisible();
 });
 
-test('保管した相手の CAD の図形は、レイヤーの設定で数を見て、消せる（元に戻せる）', async ({ page }) => {
+test('保管した相手のキャドの図形は、レイヤーの設定で数を見て、消せる（元に戻せる）', async ({ page }) => {
   await page.getByLabel('下図にする DXF・JWW・PDF ファイル').setInputFiles(join(here, '..', 'fixtures', 'm6', 'foreign-r2018.dxf'));
   await page.getByRole('dialog', { name: '下図を読み込む（DXF）' }).getByRole('button', { name: '読み込む' }).click();
   await page.getByRole('tab', { name: 'レイヤー' }).click();
@@ -280,7 +280,7 @@ test('保管した相手の CAD の図形は、レイヤーの設定で数を見
   await expect(dlg.getByRole('note', { name: '保管している物' })).toContainText('ハッチ（塗りつぶし）：1 個');
   expect(await axe(page)).toEqual([]);
   await dlg.getByRole('button', { name: '保管した図形を消す' }).click();
-  await expect(page.locator('.statusbar')).toContainText('保管していた相手の CAD の図形を 1 個消しました');
+  await expect(page.locator('.statusbar')).toContainText('保管していた相手のキャドの図形を 1 個消しました');
   await expect(dlg.getByRole('note', { name: '保管している物' })).toHaveCount(0);
   await dlg.getByRole('button', { name: 'やめる' }).click();
   await page.getByRole('button', { name: /元に戻す/ }).click();

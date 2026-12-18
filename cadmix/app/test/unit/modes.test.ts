@@ -16,7 +16,7 @@ describe('標準のモード', () => {
   });
 });
 
-describe('AutoCAD 風', () => {
+describe('オートキャド風', () => {
   test('文字のキーは命令の欄に入る（すぐには道具を変えない）', () => {
     expect(keyAction('acad', 'l', { busy: false })).toBe('typeToCommand');
     expect(keyAction('acad', 'P', { busy: false })).toBe('typeToCommand');
@@ -39,8 +39,8 @@ describe('AutoCAD 風', () => {
   });
 });
 
-describe('Jw_cad 風', () => {
-  test('何もしていない時の Esc は「元に戻す」、描いている途中の Esc は「やめる」のまま', () => {
+describe('ジェイダブリューキャド風', () => {
+  test('何もしていない時のエスケープは「元に戻す」、描いている途中のエスケープは「やめる」のまま', () => {
     expect(keyAction('jww', 'Escape', { busy: false })).toBe('undo');
     expect(keyAction('jww', 'Escape', { busy: true })).toBeNull();
   });

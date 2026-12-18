@@ -109,7 +109,7 @@ function LayerDialog({ layer, kept, onRemoveKept, onClose, onSave }: {
         ))}
         {!known && <p class="panel-note">今の色は {color} 番です（ほかの CAD で付いた色）。変えなければそのまま残ります。</p>}
       </fieldset>
-      <Select label="線種" value={lineType} options={LINE_TYPES.map((t) => ({ value: t.name, label: `${LINE_TYPE_NAME[t.name] ?? t.name}（${t.name}）` }))} onChange={setLineType} />
+      <Select label="線種" value={lineType} options={LINE_TYPES.map((t) => ({ value: t.name, label: LINE_TYPE_NAME[t.name] ?? t.name }))} onChange={setLineType} />
       {keptList.length > 0 && (
         <div class="notice" role="note" aria-label="保管している物">
           <div>
@@ -125,12 +125,14 @@ function LayerDialog({ layer, kept, onRemoveKept, onClose, onSave }: {
 
 const UNIT_OPTIONS = [
   { value: 'auto', label: 'ファイルの設定どおり' },
-  { value: '1', label: 'mm（1単位 = 1mm）' },
-  { value: '10', label: 'cm（1単位 = 10mm）' },
-  { value: '1000', label: 'm（1単位 = 1000mm）' },
+  { value: '1', label: 'ミリ（1単位 = 1 ミリ）' },
+  { value: '10', label: 'センチ（1単位 = 10 ミリ）' },
+  { value: '1000', label: 'メートル（1単位 = 1000 ミリ）' },
 ];
-const ENC_NAME = { 'utf-8': 'UTF-8', shift_jis: 'Shift_JIS', 'utf-16': 'UTF-16' } as const;
-const SKIP_NAME: Record<string, string> = { 塗りだけの形: '塗りつぶしだけの形（線の無い物）', HATCH: 'ハッチ（塗りつぶし）', POINT: '点', IMAGE: '画像', MTEXT: '複数行の文字', VIEWPORT: 'ビューポート', '3DFACE': '3D の面', RAY: '半直線', XLINE: '無限の線', REGION: '領域', WIPEOUT: 'ワイプアウト', ...IFC_NAME };
+/** DXF の版の記号（AC1032 など）を、よく使う呼び名（R2018 など）にする */
+const DXF_VERSION: Record<string, string> = { AC1009: 'R12', AC1012: 'R13', AC1014: 'R14', AC1015: 'R2000', AC1018: 'R2004', AC1021: 'R2007', AC1024: 'R2010', AC1027: 'R2013', AC1032: 'R2018' };
+const ENC_NAME = { 'utf-8': 'ユニコード（UTF-8）', shift_jis: 'シフトJIS', 'utf-16': 'ユニコード（UTF-16）' } as const;
+const SKIP_NAME: Record<string, string> = { 塗りだけの形: '塗りつぶしだけの形（線の無い物）', HATCH: 'ハッチ（塗りつぶし）', POINT: '点', IMAGE: '画像', MTEXT: '複数行の文字', VIEWPORT: 'ビューポート', '3DFACE': '立体の面', RAY: '半直線', XLINE: '無限の線', REGION: '領域', WIPEOUT: 'ワイプアウト', ...IFC_NAME };
 
 export function ImportDialog({ open, kind, fileName, report, units, onUnits, onPdf, onCancel, onConfirm }: {
   open: boolean; kind: 'DXF' | 'JWW' | 'PDF'; fileName: string; report: ImportReport | null; units: string;
@@ -152,16 +154,16 @@ export function ImportDialog({ open, kind, fileName, report, units, onUnits, onP
         <>
           <p>ファイル：{fileName}</p>
           <ul class="panel-note">
-            {kind !== 'PDF' && <li>文字コード：{ENC_NAME[report.encoding]}（{kind === 'DXF' ? `DXF の版 ${report.version}` : report.version}）</li>}
+            {kind !== 'PDF' && <li>文字コード：{ENC_NAME[report.encoding]}（{kind === 'DXF' ? `DXF の版 ${DXF_VERSION[report.version] ?? report.version}` : report.version}）</li>}
             <li>読み込む図形：{report.added.toLocaleString('ja-JP')} 個（レイヤー {report.layers.length} 枚を新しく作ります）</li>
           </ul>
           {kind === 'DXF' && (
             <>
               <Select label="単位" value={units} options={UNIT_OPTIONS} onChange={onUnits} />
-              <p class="panel-note">いまは 1単位 = {report.unitsMm} mm として読みます。建物の大きさがおかしい時は、ここを変えてください。</p>
+              <p class="panel-note">いまは 1単位 = {report.unitsMm} ミリとして読みます。建物の大きさがおかしい時は、ここを変えてください。</p>
             </>
           )}
-          {kind === 'JWW' && <p class="panel-note">JWW は用紙の上の長さと縮尺から、実際の長さ（mm）に直して読みます。</p>}
+          {kind === 'JWW' && <p class="panel-note">JWW は用紙の上の長さと縮尺から、実際の長さ（ミリ）に直して読みます。</p>}
           {kind === 'PDF' && report.pdf && (
             <>
               <div class="print-opts">
@@ -171,7 +173,7 @@ export function ImportDialog({ open, kind, fileName, report, units, onUnits, onP
                 )}
               </div>
               <p class="panel-note">
-                PDF は用紙の上の長さに縮尺をかけて、実際の長さ（mm）に直します。いまは 1pt（1/72 インチ）＝ {report.unitsMm.toFixed(2)} mm です。
+                PDF は用紙の上の長さに縮尺をかけて、実際の長さ（ミリ）に直します。いまは 1ポイント（1/72 インチ）＝ {report.unitsMm.toFixed(2)} ミリです。
                 図面に書いてある縮尺を選んでください（文字 {report.pdf.texts} 個も読みます）。
               </p>
             </>
@@ -211,6 +213,7 @@ export function ImportDialog({ open, kind, fileName, report, units, onUnits, onP
 }
 
 const DPI_NAME: Record<number, string> = { 100: '（軽い）', 150: '（ふつう）', 200: '（細かい）', 300: '（とても細かい）' };
+/** 細かさの数（dpi）は「1インチ（約25ミリ）に並ぶ点の数」。画面では英語を出さない */
 
 export function PrintDialog({ open, doc, window: win, onClose, onSheet, onPickWindow, onClearWindow, onPrint, onSaveSvg }: {
   open: boolean; doc: CadmixDocument;
@@ -257,18 +260,18 @@ export function PrintDialog({ open, doc, window: win, onClose, onSheet, onPickWi
       </>
     }>
       <div class="print-opts">
-        <Select label="用紙" value={sheet.paper} options={PAPERS.map((p) => ({ value: p, label: `${p} 横（${PAPER_MM[p][0]}×${PAPER_MM[p][1]}mm）` }))} onChange={(v) => onSheet({ paper: v as Sheet['paper'] })} />
+        <Select label="用紙" value={sheet.paper} options={PAPERS.map((p) => ({ value: p, label: `${p} 横（${PAPER_MM[p][0]}×${PAPER_MM[p][1]} ミリ）` }))} onChange={(v) => onSheet({ paper: v as Sheet['paper'] })} />
         <Select label="縮尺" value={String(sheet.scale)} options={SCALES.map((s) => ({ value: String(s), label: `1/${s}` }))} onChange={(v) => onSheet({ scale: Number(v) })} />
         <Select label="範囲" value={win ? 'window' : 'all'} options={[{ value: 'all', label: '図面全体' }, { value: 'window', label: '四角で指定（作図領域で2点）' }]}
           onChange={(v) => (v === 'window' ? onPickWindow() : onClearWindow())} />
         <Select label="印刷する図面" value={which} options={[{ value: 'current', label: `今の図面（${sheet.name}）` }, { value: 'all', label: `全部（${doc.sheets.length} 枚）` }]}
           onChange={(v) => setWhich(v as 'current' | 'all')} />
-        <Select label="PNG の細かさ" value={String(dpi)} options={PNG_DPIS.map((d) => ({ value: String(d), label: `${d}dpi${DPI_NAME[d]}` }))} onChange={(v) => setDpi(Number(v))} />
+        <Select label="PNG の細かさ（1インチに並ぶ点の数）" value={String(dpi)} options={PNG_DPIS.map((d) => ({ value: String(d), label: `${d}${DPI_NAME[d]}` }))} onChange={(v) => setDpi(Number(v))} />
         <Checkbox label="色をつける（外すと白黒）" checked={color} onChange={setColor} />
       </div>
       {win && (
         <p class="panel-note">
-          範囲：{Math.round(win.maxX - win.minX)} × {Math.round(win.maxY - win.minY)} mm{' '}
+          範囲：{Math.round(win.maxX - win.minX)} × {Math.round(win.maxY - win.minY)} ミリ{' '}
           <Button size="sm" onClick={onPickWindow}>範囲を指定し直す</Button>
           {which === 'all' && '（全部を印刷する時は、範囲を使わず図面全体を印刷します）'}
         </p>
@@ -277,9 +280,9 @@ export function PrintDialog({ open, doc, window: win, onClose, onSheet, onPickWi
       {r && !r.fits && (
         <div class="notice notice--warning" role="note">{useWin ? '指定した範囲' : '図面'}が用紙の枠に入りきりません。縮尺を小さく（1/100 など）するか、大きな用紙にしてください。</div>
       )}
-      <p class="panel-note">PNG：{png.width} × {png.height} 画素（{png.dpi}dpi・白い背景{many ? '・今の図面1枚だけ' : ''}）</p>
+      <p class="panel-note">PNG：{png.width} × {png.height} 画素（細かさ {png.dpi}・白い背景{many ? '・今の図面1枚だけ' : ''}）</p>
       {png.capped && (
-        <div class="notice notice--warning" role="note">用紙が大きすぎるため、{dpi}dpi の PNG は作れません（ブラウザが作れる絵の大きさに上限があります）。{png.dpi}dpi に下げて作ります。</div>
+        <div class="notice notice--warning" role="note">用紙が大きすぎるため、細かさ {dpi} の PNG は作れません（ブラウザが作れる絵の大きさに上限があります）。細かさ {png.dpi} に下げて作ります。</div>
       )}
       <p class="panel-note">縮尺どおりに印刷するには、印刷画面で「実際のサイズ（100%）」と「余白なし」を選んでください。縮尺や用紙を変えると、DXF の文字の大きさも合わせて変わります。</p>
     </Dialog>

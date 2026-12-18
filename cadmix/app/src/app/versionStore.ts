@@ -5,7 +5,7 @@ import type { VersionMeta, VersionStore } from './versions';
 const DB = 'cadmix-versions', META = 'meta', TEXTS = 'texts';
 
 function openDb(): Promise<IDBDatabase> {
-  if (typeof indexedDB === 'undefined') return Promise.reject(Object.assign(new Error('IndexedDB がありません'), { name: 'NoIndexedDB' }));
+  if (typeof indexedDB === 'undefined') return Promise.reject(Object.assign(new Error('ブラウザの中の保存場所が使えません'), { name: 'NoIndexedDB' }));
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB, 1);
     req.onupgradeneeded = () => {

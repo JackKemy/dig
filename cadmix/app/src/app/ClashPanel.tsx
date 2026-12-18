@@ -32,7 +32,7 @@ export function ClashPanel({ doc, clashes, onShow }: { doc: CadmixDocument; clas
       ) : (
         <div class="empty">ぶつかっている管はありません</div>
       )}
-      <p class="panel-note">{`同じ図面の管・ダクトどうしで、外形が重なる所（重なり）と、すき間が ${CLASH_CLEARANCE} mm より狭い所（近すぎ）を、高さも入れて調べます。つながっている物どうしは比べません。IFC から開いた梁・柱とも同じように比べ、壁・床は通り抜ける所（貫通：スリーブか開口が要る所）を出します。`}</p>
+      <p class="panel-note">{`同じ図面の管・ダクトどうしで、外形が重なる所（重なり）と、すき間が ${CLASH_CLEARANCE} ミリより狭い所（近すぎ）を、高さも入れて調べます。つながっている物どうしは比べません。IFC から開いた梁・柱とも同じように比べ、壁・床は通り抜ける所（貫通：スリーブか開口が要る所）を出します。`}</p>
     </Panel>
   );
 }

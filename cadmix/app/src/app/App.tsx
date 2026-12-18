@@ -71,11 +71,11 @@ const EDIT_TOOLS: Tool[] = ['move', 'copy', 'rotate'];
 type ImportKind = 'DXF' | 'JWW' | 'PDF';
 const FORMAT_NAME: Record<ExportFormat, string> = { 'dxf-r12': 'DXF R12', 'dxf-r2018': 'DXF R2018', jww: 'JWW', ifc4: 'IFC4', ifc2x3: 'IFC2x3' };
 const EXPORT_OPTIONS: { value: ExportFormat; label: string }[] = [
-  { value: 'dxf-r12', label: 'DXF R12・Shift_JIS（Jw_cad など日本の CAD 向け）' },
-  { value: 'dxf-r2018', label: 'DXF R2018・UTF-8（AutoCAD など新しい CAD 向け）' },
-  { value: 'jww', label: 'JWW（Jw_cad の形式）' },
-  { value: 'ifc4', label: 'IFC4（Rebro などの BIM ソフト向け）' },
-  { value: 'ifc2x3', label: 'IFC2x3（IFC4 が読めない少し古い BIM ソフト向け）' },
+  { value: 'dxf-r12', label: 'DXF R12（ディーエックスエフ）・シフトJIS：ジェイダブリューキャドなど日本のキャド向け' },
+  { value: 'dxf-r2018', label: 'DXF R2018（ディーエックスエフ）・ユニコード（UTF-8）：オートキャドなど新しいキャド向け' },
+  { value: 'jww', label: 'JWW（ジェイダブリューダブリュー）：ジェイダブリューキャドの形式' },
+  { value: 'ifc4', label: 'IFC4（アイエフシー）：レブロなどのビムソフト向け' },
+  { value: 'ifc2x3', label: 'IFC2x3（アイエフシー）：IFC4 が読めない少し古いビムソフト向け' },
 ];
 
 function docBounds(d: CadmixDocument): Bounds | null {
@@ -89,7 +89,7 @@ function docBounds(d: CadmixDocument): Bounds | null {
 }
 
 /** キーの一覧に出す、することの名前 */
-const ACTION_NAMES: Record<Action, string> = { ...TOOL_NAMES, fit: '全体を表示', view3d: '3D 表示', undo: '元に戻す', delete: '消す' };
+const ACTION_NAMES: Record<Action, string> = { ...TOOL_NAMES, fit: '全体を表示', view3d: '立体表示', undo: '元に戻す', delete: '消す' };
 const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA');
 
 export function App() {
@@ -317,7 +317,7 @@ export function App() {
   // ---------- 命令入力欄 ----------
   const submitCmd = (text: string) => {
     const t = text.trim();
-    if (mode3d) { setCmdError('3D 表示の間は描けません（Esc か V で平面に戻ってください）'); return; }
+    if (mode3d) { setCmdError('立体表示の間は描けません（エスケープか V で平面に戻ってください）'); return; }
     if (printPick) {
       if (!t) { endPrintPick(); return; }
       const p = parseCoord(t, printPick[printPick.length - 1]);
@@ -405,7 +405,7 @@ export function App() {
         r.guessedSystem ? `系統が分からず排水にした物 ${r.guessedSystem} 個` : '',
         r.missingTypes ? `型の情報が見つからず、型なしで読んだ物 ${r.missingTypes} 個` : '',
         other ? `管でない設備などで入れなかった物 ${other} 個` : '',
-        r.notKept.units ? `うち ${r.notKept.units} 個は、長さの単位が mm でないため保管できませんでした` : '',
+        r.notKept.units ? `うち ${r.notKept.units} 個は、長さの単位がミリでないため保管できませんでした` : '',
         r.notKept.angles ? `うち ${r.notKept.angles} 個は、角度を「度」で書いた値を持つため保管できませんでした` : '',
       ].filter(Boolean);
       const kept = Object.values(r.kept).reduce((a, b) => a + b, 0);
@@ -533,7 +533,7 @@ export function App() {
   const toggle3d = () => {
     setPts([]); setWaitingText(false); setRect(null); setPrintPick(null); setCmdError(null); setCursor(null);
     if (mode3d) { setMode3d(false); setMessage('平面の表示に戻りました'); setTimeout(() => canvasRef.current?.focus(), 0); }
-    else { setMode3d(true); setMessage('3D 表示にしました'); }
+    else { setMode3d(true); setMessage('立体表示にしました'); }
   };
 
   // ---------- キーボード ----------
@@ -755,8 +755,8 @@ export function App() {
         { kind: 'row', label: '管径', control: <Select hideLabel size="sm" label="管径" value={sizes[0]!} mixed={sizes.length > 1} options={sizeOptions} onChange={(v) => applyProps({ size: v })} /> },
         { kind: 'row', label: '材質', control: <Select hideLabel size="sm" label="材質" value={mats[0]!} mixed={mats.length > 1} options={materialOptions} onChange={(v) => applyProps({ material: v })} /> },
         { kind: 'group', title: '高さ' },
-        { kind: 'row', label: '高さ', control: <NumberField hideLabel size="sm" label="高さ（FLから）" value={zs.length === 1 ? zs[0]! : null} mixed={zs.length > 1} unit="mm（FL）" step={50} min={-5000} max={20000} onCommit={(v) => applyProps({ z: v })} /> },
-        { kind: 'row', label: '長さ（合計）', control: <span class="num">{fmt(total)} mm</span> },
+        { kind: 'row', label: '高さ', control: <NumberField hideLabel size="sm" label="高さ（FLから）" value={zs.length === 1 ? zs[0]! : null} mixed={zs.length > 1} unit="ミリ（FL）" step={50} min={-5000} max={20000} onCommit={(v) => applyProps({ z: v })} /> },
+        { kind: 'row', label: '長さ（合計）', control: <span class="num">{fmt(total)} ミリ</span> },
       ];
       const sloped = selSegs.filter((x) => slopeText(x));
       if (sloped.length) {
@@ -789,9 +789,9 @@ export function App() {
         ) },
       ];
       const one = selEnts.length === 1 ? selEnts[0]! : null;
-      if (one?.kind === 'line') rows.push({ kind: 'row', label: '長さ', control: <span class="num">{fmt(Math.hypot(one.b.x - one.a.x, one.b.y - one.a.y))} mm</span> });
-      if (one?.kind === 'circle' || one?.kind === 'arc') rows.push({ kind: 'row', label: '半径', control: <span class="num">{fmt(one.r)} mm</span> });
-      if (one?.kind === 'dim') rows.push({ kind: 'row', label: '寸法', control: <span class="num">{fmt(Math.hypot(one.b.x - one.a.x, one.b.y - one.a.y))} mm</span> });
+      if (one?.kind === 'line') rows.push({ kind: 'row', label: '長さ', control: <span class="num">{fmt(Math.hypot(one.b.x - one.a.x, one.b.y - one.a.y))} ミリ</span> });
+      if (one?.kind === 'circle' || one?.kind === 'arc') rows.push({ kind: 'row', label: '半径', control: <span class="num">{fmt(one.r)} ミリ</span> });
+      if (one?.kind === 'dim') rows.push({ kind: 'row', label: '寸法', control: <span class="num">{fmt(Math.hypot(one.b.x - one.a.x, one.b.y - one.a.y))} ミリ</span> });
       return (
         <Panel title={`属性（図形 ${selEnts.length} 個を選択中）`}>
           <PropertyTable caption="選んだ図形の属性" rows={rows} />
@@ -802,7 +802,7 @@ export function App() {
                 onClick={() => { try { commit('文字を直す', setText(doc, singleText.id, editText)); setMessage('文字を直しました'); } catch (err) { toast('danger', (err as Error).message); } }}>文字を直す</Button>
             </div>
           )}
-          <p class="panel-note">M で移動、K で複写、R で回転、Delete で消せます。</p>
+          <p class="panel-note">M で移動、K で複写、R で回転、デリートで消せます。</p>
         </Panel>
       );
     }
@@ -814,9 +814,9 @@ export function App() {
             { kind: 'row', label: '系統', control: <Select hideLabel size="sm" label="系統" value={pipeDefaults.systemKind} options={systemOptions} onChange={(v) => setPipeDefaults({ ...pipeDefaults, systemKind: v as SystemKind })} /> },
             { kind: 'row', label: '管径', control: <Select hideLabel size="sm" label="これから描く管径" value={pipeDefaults.size} options={sizeOptions} onChange={(v) => setPipeDefaults({ ...pipeDefaults, size: v })} /> },
             { kind: 'row', label: '材質', control: <Select hideLabel size="sm" label="これから描く材質" value={pipeDefaults.material} options={materialOptions} onChange={(v) => setPipeDefaults({ ...pipeDefaults, material: v })} /> },
-            { kind: 'row', label: '高さ', control: <NumberField hideLabel size="sm" label="これから描く高さ（FLから）" value={pipeDefaults.z} unit="mm（FL）" step={50} min={-5000} max={20000} onCommit={(v) => setPipeDefaults({ ...pipeDefaults, z: v })} /> },
+            { kind: 'row', label: '高さ', control: <NumberField hideLabel size="sm" label="これから描く高さ（FLから）" value={pipeDefaults.z} unit="ミリ（FL）" step={50} min={-5000} max={20000} onCommit={(v) => setPipeDefaults({ ...pipeDefaults, z: v })} /> },
           ]} />
-          <p class="panel-note">クリックで点を置き、Enter・右クリック・ダブルクリックで終わり。曲がり角にはエルボが自動で入ります。</p>
+          <p class="panel-note">クリックで点を置き、エンター・右クリック・ダブルクリックで終わり。曲がり角にはエルボが自動で入ります。</p>
         </Panel>
       );
     }
@@ -827,7 +827,7 @@ export function App() {
             { kind: 'row', label: 'レイヤー', control: <Select hideLabel size="sm" label="描くレイヤー" value={layerId} options={drawLayerOptions} onChange={setCurrentLayer} /> },
             ...(tool === 'dim' ? [{ kind: 'row' as const, label: '寸法の種類', control: <Select hideLabel size="sm" label="寸法の種類" value={dimMode}
               options={(Object.keys(DIM_MODE_NAMES) as DimMode[]).map((k) => ({ value: k, label: DIM_MODE_NAMES[k] }))} onChange={(v) => { setDimMode(v as DimMode); setPts([]); }} /> }] : []),
-            ...(tool === 'text' || tool === 'dim' ? [{ kind: 'row' as const, label: '文字の高さ', control: <span class="num">{fmt(ctx.textHeight)} mm（用紙で {LABEL_MM}mm）</span> }] : []),
+            ...(tool === 'text' || tool === 'dim' ? [{ kind: 'row' as const, label: '文字の高さ', control: <span class="num">{fmt(ctx.textHeight)} ミリ（用紙で {LABEL_MM} ミリ）</span> }] : []),
           ]} />
           <p class="panel-note">{promptFor(tool, pts.length, waitingText, dimMode)}</p>
         </Panel>
@@ -836,7 +836,7 @@ export function App() {
     return <Panel title="属性"><Empty>物をクリックすると、ここに属性が出ます。<br />ドラッグで四角に囲んで、まとめて選べます。</Empty></Panel>;
   };
 
-  const prompt = mode3d ? '3D 表示：ドラッグか矢印キーで回す、ホイールか＋−で寄る、F で全体、Esc か V で平面に戻る' : printPick ? (printPick.length ? '印刷の範囲：反対の角（Esc でやめる）' : '印刷の範囲：1つ目の角（Esc でやめる）') : promptFor(tool, pts.length, waitingText, dimMode);
+  const prompt = mode3d ? '立体表示：ドラッグか矢印キーで回す、ホイールか＋−で寄る、F で全体、エスケープか V で平面に戻る' : printPick ? (printPick.length ? '印刷の範囲：反対の角（エスケープでやめる）' : '印刷の範囲：1つ目の角（エスケープでやめる）') : promptFor(tool, pts.length, waitingText, dimMode);
   const nothingYet = Object.keys(doc.mep).length === 0 && Object.keys(doc.entities).length === 0 && pts.length === 0;
   const nSeg = Object.values(doc.mep).filter((e) => e.kind === 'segment').length;
 
@@ -845,8 +845,8 @@ export function App() {
       <Toolbar label="作図の道具">
         <ToolGroup label="ファイル">
           <IconButton label="新しい図面" onClick={() => { setNewName(''); setDlgNew(true); }}><FilePlus size={18} /></IconButton>
-          <IconButton label="開く" shortcut="Ctrl+O" onClick={() => void open()}><FolderOpen size={18} /></IconButton>
-          <IconButton label="保存" shortcut="Ctrl+S" onClick={() => void save()}><Save size={18} /></IconButton>
+          <IconButton label="開く" shortcut="コントロール＋O" onClick={() => void open()}><FolderOpen size={18} /></IconButton>
+          <IconButton label="保存" shortcut="コントロール＋S" onClick={() => void save()}><Save size={18} /></IconButton>
           <IconButton label="下図を読み込む（DXF・JWW・PDF）" onClick={() => importRef.current?.click()}><FileInput size={18} /></IconButton>
           <IconButton label="書き出す（DXF・JWW・IFC）" onClick={() => setDlgExport(true)}><FileOutput size={18} /></IconButton>
           <IconButton label="印刷" onClick={() => setDlgPrint(true)}><Printer size={18} /></IconButton>
@@ -870,15 +870,15 @@ export function App() {
           <IconButton label="トリミング" shortcut={keyHint(opMode, 'trim')} pressed={tool === 'trim'} onClick={() => switchTool('trim')}><Scissors size={18} /></IconButton>
           <IconButton label="伸ばす" shortcut={keyHint(opMode, 'extend')} pressed={tool === 'extend'} onClick={() => switchTool('extend')}><ArrowRightToLine size={18} /></IconButton>
           <IconButton label="勾配をつける" shortcut={keyHint(opMode, 'slope')} pressed={tool === 'slope'} onClick={() => switchTool('slope')}><TrendingDown size={18} /></IconButton>
-          <IconButton label="消す" shortcut="Del" disabled={!selection.size} onClick={deleteSelected}><Trash2 size={18} /></IconButton>
+          <IconButton label="消す" shortcut="デリート" disabled={!selection.size} onClick={deleteSelected}><Trash2 size={18} /></IconButton>
         </ToolGroup>
         <ToolGroup label="履歴">
-          <IconButton label="元に戻す" shortcut="Ctrl+Z" disabled={!hist.current.canUndo} onClick={undo}><Undo2 size={18} /></IconButton>
-          <IconButton label="やり直す" shortcut="Ctrl+Y" disabled={!hist.current.canRedo} onClick={redo}><Redo2 size={18} /></IconButton>
+          <IconButton label="元に戻す" shortcut="コントロール＋Z" disabled={!hist.current.canUndo} onClick={undo}><Undo2 size={18} /></IconButton>
+          <IconButton label="やり直す" shortcut="コントロール＋Y" disabled={!hist.current.canRedo} onClick={redo}><Redo2 size={18} /></IconButton>
         </ToolGroup>
         <ToolGroup label="表示">
           <IconButton label="全体を表示" shortcut={keyHint(opMode, 'fit')} onClick={fit}><Maximize size={18} /></IconButton>
-          <IconButton label="3D 表示" shortcut={keyHint(opMode, 'view3d')} pressed={mode3d} onClick={toggle3d}><Box3d size={18} /></IconButton>
+          <IconButton label="立体表示" shortcut={keyHint(opMode, 'view3d')} pressed={mode3d} onClick={toggle3d}><Box3d size={18} /></IconButton>
         </ToolGroup>
         <ToolGroup label="操作モード">
           <Select label="操作モード" hideLabel size="sm" value={opMode} options={OP_MODES.map((m) => ({ value: m.id, label: m.name }))} onChange={(v) => setOpMode(v as OpMode)} />
@@ -895,7 +895,7 @@ export function App() {
             class={mode3d ? 'behind3d' : undefined}
             tabIndex={0}
             role="application"
-            aria-label="作図領域。P 配管、L 線、C 円、T 文字、D 寸法、S 選ぶ、M 移動、K 複写、R 回転、Delete 消す、F 全体表示、V 3D 表示、矢印キーで移動、＋で拡大"
+            aria-label="作図領域。P 配管、L 線、C 円、T 文字、D 寸法、S 選ぶ、M 移動、K 複写、R 回転、デリート消す、F 全体表示、V 立体表示、矢印キーで移動、＋で拡大"
             onMouseDown={onMouseDown}
             onMouseMove={onMouseMove}
             onMouseLeave={() => { if (!dragging) setCursor(null); }}
@@ -911,7 +911,7 @@ export function App() {
               <ol>
                 <li>建築図があれば、上の「下図を読み込む」で DXF・JWW・PDF を読み込む</li>
                 <li>右の箱で系統・管径・材質を選び、作図領域をクリックして点を置く（45°・90°に自動でそろいます）</li>
-                <li>Enter か右クリックで終わり。曲がり角にエルボが入ります</li>
+                <li>エンターか右クリックで終わり。曲がり角にエルボが入ります</li>
                 <li>「材料表」タブで数量を確認、上のボタンで DXF 書き出し・印刷</li>
               </ol>
             </div>
@@ -945,7 +945,7 @@ export function App() {
                   const r = removeKept(doc, id);
                   if (!r.removed) return;
                   commit('保管した図形を消す', r.doc);
-                  setMessage(`保管していた相手の CAD の図形を ${r.removed} 個消しました（元に戻せます）`);
+                  setMessage(`保管していた相手のキャドの図形を ${r.removed} 個消しました（元に戻せます）`);
                 }} />
             ) },
             { id: 'check', title: `確認（${nProblems + clashes.length}）`, content: (
@@ -968,9 +968,9 @@ export function App() {
                 <TakeoffTable caption="材料表" rows={takeoffShown} />
                 <div class="panel-actions">
                   <Button size="sm" disabled={!takeoff.length} onClick={() => download(`${fileBase}_材料表.csv`, takeoffCsv(takeoff), 'text/csv')}>CSV で保存</Button>
-                  <Button size="sm" disabled={!takeoff.length} onClick={() => download(`${fileBase}_材料表.xlsx`, takeoffXlsx(doc), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')}>Excel で保存</Button>
+                  <Button size="sm" disabled={!takeoff.length} onClick={() => download(`${fileBase}_材料表.xlsx`, takeoffXlsx(doc), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')}>エクセルで保存</Button>
                 </div>
-                <p class="panel-note">直管の長さは管の中心線の長さです（立て管も入ります。継手の差し込み分は引いていません）。Excel には「材料表」と「系統別」の2枚のシートが入ります。</p>
+                <p class="panel-note">直管の長さは管の中心線の長さです（立て管も入ります。継手の差し込み分は引いていません）。エクセルには「材料表」と「系統別」の2枚のシートが入ります。</p>
               </Panel>
               {ductTakeoff.length > 0 && <DuctTakeoffPanel rows={ductTakeoff} />}
               <Panel title="発注用の材料表">
@@ -992,13 +992,13 @@ export function App() {
       <StatusBar>
         <span class="num">{cursor ? `X ${fmt(cursor.x)}　Y ${fmt(cursor.y)}` : 'X —　Y —'}</span>
         {tool !== 'select' && pts.length > 0 && cursor && (
-          <span class="num">長さ {fmt(Math.hypot(cursor.x - pts[pts.length - 1]!.x, cursor.y - pts[pts.length - 1]!.y))} mm</span>
+          <span class="num">長さ {fmt(Math.hypot(cursor.x - pts[pts.length - 1]!.x, cursor.y - pts[pts.length - 1]!.y))} ミリ</span>
         )}
         {tool !== 'select' && cursor && snapKind.current && <span>吸着：{snapKind.current}</span>}
         <button type="button" aria-pressed={snapAngle ? 'true' : 'false'} onClick={() => setSnapAngle(!snapAngle)}>角度 45°（F8）</button>
-        <button type="button" aria-pressed={snapGrid ? 'true' : 'false'} onClick={() => setSnapGrid(!snapGrid)}>グリッド {GRID}mm（F9）</button>
+        <button type="button" aria-pressed={snapGrid ? 'true' : 'false'} onClick={() => setSnapGrid(!snapGrid)}>グリッド {GRID} ミリ（F9）</button>
         <span class="spacer" />
-        {mode3d && <span>3D 表示の間は、描く・直すはできません</span>}
+        {mode3d && <span>立体表示の間は、描く・直すはできません</span>}
         <span>{message}</span>
         <span>レイヤー：{doc.layers.find((l) => l.id === layerId)?.name}</span>
         <span>縮尺 1/{doc.sheets[0]!.scale}</span>
@@ -1016,7 +1016,7 @@ export function App() {
             ))}
           </tbody>
         </table>
-        <p class="panel-note">どのモードでも：Ctrl+Z 元に戻す、Ctrl+Y やり直す、Ctrl+S 保存、Delete 消す、Enter 決める、Esc やめる。</p>
+        <p class="panel-note">どのモードでも：コントロール＋Z 元に戻す、コントロール＋Y やり直す、コントロール＋S 保存、デリート消す、エンター決める、エスケープやめる。</p>
       </Dialog>
       <Dialog open={dlgNew} title="新しい図面" onClose={() => setDlgNew(false)} footer={
         <>

@@ -28,7 +28,7 @@ const okSize = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v 
 /** 点の並びからダクトとエルボを作る。だめな時は日本語の Error を投げる */
 export function addDuctRun(doc: CadmixDocument, inp: DuctRunInput): { doc: CadmixDocument; ids: string[] } {
   const round = inp.shape === 'round';
-  const range = `${DUCT_SIZE_MIN}〜${DUCT_SIZE_MAX} mm`;
+  const range = `${DUCT_SIZE_MIN}〜${DUCT_SIZE_MAX} ミリ`;
   if (!okSize(inp.width)) throw new Error(`ダクトの${round ? '直径' : '幅'}は ${range} にしてください（今は ${inp.width}）`);
   if (!round && !okSize(inp.height)) throw new Error(`ダクトの高さは ${range} にしてください（今は ${inp.height}）`);
   if (!Number.isFinite(inp.z)) throw new Error('ダクトの高さ（FL から）が数ではありません');
@@ -168,11 +168,11 @@ export function ductProblems(d: CadmixDocument): string[] {
   const ducts = all as Record<string, DuctElement>;
   for (const [key, e] of Object.entries(ducts)) {
     if (!e || typeof e !== 'object') { out.push('ダクトの中身の形が違います'); continue; }
-    if (key !== e.id) { out.push(`ダクトの id が合っていません：${key}`); continue; }
+    if (key !== e.id) { out.push(`ダクトの番号（id）が合っていません：${key}`); continue; }
     if (!layerIds.has(e.layerId)) out.push(`ダクト ${e.id} のレイヤーがありません`);
     if (!sheetIds.has(e.sheetId)) out.push(`ダクト ${e.id} の図面がありません`);
     if (!(e.system in DUCT_SYSTEMS) || (e.shape !== 'rect' && e.shape !== 'round') || typeof e.runId !== 'string') out.push(`ダクト ${e.id} の系統か形がおかしいです`);
-    if (!okSize(e.width) || !okSize(e.height)) out.push(`ダクト ${e.id} の大きさがおかしいです（${DUCT_SIZE_MIN}〜${DUCT_SIZE_MAX} mm）`);
+    if (!okSize(e.width) || !okSize(e.height)) out.push(`ダクト ${e.id} の大きさがおかしいです（${DUCT_SIZE_MIN}〜${DUCT_SIZE_MAX} ミリ）`);
     if (e.kind === 'duct') {
       if (!finite3(e.start) || !finite3(e.end)) out.push(`ダクト ${e.id} の位置が数ではありません`);
       else if (dist3(e.start, e.end) <= TOL) out.push(`ダクト ${e.id} の長さが0です`);

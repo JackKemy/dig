@@ -23,7 +23,7 @@ import { hasCadmixPipes, openCadmixDxf, RESTORE_KEPT } from './dxf-restore';
  */
 export const ROUNDTRIP_TOLERANCE_MM = 0.01;
 
-export type Verdict = '合格' | '不合格' | '要確認' | '相手のCADで確認' | '対象外' | '判定できない';
+export type Verdict = '合格' | '不合格' | '要確認' | '相手のキャドで確認' | '対象外' | '判定できない';
 export const ROUNDTRIP_ITEMS = ['ファイル認識', '図面表示', '座標・寸法', '図形編集', '配管編集', '属性情報', '接続情報', '再保存', '再読み込み', '情報欠損'] as const;
 export type RoundTripItemName = (typeof ROUNDTRIP_ITEMS)[number];
 export type RoundTripItem = { item: RoundTripItemName; verdict: Verdict; detail: string };
@@ -88,7 +88,7 @@ export type RoundTripReport = {
 type Side = { items: { layer: string; e: DistEntity }[]; points: number; skipped: Record<string, number>; version: string; encoding: string; scale?: number; truncated: boolean };
 const POINT_KEYS = ['点', 'POINT'];
 /** 相手の CAD が足した、図面でない物（CAD MIX は読まずに数える）。欠けた情報ではない */
-const OTHER_CAD_SETTINGS = ['Jw_cad の設定の文字'];
+const OTHER_CAD_SETTINGS = ['ジェイダブリューキャドの設定の文字'];
 
 function detect(f: FileInput): 'jww' | 'dxf' | 'cadmix' {
   const head = new TextDecoder('latin1').decode(f.bytes.subarray(0, 8));
@@ -472,11 +472,11 @@ export function checkRoundTrip(input: { original: CadmixDocument | FileInput; re
   const set = (item: RoundTripItemName, verdict: Verdict, detail: string) => items.set(item, { item, verdict, detail });
 
   // 相手の CAD の中で確かめる項目
-  set('図形編集', '相手のCADで確認', '相手の CAD で、線などを選んで動かす・変える・消すことができるか');
-  set('配管編集', fmtKind === 'jww' ? '対象外' : '相手のCADで確認',
-    fmtKind === 'jww' ? 'JWW には管径・材料などの管の情報が入らない（管は線と文字になる）。Jw_cad には配管の機能も無い'
-      : '設備 CAD（Rebro など）で、管径や部材を直せるか。DXF の管は相手の CAD では線と文字に見える');
-  set('再保存', '相手のCADで確認', '相手の CAD で保存できたか（このファイルが相手の CAD で保存した物なら、保存はできている）');
+  set('図形編集', '相手のキャドで確認', '相手のキャドで、線などを選んで動かす・変える・消すことができるか');
+  set('配管編集', fmtKind === 'jww' ? '対象外' : '相手のキャドで確認',
+    fmtKind === 'jww' ? 'JWW には管径・材料などの管の情報が入らない（管は線と文字になる）。ジェイダブリューキャドには配管の機能も無い'
+      : '設備キャド（レブロなど）で、管径や部材を直せるか。DXF の管は相手のキャドでは線と文字に見える');
+  set('再保存', '相手のキャドで確認', '相手のキャドで保存できたか（このファイルが相手のキャドで保存した物なら、保存はできている）');
 
   // 再読み込み（CAD MIX で読み込めるか）
   try {
@@ -525,10 +525,10 @@ export function checkRoundTrip(input: { original: CadmixDocument | FileInput; re
   // 座標・寸法
   const scaleBad = report.scale && Math.abs(report.scale.expected - report.scale.actual) > 1e-9;
   const total = Object.values(shapes.counts).reduce((s, c) => s + c.expected, 0);
-  const shiftText = shapes.shift ? `図面全体が (${fmt(shapes.shift.x)}, ${fmt(shapes.shift.y)}) mm ずれていた（原点の位置が違う。形と寸法は、このずれを引いて比べた）。` : '';
-  const coordDetail = shiftText + `位置の合った図形 ${shapes.matched}/${total} 個、一番大きいずれ ${shapes.maxDeviation < 1e-6 ? '0' : shapes.maxDeviation.toPrecision(2)} mm（許容 ${tol} mm・実寸）`
+  const shiftText = shapes.shift ? `図面全体が (${fmt(shapes.shift.x)}, ${fmt(shapes.shift.y)}) ミリずれていた（原点の位置が違う。形と寸法は、このずれを引いて比べた）。` : '';
+  const coordDetail = shiftText + `位置の合った図形 ${shapes.matched}/${total} 個、一番大きいずれ ${shapes.maxDeviation < 1e-6 ? '0' : shapes.maxDeviation.toPrecision(2)} ミリ（許容 ${tol} ミリ・実寸）`
     + (report.scale ? `。縮尺 1/${report.scale.actual}（元 1/${report.scale.expected}）` : '')
-    + (shapes.moved.length ? `。許容より動いた図形 ${shapes.moved.length} 個（一番大きい動き ${fmt(Math.max(...shapes.moved.map((m) => m.deviation)))} mm）。相手の CAD でわざと動かした物か確かめる` : '');
+    + (shapes.moved.length ? `。許容より動いた図形 ${shapes.moved.length} 個（一番大きい動き ${fmt(Math.max(...shapes.moved.map((m) => m.deviation)))} ミリ）。相手のキャドでわざと動かした物か確かめる` : '');
   set('座標・寸法', shapes.matched === 0 && total > 0 ? '不合格' : shapes.moved.length || scaleBad || shapes.shift ? '要確認' : '合格', coordDetail);
 
   // 図形編集の手がかり
@@ -549,7 +549,7 @@ export function checkRoundTrip(input: { original: CadmixDocument | FileInput; re
       set('属性情報', '対象外', '元の図面に管が無い');
       set('接続情報', '対象外', '元の図面に管が無い');
     } else if (!p.xdata) {
-      set('属性情報', '不合格', `CAD MIX のおまけ情報（XDATA）が消えていて、管 ${p.expected.segments} 本は線のまま。管径・材料・高さは戻らない`);
+      set('属性情報', '不合格', `CAD MIX のおまけ情報が消えていて、管 ${p.expected.segments} 本は線のまま。管径・材料・高さは戻らない`);
       set('接続情報', '不合格', `おまけ情報が無いので、継手 ${p.expected.fittings} 個・つながり ${p.expected.links} か所は戻らない`);
     } else {
       const okA = p.missingSegments === 0 && p.sameAttrs === p.expected.segments && p.sameFittings === p.expected.fittings && p.restored.segments === p.expected.segments;
@@ -573,7 +573,7 @@ export function checkRoundTrip(input: { original: CadmixDocument | FileInput; re
   for (const [k, n] of Object.entries(actual.skipped)) {
     const d = n - (exp.skipped[k] ?? 0);
     if (d <= 0) continue;
-    if (OTHER_CAD_SETTINGS.includes(k)) report.notes.push(`相手の CAD が足した設定の文字 ${d} 個（図面の図形ではないので読まない）`);
+    if (OTHER_CAD_SETTINGS.includes(k)) report.notes.push(`相手のキャドが足した設定の文字 ${d} 個（図面の図形ではないので読まない）`);
     else newSkipped[k] = d;
   }
   if (Object.keys(newSkipped).length) L.push(`CAD MIX が読まない物が入っていた（読み込む時にも画面で知らせる）：${countUnit(newSkipped)}`);
@@ -604,7 +604,7 @@ export function formatReport(r: RoundTripReport, opts: { maxList?: number } = {}
   out.push(`## 往復の試験の結果：${r.fileName}`, '');
   out.push(`- 形式：${r.version ?? '（開けない）'}${r.encoding ? `・${encName(r.encoding)}` : ''}`);
   out.push(`- 比べた元：${r.baseline}`);
-  out.push(`- 座標の許容誤差：${r.tolerance} mm（実寸）`, '');
+  out.push(`- 座標の許容誤差：${r.tolerance} ミリ（実寸）`, '');
   out.push('| 確かめること | 結果 | くわしく |', '|---|---|---|');
   for (const it of r.items) out.push(`| ${it.item} | ${it.verdict} | ${esc(it.detail)} |`);
   out.push('');
@@ -621,14 +621,14 @@ export function formatReport(r: RoundTripReport, opts: { maxList?: number } = {}
     if (xs.length > max) out.push(`- ほか ${xs.length - max} 個`);
     out.push('');
   };
-  list('動いた図形', r.shapes.moved.map((m) => `${m.label}（${m.layer}）→ ${m.to}（${m.toLayer}）　ずれ ${fmt(m.deviation)} mm`));
+  list('動いた図形', r.shapes.moved.map((m) => `${m.label}（${m.layer}）→ ${m.to}（${m.toLayer}）　ずれ ${fmt(m.deviation)} ミリ`));
   list('消えた図形', r.shapes.missing.map((m) => `${m.label}（${m.layer}）`));
   list('増えた図形', r.shapes.added.map((m) => `${m.label}（${m.layer}）`));
   list('文字が変わった', r.shapes.textChanged.map((m) => `${m.label} → ${m.to}`));
   if (r.pipes) {
     const p = r.pipes;
     out.push('### 管（CAD MIX の「配管に戻す」で戻した結果）', '');
-    out.push(`- おまけ情報（XDATA）：${p.xdata ? '残っていた' : '消えていた'}`);
+    out.push(`- おまけ情報：${p.xdata ? '残っていた' : '消えていた'}`);
     out.push(`- 管 ${p.restored.segments}/${p.expected.segments} 本・継手 ${p.restored.fittings}/${p.expected.fittings} 個・つながり ${p.restored.links}/${p.expected.links} か所（戻った数/元の数）`);
     out.push(`- 管径・材料・系統・高さが元と同じ：管 ${p.sameAttrs} 本・継手 ${p.sameFittings} 個`);
     for (const d of p.diffAttrs.slice(0, max)) out.push(`- 違う：${d}`);

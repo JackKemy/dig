@@ -95,7 +95,7 @@ export function View3D({ doc, selection, fitRequest }: { doc: CadmixDocument; se
         class="canvas3d"
         tabIndex={0}
         role="application"
-        aria-label={`3D 表示（見るだけ）。ドラッグか矢印キーで回す、ホイールか＋−で寄る、F で全体、Esc か V で平面に戻る。今の向き ${deg(cam.yaw)}°、見下ろす角度 ${deg(cam.pitch)}°`}
+        aria-label={`立体表示（見るだけ）。ドラッグか矢印キーで回す、ホイールか＋−で寄る、F で全体、エスケープか V で平面に戻る。今の向き ${deg(cam.yaw)}°、見下ろす角度 ${deg(cam.pitch)}°`}
         data-yaw={String(deg(cam.yaw))}
         data-pitch={String(deg(cam.pitch))}
         data-dist={String(Math.round(cam.dist))}
@@ -108,7 +108,7 @@ export function View3D({ doc, selection, fitRequest }: { doc: CadmixDocument; se
         onKeyDown={onKeyDown}
         onContextMenu={(e) => e.preventDefault()}
       />
-      {empty && <div class="hint" role="note">3D で見せる物がまだありません。平面で配管を描くか、下図を読み込んでください。</div>}
+      {empty && <div class="hint" role="note">立体で見せる物がまだありません。平面で配管を描くか、下図を読み込んでください。</div>}
     </>
   );
 }

@@ -40,7 +40,7 @@ test('交差する排水と給水を描くと、確認タブに干渉が出て�
   await page.getByRole('tab', { name: '確認（2）' }).click();
   const list = page.getByRole('list', { name: '干渉 1 件' });
   await expect(list.getByRole('listitem')).toHaveCount(1);
-  await expect(list).toContainText('排水 100A と 給水 20A が 70 mm 重なっています');
+  await expect(list).toContainText('排水 100A と 給水 20A が 70 ミリ重なっています');
   await expect(list).toContainText('重なり');
   expect(await axe(page)).toEqual([]);
   if (process.env.CADMIX_CLASH_SHOT) await page.screenshot({ path: process.env.CADMIX_CLASH_SHOT });

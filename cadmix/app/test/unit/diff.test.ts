@@ -30,7 +30,7 @@ const isBottom = (e: Entity) => e.kind === 'line' && e.a.x === -500 && e.a.y ===
 const moveBottom = (dy: number) => (ents: Entity[]) => ents.map((e) => (isBottom(e) && e.kind === 'line' ? { ...e, a: { ...e.a, y: e.a.y + dy }, b: { ...e.b, y: e.b.y + dy } } : e));
 
 describe('M8 違いの表示：diffDrawings', () => {
-  test('許容は 1 mm', () => {
+  test('許容は 1 ミリ', () => {
     expect(DIFF_TOLERANCE_MM).toBe(1);
   });
 
@@ -43,7 +43,7 @@ describe('M8 違いの表示：diffDrawings', () => {
     expect(d.matched).toBeGreaterThan(0);
   });
 
-  test('50 mm 動かした線は「動いた」になり、元と後の形と場所が、いまの図面の座標で付く', () => {
+  test('50 ミリ動かした線は「動いた」になり、元と後の形と場所が、いまの図面の座標で付く', () => {
     const doc = original();
     const d = diffDrawings(doc, { bytes: editedJww(doc, moveBottom(50)), name: '直した.jww' });
     expect(d.counts).toEqual({ added: 0, missing: 0, moved: 1, textChanged: 0 });
@@ -58,7 +58,7 @@ describe('M8 違いの表示：diffDrawings', () => {
     expect(m.label).toContain('線');
   });
 
-  test('1 mm より小さい動きは違いにしない', () => {
+  test('1 ミリより小さい動きは違いにしない', () => {
     const doc = original();
     const d = diffDrawings(doc, { bytes: editedJww(doc, moveBottom(0.5)), name: '少し.jww' });
     expect(d.marks).toEqual([]);

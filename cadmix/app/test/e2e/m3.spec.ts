@@ -42,7 +42,7 @@ test('命令入力欄で z を打つと立て管ができる', async ({ page }) 
   await cmd(page).press('Enter');
   await expect(page.locator('.statusbar')).toContainText('配管を描きました（管 3 本・エルボ 2 個）');
   await takeoffTab(page).click();
-  await expect(page.getByRole('row', { name: /直管 75A VP 7\.50 m/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /直管 75A VP 7\.50 メートル/ })).toBeVisible();
 });
 
 test('描く前に z を打つと、これから描く高さが変わる', async ({ page }) => {
@@ -60,7 +60,7 @@ test('既存の管の途中から枝を描くとチーズが入り、材料表�
   await expect(page.locator('.statusbar')).toContainText('既存の管につなぎました（チーズ 100A×75A）');
   await takeoffTab(page).click();
   await expect(page.getByRole('row', { name: /チーズ 100A×75A VP 1 個/ })).toBeVisible();
-  await expect(page.getByRole('row', { name: /直管 100A VP 6\.00 m/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /直管 100A VP 6\.00 メートル/ })).toBeVisible();
 });
 
 test('エルボの位置から描こうとすると、理由を出す', async ({ page }) => {
@@ -89,7 +89,7 @@ test('系統を変えると、材料表はそのまま、元に戻せる', async
   await expect(page.locator('.statusbar')).toContainText('属性を変えました');
   await expect(page.getByLabel('系統', { exact: true })).toHaveValue('vent');
   await takeoffTab(page).click();
-  await expect(page.getByRole('row', { name: /直管 75A VP 4\.00 m/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /直管 75A VP 4\.00 メートル/ })).toBeVisible();
 });
 
 test('G で出口をクリックし -300 と打つと、勾配が入って属性に 1/100 と出る', async ({ page }) => {
@@ -149,7 +149,7 @@ test('X でトリミング、E で伸ばす（元に戻せる）', async ({ page
   await expect(page.getByRole('button', { name: /やり直す/ })).toBeEnabled();
 });
 
-test('材料表：系統ごとに分けられ、Excel で保存できる（openpyxl で開ける）', async ({ page }) => {
+test('材料表：系統ごとに分けられ、エクセルで保存できる（openpyxl で開ける）', async ({ page }) => {
   await enter(page, '0,0', '@2000,0');
   await cmd(page).press('Enter');
   await page.getByLabel('系統', { exact: true }).selectOption('supply');
@@ -157,10 +157,10 @@ test('材料表：系統ごとに分けられ、Excel で保存できる（openp
   await cmd(page).press('Enter');
   await takeoffTab(page).click();
   await page.getByLabel('系統ごとに分ける').check();
-  await expect(page.getByRole('row', { name: /給水 直管 20A VP 1\.50 m/ })).toBeVisible();
-  await expect(page.getByRole('row', { name: /排水 直管 75A VP 2\.00 m/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /給水 直管 20A VP 1\.50 メートル/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /排水 直管 75A VP 2\.00 メートル/ })).toBeVisible();
   await shot(page, 'S10-M3-takeoff');
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Excel で保存' }).click()]);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'エクセルで保存' }).click()]);
   expect(dl.suggestedFilename()).toBe('無題の物件_材料表.xlsx');
   const file = join(mkdtempSync(join(tmpdir(), 'cadmix-')), 'a.xlsx'); // openpyxl は名前の .xlsx で形を見分ける
   await dl.saveAs(file);
@@ -190,8 +190,8 @@ test('小さな現場（便所1か所）をキーボードだけで描き、材�
   const table = page.getByRole('table', { name: '材料表' });
   const rows = await table.locator('tbody tr').allInnerTexts();
   expect(rows.map((r) => r.replace(/\s+/g, ' ').trim())).toEqual([
-    '直管 75A VP 2.00 m',
-    '直管 100A VP 9.30 m',
+    '直管 75A VP 2.00 メートル',
+    '直管 100A VP 9.30 メートル',
     'エルボ 90° 100A VP 2 個',
     'チーズ 100A×75A VP 1 個',
   ]);

@@ -66,7 +66,7 @@ describe('IFC の壁・梁・柱・床の形（向きの付いた箱）', () => 
     const broken = structuredClone(d);
     const w = broken.foreign!.find((x) => x.source === 'ifc' && x.type === 'IFCWALL') as { box?: { min: Vec3 } };
     w.box!.min = { x: Number.NaN, y: 0, z: 0 };
-    expect(validateDocument(broken)).toContain('相手の CAD の情報の形が違います');
+    expect(validateDocument(broken)).toContain('相手のキャドの情報の形が違います');
   });
 
   test('同じファイルの同じ物（file と root が同じ）が2つあっても、IFC には1回だけ書き、画面にも1つだけ出す', () => {
@@ -93,7 +93,7 @@ describe('建築の物との干渉チェック', () => {
     expect(Math.round(c[0]!.at.y)).toBe(2000);
   });
 
-  test('梁の中を通る管は「重なり」、梁の下 10 mm は「近すぎ」、下 100 mm は何も出ない', () => {
+  test('梁の中を通る管は「重なり」、梁の下 10 ミリは「近すぎ」、下 100 ミリは何も出ない', () => {
     const cross = (z: number) => withBuilding(supply(openStructure().doc, z, [{ x: 3000, y: 4000 }, { x: 3000, y: 6000 }]));
     const inside = cross(2900);
     expect(inside.map((x) => x.level)).toEqual(['danger']);
@@ -105,10 +105,10 @@ describe('建築の物との干渉チェック', () => {
 
   test('梁の名前が文に出る（重なり・近すぎ）', () => {
     const d = supply(openStructure().doc, 2900, [{ x: 3000, y: 4000 }, { x: 3000, y: 6000 }]);
-    expect(clashText(d, withBuilding(d)[0]!).title).toBe('給水 20A と 梁 B-1 が 113 mm 重なっています');
+    expect(clashText(d, withBuilding(d)[0]!).title).toBe('給水 20A と 梁 B-1 が 113 ミリ重なっています');
   });
 
-  test('壁に沿って 10 mm 離れて通る管は出さない（壁に沿わせるのはふつうの施工）。床の下を通る管も出さない', () => {
+  test('壁に沿って 10 ミリ離れて通る管は出さない（壁に沿わせるのはふつうの施工）。床の下を通る管も出さない', () => {
     expect(withBuilding(supply(openStructure().doc, 1000, [{ x: 1000, y: 1900 - 13 - 10 }, { x: 6000, y: 1900 - 13 - 10 }]))).toEqual([]);
     expect(withBuilding(supply(openStructure().doc, 2950 - 13, [{ x: 7000, y: 7000 }, { x: 9000, y: 7000 }]))).toEqual([]);
   });
@@ -117,7 +117,7 @@ describe('建築の物との干渉チェック', () => {
     const d = supply(openStructure().doc, 3000 - 5, [{ x: 7000, y: 7000 }, { x: 9000, y: 7000 }]);
     const c = withBuilding(d);
     expect(c.map((x) => x.level)).toEqual(['danger']);
-    expect(clashText(d, c[0]!).title).toBe('給水 20A と 床 S-1 が 8 mm 重なっています');
+    expect(clashText(d, c[0]!).title).toBe('給水 20A と 床 S-1 が 8 ミリ重なっています');
   });
 
   test('床を縦に通る立て管は、床の「貫通」', () => {
@@ -133,7 +133,7 @@ describe('建築の物との干渉チェック', () => {
     const d = addDuctRun(doc, { sheetId: doc.sheets[0]!.id, points: [{ x: 2000, y: 4000 }, { x: 2000, y: 6000 }], system: 'sa', shape: 'rect', width: 400, height: 300, z: 2800 }).doc;
     const c = withBuilding(d);
     expect(c.map((x) => x.level)).toEqual(['danger']);
-    expect(clashText(d, c[0]!).title).toMatch(/^ダクト 給気 400×300 と 梁 B-1 が \d+ mm 重なっています$/);
+    expect(clashText(d, c[0]!).title).toMatch(/^ダクト 給気 400×300 と 梁 B-1 が \d+ ミリ重なっています$/);
   });
 
   test('壁 3,000 枚・管 1,800 本でも 1 秒未満。升目を使わない全部の組と結果が同じ', () => {
@@ -160,8 +160,8 @@ describe('建築の物との干渉チェック', () => {
    }, 60_000);
 });
 
-describe('建築の物の 3D 表示', () => {
-  test('3D の場面に、壁・梁・柱・床が箱として入り、画面に写せる。表示を消したレイヤーの物は入れない', () => {
+describe('建築の物の立体表示', () => {
+  test('立体の場面に、壁・梁・柱・床が箱として入り、画面に写せる。表示を消したレイヤーの物は入れない', () => {
     const d = openStructure().doc;
     const scene = buildScene(d);
     expect(scene.buildings).toHaveLength(6);

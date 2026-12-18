@@ -13,7 +13,7 @@ export function takeoffCsv(rows: TakeoffRow[]): string {
 }
 
 /** 発注用の材料表の見出し（CSV と Excel で同じ） */
-export const ORDER_HEAD = ['品名', '管径', '材質', '図面の数', '単位', '割り増し(%)', '定尺(mm)', '定尺の本数', '発注の数', '発注の単位', '手直しの数', '発注数', 'メモ', '図面に無い'];
+export const ORDER_HEAD = ['品名', '管径', '材質', '図面の数', '単位', '割り増し(%)', '定尺(ミリ)', '定尺の本数', '発注の数', '発注の単位', '手直しの数', '発注数', 'メモ', '図面に無い'];
 /** 発注用の材料表の1行（無い値は空） */
 export const orderCells = (r: OrderRow): (string | number | null)[] =>
   [r.kind, r.size, r.material, r.drawingQty, r.unit, r.allowance, r.stockLength, r.pieces, r.orderQty, r.orderUnit, r.override, r.finalQty, r.note, r.missing ? '図面に無い' : null];
