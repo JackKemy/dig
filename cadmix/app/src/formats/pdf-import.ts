@@ -155,7 +155,7 @@ export async function pdfToUnderlay(bytes: Uint8Array, opts: { page?: number; sc
     if (report.truncated) report.notes.push(`線が多すぎるため、${PDF_MAX_LINES.toLocaleString('ja-JP')} 本で止めました（残りの線 ${droppedLines.toLocaleString('ja-JP')} 本は読みません。文字は全部読みます）`);
     if (!report.lines && !report.texts) {
       report.notes.push(report.images
-        ? 'この PDF のページは絵（スキャンした図面など）だけで、読める線や文字がありません。CAD から書き出した PDF を使うか、ほかのページを選んでください'
+        ? 'この PDF のページは絵（スキャンした図面など）だけで、読める線や文字がありません。キャドから書き出した PDF を使うか、ほかのページを選んでください'
         : 'このページには、読める線や文字がありません。ほかのページを選んでください');
     }
     return { items, report };

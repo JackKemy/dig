@@ -34,7 +34,7 @@ test('道具を押すと、押されている状態が1つだけになる', asyn
   await expect(bar.getByRole('button', { name: /配管を描く/ })).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('数値欄：数字でないと理由を出し、Esc で元に戻す、↑で増える', async ({ page }) => {
+test('数値欄：数字でないと理由を出し、エスケープで元に戻す、↑で増える', async ({ page }) => {
   const f = page.getByLabel('長さ', { exact: true });
   await f.fill('abc');
   await f.press('Enter');
@@ -46,7 +46,7 @@ test('数値欄：数字でないと理由を出し、Esc で元に戻す、↑�
   await expect(f).toHaveValue('1510');
   await f.fill('１８００'); // 全角の数字も受け付ける
   await f.press('Enter');
-  await expect(page.getByText('長さを 1800mm にしました')).toBeVisible();
+  await expect(page.getByText('長さを 1800 ミリにしました')).toBeVisible();
 });
 
 test('範囲外の値は確定しない', async ({ page }) => {
@@ -56,7 +56,7 @@ test('範囲外の値は確定しない', async ({ page }) => {
   await expect(page.getByRole('alert').filter({ hasText: '10 以上にしてください' })).toBeVisible();
 });
 
-test('ダイアログ：Esc で閉じ、開いたボタンに戻る', async ({ page }) => {
+test('ダイアログ：エスケープで閉じ、開いたボタンに戻る', async ({ page }) => {
   const open = page.getByRole('button', { name: 'DXF で保存…' });
   await open.click();
   const dlg = page.getByRole('dialog', { name: 'DXF で保存' });
@@ -75,7 +75,7 @@ test('お知らせ：失敗は alert で出て、自分で閉じられる', asyn
   await expect(a).toBeHidden();
 });
 
-test('部品の木：↓ → ← Enter で動かせる', async ({ page }) => {
+test('部品の木：↓ → ← エンターで動かせる', async ({ page }) => {
   const tree = page.getByRole('tree', { name: '継手の一覧' });
   await tree.getByRole('treeitem', { name: /VP（塩ビ）/ }).first().focus();
   await page.keyboard.press('ArrowDown');
@@ -96,8 +96,8 @@ test('レイヤー：目のボタンで表示を切り替える', async ({ page 
   await expect(page.getByRole('button', { name: '通気 を隠す' })).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('AIの変更案：適用すると「元に戻す」が出る', async ({ page }) => {
-  const card = page.getByRole('article', { name: 'AIの変更案' });
+test('エーアイの変更案：適用すると「元に戻す」が出る', async ({ page }) => {
+  const card = page.getByRole('article', { name: 'エーアイの変更案' });
   await card.getByRole('button', { name: 'この内容で適用' }).click();
   await expect(card.getByText('適用しました')).toBeVisible();
   await expect(card.getByRole('button', { name: '元に戻す' })).toBeVisible();

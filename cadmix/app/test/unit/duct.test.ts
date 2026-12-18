@@ -94,7 +94,7 @@ describe('M8 ダクト：形・保存・消す・材料表', () => {
     const s = segs(r.doc)[0]!;
     expect(ductProblems({ ...r.doc, ducts: { [s.id]: { ...s, width: -1 } } })).toEqual([expect.stringMatching(/ダクト .* の大きさ/)]);
     expect(ductProblems({ ...r.doc, ducts: { [s.id]: { ...s, layerId: 'none' } } })).toEqual([expect.stringMatching(/レイヤーがありません/)]);
-    expect(ductProblems({ ...r.doc, ducts: { x: { ...s } } })).toEqual([expect.stringMatching(/id が合っていません/)]);
+    expect(ductProblems({ ...r.doc, ducts: { x: { ...s } } })).toEqual([expect.stringMatching(/番号（id）が合っていません/)]);
     expect(validateDocument({ ...r.doc, ducts: { [s.id]: { ...s, end: { ...s.start } } } }).join()).toMatch(/長さが0/);
   });
 

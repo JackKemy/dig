@@ -174,7 +174,7 @@ function readRecord(ar: ArchiveReader, ctx: Ctx, cls: string, into: Item[], bloc
       const text = ar.cstring();
       if (text.startsWith('^@BM')) { notDrawn('画像', text.slice(4).split(',')[0]); return; }
       // Jw_cad 10 は自分の設定（Printer_Orientation = 0 など）を、印刷しない補助線色（9）の文字として図面の外に書く
-      if (base.color === 9 && JW_SETTING_TEXT.test(text)) { notDrawn('Jw_cad の設定の文字'); return; }
+      if (base.color === 9 && JW_SETTING_TEXT.test(text)) { notDrawn('ジェイダブリューキャドの設定の文字'); return; }
       if (!text.trim()) return;
       put({ kind: 'text', at: s, text, height: sy, angle: (deg * Math.PI) / 180 });
       return;
@@ -284,7 +284,7 @@ export type JwwRead = {
 
 /** JWW を読み、実寸の図形の並びにする（レイヤーはまだ作らない） */
 export function readJww(bytes: Uint8Array): JwwRead {
-  if (bytes.length < 12 || new TextDecoder('latin1').decode(bytes.subarray(0, 8)) !== 'JwwData.') throw new Error('JWW ファイルではありません（先頭が「JwwData.」ではありません）');
+  if (bytes.length < 12 || new TextDecoder('latin1').decode(bytes.subarray(0, 8)) !== 'JwwData.') throw new Error('JWW ファイルではありません（先頭の印が JWW の物ではありません）');
   const ver = new DataView(bytes.buffer, bytes.byteOffset + 8, 4).getUint32(0, true);
   if (ver < 223 || ver > 100000) throw new Error(`この版（JWW ${(ver / 100).toFixed(2)}）には対応していません`);
   // ブロックの定義の「作った時刻」の長さが分からないので、4 バイトで最後まで読めなければ 8 バイトで読み直す

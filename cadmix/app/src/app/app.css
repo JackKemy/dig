@@ -2,7 +2,8 @@
 html, body, #app { height: 100%; overflow: hidden; }
 .shell {
   display: grid; height: 100%;
-  grid-template-rows: var(--layout-toolbar) 1fr var(--layout-commandline) var(--layout-statusbar);
+  grid-template-rows: auto 1fr var(--layout-commandline) var(--layout-statusbar);
+  grid-template-columns: minmax(0, 1fr); /* 道具の帯が画面より長くても、全体を広げない（帯は折り返す） */
 }
 .shell__main { display: grid; grid-template-columns: 1fr var(--layout-panel); min-height: 0; }
 .shell__canvas { position: relative; min-width: 0; min-height: 0; background: var(--color-canvas-bg); }

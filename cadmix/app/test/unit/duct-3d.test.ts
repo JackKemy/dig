@@ -23,10 +23,10 @@ describe('M8 ダクトの干渉チェック', () => {
     const c = findClashes(d);
     expect(c).toHaveLength(1);
     expect(c[0]!.level).toBe('danger');
-    expect(clashText(d, c[0]!).title).toMatch(/^ダクト 給気 400×300 と 給水 20A が \d+ mm 重なっています$/);
+    expect(clashText(d, c[0]!).title).toMatch(/^ダクト 給気 400×300 と 給水 20A が \d+ ミリ重なっています$/);
   });
 
-  test('ダクトの下 10 mm のすき間は「近すぎ」、下 100 mm は何も出ない（ダクトの高さで測る。幅ではない）', () => {
+  test('ダクトの下 10 ミリのすき間は「近すぎ」、下 100 ミリは何も出ない（ダクトの高さで測る。幅ではない）', () => {
     // ダクトの下面は 2700−150＝2550。管の上面＝z+13
     expect(findClashes(crossPipe(duct(), 2550 - 13 - 10)).map((c) => c.level)).toEqual(['warning']);
     expect(findClashes(crossPipe(duct(), 2550 - 13 - 100))).toEqual([]);
@@ -52,8 +52,8 @@ describe('M8 ダクトの干渉チェック', () => {
   });
 });
 
-describe('M8 ダクトの 3D 表示と印刷', () => {
-  test('3D：ダクトが入り（角は箱、丸は太さ）、囲みにも入る。隠したレイヤーのダクトは入らない', () => {
+describe('M8 ダクトの立体表示と印刷', () => {
+  test('立体：ダクトが入り（角は箱、丸は太さ）、囲みにも入る。隠したレイヤーのダクトは入らない', () => {
     const d = duct(duct(), 2500, { points: [P(0, 2000), P(3000, 2000)], shape: 'round', width: 200 });
     const s = buildScene(d);
     expect(s.ducts).toHaveLength(2);

@@ -27,10 +27,10 @@ const chunks = (png: Uint8Array) => {
 };
 
 describe('PNG の大きさ（pngSize）', () => {
-  test('A3 横を 150dpi にすると 2480×1754 画素', () => {
+  test('A3 横を 150 点/インチ にすると 2480×1754 画素', () => {
     expect(pngSize(PAPER_MM.A3, 150)).toEqual({ width: 2480, height: 1754, dpi: 150, capped: false });
   });
-  test('A4 横を 300dpi にすると 3508×2480 画素', () => {
+  test('A4 横を 300 点/インチ にすると 3508×2480 画素', () => {
     expect(pngSize(PAPER_MM.A4, 300)).toEqual({ width: 3508, height: 2480, dpi: 300, capped: false });
   });
   test('ブラウザの上限を超える時は、解像度を下げて上限に収める（下げたことを返す）', () => {
@@ -43,7 +43,7 @@ describe('PNG の大きさ（pngSize）', () => {
     const up = pngSize(PAPER_MM.A1, r.dpi + 1);
     expect(up.capped).toBe(true);
   });
-  test('選べる細かさは 100・150・200・300dpi', () => {
+  test('選べる細かさは 100・150・200・300 点/インチ', () => {
     expect(PNG_DPIS).toEqual([100, 150, 200, 300]);
   });
 });

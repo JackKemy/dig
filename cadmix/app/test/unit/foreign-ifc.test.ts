@@ -131,7 +131,7 @@ describe('IFC を開く時に保管する', () => {
     expect(parseDocument(serializeDocument(doc)).foreign).toEqual(doc.foreign);
   });
 
-  test('長さの単位が mm でない IFC は、位置がずれるので保管しない（数だけ知らせる）', () => {
+  test('長さの単位がミリでない IFC は、位置がずれるので保管しない（数だけ知らせる）', () => {
     const r = openIfc(enc(withBuilding('IFC4', { metre: true })), 'a.ifc');
     expect(r.doc.foreign ?? []).toEqual([]);
     expect(r.report.kept).toEqual({});

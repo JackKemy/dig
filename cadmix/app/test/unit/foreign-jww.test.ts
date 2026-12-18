@@ -32,14 +32,14 @@ const source = (o: { unicode?: boolean } = {}) => buildJww(700, [
   moji(0, -1000, 3, 0, 'Printer_Orientation = 0', { color: 9 }, o.unicode),
   sen(0, 0, 1, 1),
 ], [{ number: 1, name: 'blk', recs: [ten(1, 1, false)] }], { scales: [100], layerNames: { '0-0': '壁', '0-1': '仕上' }, groupNames: { 0: '1階' }, images: [{ name: 'pic.bmp', data: IMG }], unicode: o.unicode });
-const ALL = ['Jw_cad の設定の文字', 'ソリッド（塗りつぶし）', 'ソリッド（塗りつぶし）', '仮点', '点', '点', '画像'];
+const ALL = ['ジェイダブリューキャドの設定の文字', 'ソリッド（塗りつぶし）', 'ソリッド（塗りつぶし）', '仮点', '点', '点', '画像'];
 
 describe('JWW を読む時に保管する', () => {
   test('点・ソリッド・画像・設定の文字を、レイヤーつきで保管する。ブロックの中の点は保管しない', () => {
     const r = importJww(createDocument('a'), source());
     expect(validateDocument(r.doc)).toEqual([]);
     expect(kinds(r.doc)).toEqual(ALL);
-    expect(r.report.kept).toEqual({ 点: 2, 仮点: 1, 'ソリッド（塗りつぶし）': 2, 画像: 1, 'Jw_cad の設定の文字': 1 });
+    expect(r.report.kept).toEqual({ 点: 2, 仮点: 1, 'ソリッド（塗りつぶし）': 2, 画像: 1, 'ジェイダブリューキャドの設定の文字': 1 });
     expect(r.report.skipped).toEqual({ 点: 1 }); // ブロックの中の点（ブロックは展開するので、中の点は保管しない）
     const finish = r.doc.layers.find((l) => l.name === '下図_1階_仕上')!;
     expect(keptOnLayer(r.doc, finish.id)).toEqual({ 点: 1 });
@@ -86,7 +86,7 @@ describe('JWW に書き戻す', () => {
     expect(texts).toContain('JWW から保管した物（点・ソリッドなど 6 個）は、そのまま書き戻します');
   });
 
-  test('Unicode の文字（Jw_cad Ver.10 の形）の画像・設定の文字も、そのまま書いて読み戻せる', () => {
+  test('Unicode の文字（ジェイダブリューキャド Ver.10 の形）の画像・設定の文字も、そのまま書いて読み戻せる', () => {
     const first = importJww(withScale(createDocument('a'), 100), source({ unicode: true })).doc;
     const again = importJww(createDocument('b'), exportJww(first).bytes).doc;
     expect(kinds(again)).toEqual(ALL);
@@ -99,10 +99,10 @@ describe('JWW に書き戻す', () => {
     expect(kinds(twice)).toEqual(ALL);
   });
 
-  test('本物の Jw_cad 10.03.8 が保存した JWW（Unicode）の点と設定の文字も、書いて読み戻せる', () => {
+  test('本物のジェイダブリューキャド 10.03.8 が保存した JWW（Unicode）の点と設定の文字も、書いて読み戻せる', () => {
     const real = new Uint8Array(readFileSync(new URL('../fixtures/m5/jwcad-resaved.jww', import.meta.url)));
     const first = importJww(createDocument('a'), real);
-    expect(first.report.kept).toEqual({ 点: 3, 'Jw_cad の設定の文字': 6 }); // 点は CAD MIX が書いた継手
+    expect(first.report.kept).toEqual({ 点: 3, 'ジェイダブリューキャドの設定の文字': 6 }); // 点は CAD MIX が書いた継手
     const again = readJww(exportJww(first.doc).bytes);
     expect(again.kept.map((k) => k.type).sort()).toEqual(kinds(first.doc));
   });

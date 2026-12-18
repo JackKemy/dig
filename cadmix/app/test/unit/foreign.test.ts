@@ -41,7 +41,7 @@ describe('読む時に保管する', () => {
     expect(report.skipped.POINT).toBeUndefined();
   });
 
-  test('単位が mm でない時は、位置がずれるので保管しない（数だけ知らせる）', () => {
+  test('単位がミリでない時は、位置がずれるので保管しない（数だけ知らせる）', () => {
     const { doc, report } = importDxf(createDocument('a'), fx('foreign-r2018.dxf'), { unitsMm: 10 });
     expect(doc.foreign ?? []).toEqual([]);
     expect(report.skipped).toMatchObject({ HATCH: 1, POINT: 1 });
@@ -58,9 +58,9 @@ describe('読む時に保管する', () => {
   test('foreign の形がおかしい図面は、理由を出す', () => {
     const { doc } = under('foreign-r2018.dxf');
     const bad = { ...doc, foreign: [{ source: 'dxf', kind: 'entity', type: 'HATCH', layerId: 'nope', codes: [[8, 'x']] }] } as unknown as CadmixDocument;
-    expect(validateDocument(bad).join('\n')).toContain('相手の CAD の図形（HATCH）のレイヤーがありません');
+    expect(validateDocument(bad).join('\n')).toContain('相手のキャドの図形（HATCH）のレイヤーがありません');
     const bad2 = { ...doc, foreign: [{ source: 'dxf', kind: 'entity', type: 'HATCH', layerId: doc.layers[0]!.id, codes: [['8', 1]] }] } as unknown as CadmixDocument;
-    expect(validateDocument(bad2).join('\n')).toContain('相手の CAD の情報の形が違います');
+    expect(validateDocument(bad2).join('\n')).toContain('相手のキャドの情報の形が違います');
   });
 });
 
@@ -119,8 +119,8 @@ describe('欠ける情報の報告', () => {
   test('JWW・IFC では書き出せない、R12 ではハッチを書けないと知らせる', () => {
     const { doc } = under('foreign-r2018.dxf');
     const texts = (f: Parameters<typeof exportLosses>[1]) => exportLosses(doc, f).map((x) => x.text);
-    for (const f of ['jww', 'ifc4', 'ifc2x3'] as const) expect(texts(f)).toContain('DXF から保管した相手の CAD の情報 3 個は書き出せません（.cadmix と DXF には残ります）');
-    expect(texts('dxf-r12')).toContain('R12 には無い種類の相手の CAD の図形（HATCH 1 個）は書けません。R2018 なら残ります');
+    for (const f of ['jww', 'ifc4', 'ifc2x3'] as const) expect(texts(f)).toContain('DXF から保管した相手のキャドの情報 3 個は書き出せません（.cadmix と DXF には残ります）');
+    expect(texts('dxf-r12')).toContain('R12 には無い種類の相手のキャドの図形（HATCH 1 個）は書けません。R2018 なら残ります');
     expect(texts('dxf-r2018').join('\n')).not.toMatch(/書き出せません|書けません/);
   });
 });
@@ -142,7 +142,7 @@ describe('保管した図形を見る・消す', () => {
   test('DXF で書き出す時、保管した図形は読み込んだ時の位置のまま書くと知らせる', () => {
     const { doc } = under('foreign-r2018.dxf');
     for (const f of ['dxf-r12', 'dxf-r2018'] as const) {
-      expect(exportLosses(doc, f).map((x) => x.text)).toContain('保管した相手の CAD の図形（2 個）は、読み込んだ時の位置のまま書きます。下図を動かした時は、レイヤーの設定で消せます');
+      expect(exportLosses(doc, f).map((x) => x.text)).toContain('保管した相手のキャドの図形（2 個）は、読み込んだ時の位置のまま書きます。下図を動かした時は、レイヤーの設定で消せます');
     }
   });
 });

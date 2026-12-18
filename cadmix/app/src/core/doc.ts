@@ -45,7 +45,7 @@ export function parseDocument(text: string): CadmixDocument {
   if (!d || typeof d !== 'object' || d.format !== 'cadmix') throw new Error('CAD MIX の図面ファイルではありません');
   // 前の版からの読み替え（v1 には一般の図形が無い）
   if ((d.formatVersion as number) === 1) { (d as { formatVersion: number }).formatVersion = 2; d.entities = {}; }
-  if (d.formatVersion !== 2 || typeof d.entities !== 'object' || d.entities === null) throw new Error(`この版の図面（formatVersion ${String(d.formatVersion)}）にはまだ対応していません`);
+  if (d.formatVersion !== 2 || typeof d.entities !== 'object' || d.entities === null) throw new Error(`この版の図面（形式の版 ${String(d.formatVersion)}）にはまだ対応していません`);
   const problems = validateDocument(d);
   if (problems.length) throw new Error(`図面の中身に問題があります：\n${problems.slice(0, 5).join('\n')}`);
   return d;

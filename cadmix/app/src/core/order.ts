@@ -101,7 +101,7 @@ export function setOrderAllowance(doc: CadmixDocument, material: string | null, 
 
 /** 材質ごとの定尺（mm）。0 は丸めない。null なら決まりの値に戻す */
 export function setStockLength(doc: CadmixDocument, material: string, mm: number | null): CadmixDocument {
-  if (mm !== null) checkNum(mm, 0, MAX_STOCK_MM, '定尺（mm）');
+  if (mm !== null) checkNum(mm, 0, MAX_STOCK_MM, '定尺（ミリ）');
   const stock = { ...doc.order?.stockLength };
   if (mm === null) delete stock[material]; else stock[material] = mm;
   return withOrder(doc, { ...doc.order, stockLength: stock });

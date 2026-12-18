@@ -36,7 +36,7 @@ test('相手の DXF と比べると、動いた線と増えた線が一覧に出
   await enter(page, '0,0', '3000,0');
   await expect(page.getByRole('button', { name: /^元に戻す/ })).toBeEnabled();
   await page.getByRole('tab', { name: /^確認/ }).click();
-  const panel = page.getByRole('region', { name: '相手の CAD で直された図面と比べる' });
+  const panel = page.getByRole('region', { name: '相手のキャドで直された図面と比べる' });
   await pick(page, '直した.dxf', partnerDxf);
   await expect(panel).toContainText('直した.dxf');
   await expect(panel).toContainText('動いた 1');

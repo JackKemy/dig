@@ -31,7 +31,7 @@ describe('6a. 型の参照が何も指していなくても止まらない', () 
 });
 
 describe('6b. IfcIndexedPolyCurve（IFC4 でよく使う芯の線）を読む', () => {
-  test('点の並び（3D）だけの芯：始まりと終わりの管になる', () => {
+  test('点の並び（立体）だけの芯：始まりと終わりの管になる', () => {
     const r = openIfc(enc(wrap([
       '#10=IFCCARTESIANPOINTLIST3D(((0.,0.,100.),(3000.,0.,100.)));',
       '#11=IFCINDEXEDPOLYCURVE(#10,$,$);',

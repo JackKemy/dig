@@ -76,7 +76,7 @@ describe('カメラを回す・寄る', () => {
   });
 });
 
-describe('図面の中身を 3D の物にする', () => {
+describe('図面の中身を立体の物にする', () => {
   test('管は太さ（外径）と系統を持つ。立て管は縦の線になる。継手も入る', () => {
     const d = mixedSite();
     const s = buildScene(d);

@@ -27,7 +27,7 @@ export function DiffPanel({ diff, stale, focus, onFile, onShow, onRecompare, onC
     if (f) onFile(f.name, new Uint8Array(await f.arrayBuffer()));
   };
   return (
-    <Panel title="相手の CAD で直された図面と比べる">
+    <Panel title="相手のキャドで直された図面と比べる">
       <input ref={input} type="file" accept=".jww,.JWW,.dxf,.DXF" hidden onChange={(e) => void pick(e)} aria-label="比べる JWW・DXF ファイル" />
       <div class="panel-actions">
         <Button size="sm" onClick={() => input.current?.click()}>比べるファイルを選ぶ（JWW・DXF）</Button>
@@ -36,7 +36,7 @@ export function DiffPanel({ diff, stale, focus, onFile, onShow, onRecompare, onC
       {diff && (
         <>
           <p>{`「${diff.fileName}」と比べました：${ORDER.map((t) => `${DIFF_TYPE_NAME[t]} ${diff.counts[t]}`).join('・')}（同じ図形 ${diff.matched} 個）`}</p>
-          {diff.shift && <p class="muted">{`相手の図面は全体が (${mm(diff.shift.x)}, ${mm(diff.shift.y)}) mm ずれていたので、ずれを引いて比べました。`}</p>}
+          {diff.shift && <p class="muted">{`相手の図面は全体が (${mm(diff.shift.x)}, ${mm(diff.shift.y)}) ミリずれていたので、ずれを引いて比べました。`}</p>}
           {stale && (
             <div class="panel-actions">
               <span class="muted">図面が変わったので、印が古いかもしれません</span>
@@ -50,7 +50,7 @@ export function DiffPanel({ diff, stale, focus, onFile, onShow, onRecompare, onC
                   <span class={`badge badge--${BADGE[m.type]}`}>{DIFF_TYPE_NAME[m.type]}</span>
                   <div class="grow" style={{ whiteSpace: 'normal' }}>
                     <div>{m.label}</div>
-                    {m.to && <div class="muted">{`→ ${m.to}${m.deviation ? `（${mm(m.deviation)} mm）` : ''}`}</div>}
+                    {m.to && <div class="muted">{`→ ${m.to}${m.deviation ? `（${mm(m.deviation)} ミリ）` : ''}`}</div>}
                     <div class="muted">{`レイヤー：${m.layer}`}</div>
                   </div>
                   <button type="button" class="btn btn--ghost btn--sm" onClick={() => onShow(i)}>場所を見る</button>
@@ -62,7 +62,7 @@ export function DiffPanel({ diff, stale, focus, onFile, onShow, onRecompare, onC
           )}
         </>
       )}
-      <p class="panel-note">{`相手の CAD で直して保存した JWW・DXF を、いまの図面を書き出した物と比べます。いまの図面は変えません。${DIFF_TOLERANCE_MM} mm より小さい動きは違いにしません。画面の印は、増えた＝太い実線「増」、消えた＝細かい点線「消」、動いた＝元が点線で後が実線「動」、文字が変わった＝「文」です。`}</p>
+      <p class="panel-note">{`相手のキャドで直して保存した JWW・DXF を、いまの図面を書き出した物と比べます。いまの図面は変えません。${DIFF_TOLERANCE_MM} ミリより小さい動きは違いにしません。画面の印は、増えた＝太い実線「増」、消えた＝細かい点線「消」、動いた＝元が点線で後が実線「動」、文字が変わった＝「文」です。`}</p>
     </Panel>
   );
 }

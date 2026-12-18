@@ -13,7 +13,7 @@ import { ductProblems } from './duct';
 export function validateDocument(d: CadmixDocument): string[] {
   const out: string[] = [];
   const ids = new Set<string>();
-  const dup = (id: string) => { if (ids.has(id)) out.push(`id が重複しています：${id}`); ids.add(id); };
+  const dup = (id: string) => { if (ids.has(id)) out.push(`番号（id）が重なっています：${id}`); ids.add(id); };
   for (const x of [...d.levels, ...d.sheets, ...d.layers, ...d.systems]) dup(x.id);
   const layerIds = new Set(d.layers.map((l) => l.id));
   const sheetIds = new Set(d.sheets.map((s) => s.id));
@@ -21,7 +21,7 @@ export function validateDocument(d: CadmixDocument): string[] {
   for (const s of d.systems) if (!layerIds.has(s.layerId)) out.push(`系統「${s.name}」のレイヤーがありません`);
 
   for (const [key, e] of Object.entries(d.mep)) {
-    if (key !== e.id) out.push(`部材の id が合っていません：${key}`);
+    if (key !== e.id) out.push(`部材の番号（id）が合っていません：${key}`);
     dup(e.id);
     if (!sysIds.has(e.systemId)) out.push(`部材 ${e.id} の系統がありません`);
     if (!sheetIds.has(e.sheetId)) out.push(`部材 ${e.id} の図面がありません`);
@@ -39,7 +39,7 @@ export function validateDocument(d: CadmixDocument): string[] {
   }
 
   for (const [key, e] of Object.entries(d.entities)) {
-    if (key !== e.id) out.push(`図形の id が合っていません：${key}`);
+    if (key !== e.id) out.push(`図形の番号（id）が合っていません：${key}`);
     dup(e.id);
     if (!layerIds.has(e.layerId)) out.push(`図形 ${e.id} のレイヤーがありません`);
     if (!sheetIds.has(e.sheetId)) out.push(`図形 ${e.id} の図面がありません`);
@@ -48,7 +48,7 @@ export function validateDocument(d: CadmixDocument): string[] {
   }
 
   for (const [key, p] of Object.entries(d.ports)) {
-    if (key !== p.id) out.push(`接続口の id が合っていません：${key}`);
+    if (key !== p.id) out.push(`接続口の番号（id）が合っていません：${key}`);
     if (!d.mep[p.ownerId]) out.push(`接続口 ${p.id} の持ち主（部材）がありません`);
     if (p.connectedTo === undefined) continue;
     const q = d.ports[p.connectedTo];
@@ -76,9 +76,9 @@ const JWW_CLASSES = new Set(['CDataTen', 'CDataSolid', 'CDataMoji']);
  */
 function foreignProblems(foreign: unknown, layerIds: Set<string>): string[] {
   if (foreign === undefined) return [];
-  if (!Array.isArray(foreign)) return ['相手の CAD の情報の形が違います（一覧になっていません）'];
+  if (!Array.isArray(foreign)) return ['相手のキャドの情報の形が違います（一覧になっていません）'];
   const out: string[] = [];
-  const shape = '相手の CAD の情報の形が違います';
+  const shape = '相手のキャドの情報の形が違います';
   for (const f of foreign as Record<string, unknown>[]) {
     if (!f || typeof f !== 'object' || typeof f.type !== 'string' || !f.type) { out.push(shape); continue; }
     const type = f.type;
@@ -88,8 +88,8 @@ function foreignProblems(foreign: unknown, layerIds: Set<string>): string[] {
       if (!okCodes || (f.kind !== 'entity' && f.kind !== 'xdata') || (f.kind === 'xdata' && typeof f.ownerId !== 'string') || (f.kind === 'entity' && typeof f.layerId !== 'string')) { out.push(shape); continue; }
       // 0 は次の図形の始まり、1072 から上は DXF に無い。改行が入ると、書いた時に組がずれる
       const badCode = (codes as [number, string][]).find(([c]) => !isInt(c, 1, 1071));
-      if (badCode) out.push(`相手の CAD の情報（${type}）の組の番号がおかしいです（${badCode[0]}）`);
-      if ((codes as [number, string][]).some(([, v]) => /[\r\n]/.test(v))) out.push(`相手の CAD の情報（${type}）の値に改行が入っています`);
+      if (badCode) out.push(`相手のキャドの情報（${type}）の組の番号がおかしいです（${badCode[0]}）`);
+      if ((codes as [number, string][]).some(([, v]) => /[\r\n]/.test(v))) out.push(`相手のキャドの情報（${type}）の値に改行が入っています`);
     } else if (f.source === 'ifc') {
       const ok = f.kind === 'product' && /^IFC[A-Z0-9_]+$/.test(type) && typeof f.layerId === 'string' && typeof f.schema === 'string' && /^IFC[A-Z0-9_]+$/.test(f.schema)
         && typeof f.file === 'string' && isInt(f.root, 1, Number.MAX_SAFE_INTEGER) && typeof f.step === 'string';
@@ -97,7 +97,7 @@ function foreignProblems(foreign: unknown, layerIds: Set<string>): string[] {
       const box = f.box as Record<string, unknown> | undefined;
       const okBox = box === undefined || (!!box && typeof box === 'object' && ['o', 'x', 'y', 'z', 'min', 'max'].every((key) => v3(box[key])));
       if (!ok || !okBox || (f.name !== undefined && typeof f.name !== 'string')) { out.push(shape); continue; }
-      if (!new RegExp(`(?:^|[;\\s])#${f.root as number}\\s*=`).test(f.step as string)) out.push(`相手の CAD の情報（${type}）の中身に、元の物（#${f.root as number}）がありません`);
+      if (!new RegExp(`(?:^|[;\\s])#${f.root as number}\\s*=`).test(f.step as string)) out.push(`相手のキャドの情報（${type}）の中身に、元の物（#${f.root as number}）がありません`);
     } else if (f.source === 'jww') {
       const a = f.attrs as Record<string, unknown> | null;
       const images = f.images;
@@ -107,7 +107,7 @@ function foreignProblems(foreign: unknown, layerIds: Set<string>): string[] {
         && !!a && typeof a === 'object' && isInt(a.group, 0, 0xffffffff) && isInt(a.style, 0, 0xff) && isInt(a.color, 0, 0xffff) && isInt(a.width, 0, 0xffff) && isInt(a.flag, 0, 0xffff);
       if (!ok) { out.push(shape); continue; }
     } else { out.push(shape); continue; }
-    if (f.kind !== 'xdata' && !layerIds.has(f.layerId as string)) out.push(`相手の CAD の図形（${type}）のレイヤーがありません`);
+    if (f.kind !== 'xdata' && !layerIds.has(f.layerId as string)) out.push(`相手のキャドの図形（${type}）のレイヤーがありません`);
   }
   return out;
 }

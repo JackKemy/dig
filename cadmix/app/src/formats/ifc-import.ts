@@ -92,11 +92,11 @@ export function readStep(text: string): Map<number, StepEntity> {
       const args = list();
       return { type, value: args.length === 1 ? args[0]! : args };
     }
-    throw new Error(`STEP の読み取りで止まりました（${i} 文字目）`);
+    throw new Error(`IFC の中身の読み取りで止まりました（${i} 文字目）`);
   };
   const list = (): StepValue[] => {
     ws();
-    if (text[i] !== '(') throw new Error(`STEP の読み取りで止まりました（${i} 文字目）`);
+    if (text[i] !== '(') throw new Error(`IFC の中身の読み取りで止まりました（${i} 文字目）`);
     i++;
     const xs: StepValue[] = [];
     ws();
@@ -106,7 +106,7 @@ export function readStep(text: string): Map<number, StepEntity> {
       ws();
       if (text[i] === ',') { i++; continue; }
       if (text[i] === ')') { i++; return xs; }
-      throw new Error(`STEP の読み取りで止まりました（${i} 文字目）`);
+      throw new Error(`IFC の中身の読み取りで止まりました（${i} 文字目）`);
     }
   };
   for (;;) {
@@ -216,7 +216,7 @@ const sizeRank = (s: string) => OD_MM[s] ?? 0;
 
 export function openIfc(bytes: Uint8Array, fileName: string): { doc: CadmixDocument; report: IfcRestoreReport } {
   const text = new TextDecoder('utf-8').decode(bytes);
-  if (!/^\s*ISO-10303-21\s*;/.test(text)) throw new Error('IFC のファイルではありません（中身が STEP の形式ではありません）');
+  if (!/^\s*ISO-10303-21\s*;/.test(text)) throw new Error('IFC のファイルではありません（中身の書き方が IFC ではありません）');
   const schema = (/FILE_SCHEMA\s*\(\s*\(\s*'([^']*)'/i.exec(text)?.[1] ?? '').toUpperCase();
   if (!schema.startsWith('IFC')) throw new Error(`IFC ではありません（${schema || '形式の名前がありません'}）`);
   const m = readStep(text);

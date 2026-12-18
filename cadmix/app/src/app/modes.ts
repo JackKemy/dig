@@ -11,8 +11,8 @@ export type Action = Tool | 'fit' | 'view3d' | 'undo' | 'delete';
 
 export const OP_MODES: { id: OpMode; name: string; hint: string }[] = [
   { id: 'standard', name: '標準', hint: '1文字のキーで道具が変わります（P で配管、L で線など）' },
-  { id: 'jww', name: 'Jw_cad 風', hint: '何もしていない時の Esc で、1つ前に戻ります。ほかのキーは標準と同じです' },
-  { id: 'acad', name: 'AutoCAD 風', hint: 'L・CO などの短い命令を打って Enter か空白で決めます' },
+  { id: 'jww', name: 'ジェイダブリューキャド風', hint: '何もしていない時のエスケープで、1つ前に戻ります。ほかのキーは標準と同じです' },
+  { id: 'acad', name: 'オートキャド風', hint: 'L・CO などの短い命令を打ってエンターか空白で決めます' },
 ];
 
 /** 標準のキー（今までの割り当て。新しい道具はここに足すと、ほかのモードにも出る） */
@@ -62,7 +62,7 @@ export function keyTable(mode: OpMode): { action: Action; keys: string[] }[] {
   const map = new Map<Action, string[]>();
   if (mode === 'acad') for (const [cmd, a] of Object.entries(ACAD_COMMANDS)) map.set(a, [...(map.get(a) ?? []), cmd]);
   else for (const [k, a] of Object.entries(STANDARD_KEYS)) map.set(a, [...(map.get(a) ?? []), k.toUpperCase()]);
-  if (mode === 'jww') map.set('undo', ['Esc（何もしていない時）', ...(map.get('undo') ?? [])]);
+  if (mode === 'jww') map.set('undo', ['エスケープ（何もしていない時）', ...(map.get('undo') ?? [])]);
   return [...map].map(([action, keys]) => ({ action, keys }));
 }
 

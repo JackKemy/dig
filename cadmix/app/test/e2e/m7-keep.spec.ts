@@ -69,7 +69,7 @@ test('IFC を開くと、管でない壁は保管し（M8 から薄く描いて�
   await expect(ex).toContainText('IFC から保管した物（1 個）は、この形式には書けません（.cadmix と IFC4 には残ります）');
 });
 
-test('長さの単位が mm でない IFC を開くと、壁を保管できなかった理由を知らせる', async ({ page }) => {
+test('長さの単位がミリでない IFC を開くと、壁を保管できなかった理由を知らせる', async ({ page }) => {
   await key(page, 'p');
   await enter(page, '0,0', '@3000,0', '');
   await page.getByRole('button', { name: '書き出す（DXF・JWW・IFC）' }).click();
@@ -80,7 +80,7 @@ test('長さの単位が mm でない IFC を開くと、壁を保管できな�
   page.once('dialog', (dlg) => void dlg.accept());
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: /^開く/ }).click()]);
   await chooser.setFiles({ name: 'メートル.ifc', mimeType: 'application/x-step', buffer: Buffer.from(text) });
-  await expect(page.getByText(/うち 1 個は、長さの単位が mm でないため保管できませんでした/)).toBeVisible();
+  await expect(page.getByText(/うち 1 個は、長さの単位がミリでないため保管できませんでした/)).toBeVisible();
 });
 
 test('JWW の点・ソリッドは描かずに保管すると知らせ、JWW で書き出すと戻ると伝える', async ({ page }) => {

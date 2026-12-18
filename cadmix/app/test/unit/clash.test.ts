@@ -29,7 +29,7 @@ describe('2本の線分の3次元の距離（segmentDistance）', () => {
 });
 
 describe('干渉チェック（findClashes）', () => {
-  test('同じ高さで交差する排水 100A と給水 20A は重なり（70 mm）', () => {
+  test('同じ高さで交差する排水 100A と給水 20A は重なり（70 ミリ）', () => {
     const d = routePipe(drainMain(), R([P(2000, -1000), P(2000, 1000)], '20A', 'supply')).doc;
     const cs = findClashes(d);
     expect(cs).toHaveLength(1);
@@ -38,7 +38,7 @@ describe('干渉チェック（findClashes）', () => {
     expect(c).toMatchObject({ level: 'danger', a: drain.id, b: supply.id, systems: [drain.systemId, supply.systemId] });
     expect(c.overlap).toBeCloseTo(70); // (114 + 26) / 2 − 0
     expect(c.at.x).toBeCloseTo(2000); expect(c.at.y).toBeCloseTo(0); expect(c.at.z).toBeCloseTo(0);
-    expect(clashText(d, c).title).toBe('排水 100A と 給水 20A が 70 mm 重なっています');
+    expect(clashText(d, c).title).toBe('排水 100A と 給水 20A が 70 ミリ重なっています');
   });
 
   test('高さが大きく違う交差は干渉しない', () => {
@@ -46,18 +46,18 @@ describe('干渉チェック（findClashes）', () => {
     expect(findClashes(d)).toEqual([]);
   });
 
-  test('外径どうしのすき間が決まりより狭いと「近すぎ」の注意（すき間 5 mm）', () => {
+  test('外径どうしのすき間が決まりより狭いと「近すぎ」の注意（すき間 5 ミリ）', () => {
     const d = routePipe(drainMain(), R([P(2000, -1000), P(2000, 1000)], '20A', 'supply', 75)).doc;
     const cs = findClashes(d);
     expect(cs).toHaveLength(1);
     expect(cs[0]!.level).toBe('warning');
     expect(cs[0]!.overlap).toBeCloseTo(-5);
-    expect(clashText(d, cs[0]!).title).toBe(`排水 100A と 給水 20A のすき間が 5 mm しかありません（${CLASH_CLEARANCE} mm 以上あけてください）`);
+    expect(clashText(d, cs[0]!).title).toBe(`排水 100A と 給水 20A のすき間が 5 ミリしかありません（${CLASH_CLEARANCE} ミリ以上あけてください）`);
     // すき間の決まりを 0 にすると、触れていなければ出さない
     expect(findClashes(d, { clearance: 0 })).toEqual([]);
   });
 
-  test('平行に近すぎる管（中心の間 20 mm の給水 20A 2本）は重なり', () => {
+  test('平行に近すぎる管（中心の間 20 ミリの給水 20A 2本）は重なり', () => {
     let d = routePipe(createDocument('a'), R([P(0, 0), P(3000, 0)], '20A', 'supply')).doc;
     d = routePipe(d, R([P(500, 20), P(3500, 20)], '20A', 'supply')).doc;
     const cs = findClashes(d);
@@ -92,7 +92,7 @@ describe('干渉チェック（findClashes）', () => {
     expect(findClashes(d)).toEqual([]);
   });
 
-  test('短い立て管（100 mm）で段を付けた管の、前と後ろの管は干渉にしない（端どうしが近いだけ）', () => {
+  test('短い立て管（100 ミリ）で段を付けた管の、前と後ろの管は干渉にしない（端どうしが近いだけ）', () => {
     const d = routePipe(createDocument('a'), R([P(0, 0, 0), P(2000, 0, 0), P(2000, 0, 100), P(4000, 0, 100)], '100A', 'drain')).doc;
     expect(segs(d)).toHaveLength(3);
     expect(findClashes(d)).toEqual([]);

@@ -71,7 +71,7 @@ export function decodeDxf(bytes: Uint8Array): { text: string; encoding: DxfEncod
   let b = bytes;
   if (b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf) b = b.subarray(3);
   const head = new TextDecoder('latin1').decode(b.subarray(0, 200_000));
-  if (head.startsWith('AutoCAD Binary DXF')) throw new Error('バイナリ形式の DXF にはまだ対応していません。文字（ASCII）形式で保存し直してください');
+  if (head.startsWith('AutoCAD Binary DXF')) throw new Error('バイナリ形式の DXF にはまだ対応していません。文字（アスキー）形式で保存し直してください');
   const version = /\$ACADVER\s*\r?\n\s*1\s*\r?\n\s*(AC\d{4})/.exec(head)?.[1] ?? 'AC1009';
   let encoding: DxfEncoding;
   let text: string;
@@ -273,7 +273,7 @@ function walk(ctx: Ctx, list: Node[], m: M, inheritLayer: string | null, depth: 
       }
       case 'POLYLINE': {
         const flags = num(e, 70);
-        if (flags & (16 | 64)) { skip(ctx, '3D の面（メッシュ）'); break; }
+        if (flags & (16 | 64)) { skip(ctx, '立体の面（メッシュ）'); break; }
         const vs = (e.children ?? []).filter((v) => v.type === 'VERTEX' && !(num(v, 70) & 16)).map((v) => ({ p: { x: num(v, 10), y: num(v, 20) }, bulge: num(v, 42) }));
         const closed = (flags & 1) === 1;
         emit(ctx, layer, { kind: 'polyline', pts: bulgePoints(vs, closed).map((p) => ap(flags & 8 ? m : mo, p)), closed });

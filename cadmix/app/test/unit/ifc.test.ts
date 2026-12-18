@@ -84,7 +84,7 @@ describe.skipIf(!hasIfcos).each(['IFC4', 'IFC2X3'] as const)('IfcOpenShell で�
 });
 
 describe.skipIf(!hasIfcos)('とても短い管', () => {
-  test('長さ 1mm の管と、その先の立て管にも形が作れる', async () => {
+  test('長さ 1 ミリの管と、その先の立て管にも形が作れる', async () => {
     const { createDocument } = await import('../../src/core/doc');
     const { routePipe } = await import('../../src/core/pipe');
     const d = routePipe(createDocument('短い'), { systemKind: 'drain', size: '50A', material: 'VP', z: 0, points: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 0, z: 1 }] }).doc;
@@ -95,7 +95,7 @@ describe.skipIf(!hasIfcos)('とても短い管', () => {
       expect(r.segments).toBe(2);
     }
   }, 30_000); // IfcOpenShell（Python）を2回動かすので、ほかの試験と同時だと 5 秒を超えることがある
-  test('長さ 0.005mm の管と立て管（CAD MIX が描ける一番短い長さの近く）にも形が作れる', async () => {
+  test('長さ 0.005 ミリの管と立て管（CAD MIX が描ける一番短い長さの近く）にも形が作れる', async () => {
     const { createDocument } = await import('../../src/core/doc');
     const { routePipe } = await import('../../src/core/pipe');
     const d = routePipe(createDocument('短い'), { systemKind: 'drain', size: '50A', material: 'VP', z: 0, points: [{ x: 0, y: 0 }, { x: 0.005, y: 0 }, { x: 0.005, y: 0, z: 0.005 }] }).doc;

@@ -50,7 +50,7 @@ const entities = (dxf: string, type: string) => {
 };
 const val = (e: [number, string][], code: number) => e.find(([c]) => c === code)?.[1];
 
-describe('DXF 書き出し（R12・Shift_JIS）', () => {
+describe('DXF 書き出し（R12・シフトJIS）', () => {
   test('版は R12（AC1009）、文字コードは日本語（ANSI_932）、最後は EOF', () => {
     const dxf = exportDxf(sample());
     expect(dxf).toContain('$ACADVER\r\n  1\r\nAC1009');
@@ -74,7 +74,7 @@ describe('DXF 書き出し（R12・Shift_JIS）', () => {
     expect(strings).toContain('z=2500');
   });
 
-  test('管の横に記号と管径の文字（例：D 75A）を、1/50 で 2.5mm の大きさで入れる', () => {
+  test('管の横に記号と管径の文字（例：D 75A）を、1/50 で 2.5 ミリの大きさで入れる', () => {
     const texts = entities(exportDxf(sample()), 'TEXT').map((e) => [val(e, 1), Number(val(e, 40))]);
     expect(texts).toContainEqual(['D 75A', 125]);
     expect(texts).toContainEqual(['W 20A', 125]);
@@ -93,7 +93,7 @@ describe('DXF 書き出し（R12・Shift_JIS）', () => {
     expect(dxf.endsWith('  0\r\nEOF\r\n')).toBe(true);
   });
 
-  test('Shift_JIS の文字に変える（排水 → 94 72 90 85）', () => {
+  test('シフトJISの文字に変える（排水 → 94 72 90 85）', () => {
     const bytes = encodeDxf('排水');
     expect(Array.from(bytes)).toEqual([0x94, 0x72, 0x90, 0x85]);
   });
@@ -210,7 +210,7 @@ describe('DXF 書き出し（R2018・UTF-8）', () => {
     return JSON.parse(execFileSync('python3', ['-I', join(__dirname, '..', 'check_dxf.py'), file], { encoding: 'utf8' }));
   };
 
-  test('版は AC1032、文字は UTF-8 のまま（Shift_JIS にしない）', () => {
+  test('版は AC1032、文字は UTF-8 のまま（シフトJISにしない）', () => {
     const dxf = r18(sample());
     expect(dxf).toContain('$ACADVER\r\n  1\r\nAC1032');
     expect(dxf).toContain('$INSUNITS\r\n 70\r\n4');
@@ -291,7 +291,7 @@ describe('レイヤー名に使えない文字', () => {
     return out;
   };
   const entityLayers = (dxf: string) => entities(dxf, 'LINE').map((e) => e.find(([c]) => c === 8)![1]);
-  test('R12：Shift_JIS にない文字と、AutoCAD が名前に使えない記号は「_」にする（表と図形の両方）', () => {
+  test('R12：シフトJISにない文字と、オートキャドが名前に使えない記号は「_」にする（表と図形の両方）', () => {
     const dxf = exportDxf(named());
     expect(layerNames(dxf)).toContain('トイレ_');
     expect(layerNames(dxf)).toContain('1F_給水');

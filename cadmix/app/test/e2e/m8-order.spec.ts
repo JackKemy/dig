@@ -34,7 +34,7 @@ test('発注用の材料表：定尺の本数・割り増し・手直し（元�
   await page.getByRole('tab', { name: /材料表/ }).click();
   await page.getByText('開く（割り増し・定尺の本数・手直し）').click();
   const row = orderRow(page, /直管 75A VP/);
-  await expect(row).toContainText('9.00 m');
+  await expect(row).toContainText('9.00 メートル');
   await expect(row).toContainText('3 本');
   // 割り増し 50%：13.5m → 4m で 4本
   const all = page.getByLabel('割り増し（全体）');

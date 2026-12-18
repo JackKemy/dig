@@ -23,7 +23,7 @@ describe('文字コードの見分け（decodeDxf）', () => {
     expect(r.encoding).toBe('utf-8');
     expect(r.text).toContain('通り芯');
   });
-  test('古い形で ANSI_932 は Shift_JIS', () => {
+  test('古い形で ANSI_932 はシフトJIS', () => {
     const r = decodeDxf(fx('arch-r12-sjis.dxf'));
     expect(r.encoding).toBe('shift_jis');
     expect(r.text).toContain('通り芯');
@@ -35,7 +35,7 @@ describe('文字コードの見分け（decodeDxf）', () => {
   });
 });
 
-describe('建築図を下図として読み込む（新しい形・mm）', () => {
+describe('建築図を下図として読み込む（新しい形・ミリ）', () => {
   const r = importDxf(createDocument('取込'), fx('arch-r2018-mm.dxf'));
   const d = r.doc;
 
@@ -82,7 +82,7 @@ describe('建築図を下図として読み込む（新しい形・mm）', () =>
   });
 });
 
-describe('古い形（R12・Shift_JIS）と単位', () => {
+describe('古い形（R12・シフトJIS）と単位', () => {
   test('日本語のレイヤー名と文字が化けない', () => {
     const { doc, report } = importDxf(createDocument('a'), fx('arch-r12-sjis.dxf'));
     expect(report.encoding).toBe('shift_jis');
@@ -92,7 +92,7 @@ describe('古い形（R12・Shift_JIS）と単位', () => {
     expect(validateDocument(doc)).toEqual([]);
   });
 
-  test('単位がメートルの図面は mm に直す（2.5 → 2500）', () => {
+  test('単位がメートルの図面はミリに直す（2.5 → 2500）', () => {
     const { doc, report } = importDxf(createDocument('a'), fx('arch-r2018-m.dxf'));
     expect(report.unitsMm).toBe(1000);
     const l = ents(doc).filter(is('line'))[0]!;

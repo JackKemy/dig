@@ -172,7 +172,7 @@ export function TakeoffTable({ rows, caption }: { rows: TakeoffRow[]; caption: s
       <thead><tr>{bySys && <th scope="col">系統</th>}<th scope="col">品名</th><th scope="col">管径</th><th scope="col">材質</th><th scope="col" class="n">数量</th><th scope="col">単位</th></tr></thead>
       <tbody>
         {rows.map((r, i) => (
-          <tr key={i}>{bySys && <td>{r.system}</td>}<td>{r.kind}</td><td class="num">{r.size}</td><td>{r.material}</td><td class="n">{r.unit === 'm' ? r.qty.toFixed(2) : r.qty}</td><td>{r.unit}</td></tr>
+          <tr key={i}>{bySys && <td>{r.system}</td>}<td>{r.kind}</td><td class="num">{r.size}</td><td>{r.material}</td><td class="n">{r.unit === 'm' ? r.qty.toFixed(2) : r.qty}</td><td>{r.unit === 'm' ? 'メートル' : r.unit}</td></tr>
         ))}
       </tbody>
       <tfoot><tr><td colSpan={bySys ? 4 : 3}>行数</td><td class="n">{rows.length}</td><td /></tr></tfoot>

@@ -23,8 +23,8 @@ test.beforeEach(async ({ page }) => {
 test.afterEach(async ({ page }) => { expect((page as any).__errors).toEqual([]); });
 
 const canvas = (page: Page) => page.getByRole('application', { name: /作図領域/ });
-const canvas3d = (page: Page) => page.getByRole('application', { name: /^3D 表示/ });
-const toggle = (page: Page) => page.getByRole('button', { name: /^3D 表示/ });
+const canvas3d = (page: Page) => page.getByRole('application', { name: /^立体表示/ });
+const toggle = (page: Page) => page.getByRole('button', { name: /^立体表示/ });
 const cmd = (page: Page) => page.locator('.cmdline input');
 const enter = async (page: Page, ...lines: string[]) => { for (const l of lines) { await cmd(page).fill(l); await cmd(page).press('Enter'); } };
 const key = async (page: Page, k: string) => { await canvas(page).focus(); await page.keyboard.press(k); };
@@ -53,13 +53,13 @@ const drawSite = async (page: Page) => {
   await cmd(page).press('Enter');
 };
 
-test('3D 表示に切りかえると、管が立体で描かれ、作図はできないと出る。Esc で平面に戻る', async ({ page }) => {
+test('立体表示に切りかえると、管が立体で描かれ、作図はできないと出る。エスケープで平面に戻る', async ({ page }) => {
   await drawSite(page);
   await toggle(page).click();
   await expect(canvas3d(page)).toBeVisible();
   await expect(canvas(page)).toBeHidden();
   await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.statusbar')).toContainText('3D 表示の間は、描く・直すはできません');
+  await expect(page.locator('.statusbar')).toContainText('立体表示の間は、描く・直すはできません');
   await expect.poll(() => num(page, 'data-drawn')).toBeGreaterThanOrEqual(4); // 管 4 本と継手
   expect(await inked(page)).toBeGreaterThan(500);
   // 描く道具のキー（P）は効かない。命令入力欄も断る
@@ -67,7 +67,7 @@ test('3D 表示に切りかえると、管が立体で描かれ、作図はで�
   await page.keyboard.press('p');
   await expect(canvas3d(page)).toBeVisible();
   await enter(page, '0,0');
-  await expect(page.locator('.cmdline')).toContainText('3D 表示の間は描けません');
+  await expect(page.locator('.cmdline')).toContainText('立体表示の間は描けません');
   expect(await axe(page)).toEqual([]);
   await shot(page, 'S07-3d-view');
   await canvas3d(page).focus();
@@ -133,10 +133,10 @@ test('キーボードだけで回す・寄る（矢印キー・＋・−）。V 
   await expect(canvas(page)).toBeFocused();
 });
 
-test('何も無い図面でも 3D に切りかえられ、その旨を出す。描く道具のボタンで平面に戻る', async ({ page }) => {
+test('何も無い図面でも立体に切りかえられ、その旨を出す。描く道具のボタンで平面に戻る', async ({ page }) => {
   await toggle(page).click();
   await expect(canvas3d(page)).toBeVisible();
-  await expect(page.getByText('3D で見せる物がまだありません')).toBeVisible();
+  await expect(page.getByText('立体で見せる物がまだありません')).toBeVisible();
   expect(await axe(page)).toEqual([]);
   // 描く道具のボタンを押すと、平面に戻ってその道具になる
   await page.getByRole('button', { name: /^線/ }).click();
@@ -144,7 +144,7 @@ test('何も無い図面でも 3D に切りかえられ、その旨を出す。�
   await expect(page.getByRole('button', { name: /^線/ })).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('3D 表示のまま印刷の範囲を選ぶと、平面に戻って範囲を選べる', async ({ page }) => {
+test('立体表示のまま印刷の範囲を選ぶと、平面に戻って範囲を選べる', async ({ page }) => {
   await drawSite(page);
   await toggle(page).click();
   await expect(canvas3d(page)).toBeVisible();

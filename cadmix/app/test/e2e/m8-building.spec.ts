@@ -44,7 +44,7 @@ test('IFC の壁・梁を開いて、壁を横切る給水と梁の中を通る�
   await cmd(page).press('Enter');
   await page.getByRole('tab', { name: /^確認/ }).click();
   const list = page.getByRole('list', { name: '干渉 2 件' });
-  await expect(list).toContainText('給水 20A と 梁 B-1 が 113 mm 重なっています');
+  await expect(list).toContainText('給水 20A と 梁 B-1 が 113 ミリ重なっています');
   await expect(list).toContainText('給水 20A が 壁 W-1 を通ります（スリーブか開口が要ります）');
   await expect(list).toContainText('貫通');
   expect(await axe(page)).toEqual([]);

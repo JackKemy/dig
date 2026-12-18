@@ -43,7 +43,7 @@ describe('壊れた IFC で止まらない', () => {
 
   test.each([["#1=IFCX(.ENU"], ['#1=IFCX("abc']])('閉じていない値（%s）は、理由を出して止まる', (bad) => {
     const t0 = Date.now();
-    expect(() => readStep(`ISO-10303-21;\nDATA;\n${bad}`)).toThrow(/STEP の読み取りで止まりました/);
+    expect(() => readStep(`ISO-10303-21;\nDATA;\n${bad}`)).toThrow(/IFC の中身の読み取りで止まりました/);
     expect(Date.now() - t0).toBeLessThan(1000);
   });
 });

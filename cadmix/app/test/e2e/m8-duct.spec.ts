@@ -27,7 +27,7 @@ const axe = async (page: Page) => {
 };
 const statusbar = (page: Page) => page.locator('.statusbar');
 
-test('ダクトを描く：設定を変えて点を置き、Enter で終える。曲がりにエルボが入り、材料表に長さと面積が出る', async ({ page }) => {
+test('ダクトを描く：設定を変えて点を置き、エンターで終える。曲がりにエルボが入り、材料表に長さと面積が出る', async ({ page }) => {
   await page.getByRole('button', { name: /^ダクトを描く/ }).click();
   const panel = page.getByRole('region', { name: 'これから描くダクト' });
   await panel.getByRole('combobox', { name: 'これから描くダクトの系統' }).selectOption('ea');

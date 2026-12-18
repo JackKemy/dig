@@ -14,7 +14,7 @@ const near = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThan(1e-6
 const slopeFromOrigin = (d: CadmixDocument, invert: number, opts?: { slope?: number }) => applySlope(d, findOutlet(d, P(0, 0), 1)!, invert, opts);
 
 describe('排水の勾配と管底高（applySlope）', () => {
-  test('出口 FL-300 から 75A を 3000mm 上流へ：上流の管底は FL-270', () => {
+  test('出口 FL-300 から 75A を 3000 ミリ上流へ：上流の管底は FL-270', () => {
     const d = routePipe(createDocument('a'), drain([P(0, 0), P(3000, 0)], '75A')).doc;
     const r = slopeFromOrigin(d, -300);
     const s = segs(r.doc)[0]!;
