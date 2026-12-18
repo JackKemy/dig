@@ -473,7 +473,7 @@ export function App() {
       fileHandle.current = null;
       setSelection(new Set()); setCurrentLayer(drawLayerId(d)); resetView(); rerender(0);
       void clearDraft();
-      toast('success', `配管に戻して開きました（管 ${r.segments} 本・継手 ${r.fittings} 個・つながり ${r.links} か所）`);
+      toast('success', `配管に戻して開きました（管 ${r.segments} 本・継手 ${r.fittings} 個・つながり ${r.links} か所${r.ducts ? `・ダクト ${r.ducts} 本・ダクトのエルボ ${r.ductElbows ?? 0} 個` : ''}）`);
       const kept = r.skipped[RESTORE_KEPT] ?? 0;
       if (r.unconnected || r.lostFittings || kept) {
         const parts = [

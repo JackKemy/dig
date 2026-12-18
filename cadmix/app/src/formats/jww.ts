@@ -14,6 +14,7 @@ import { OD_MM, SYSTEM_DEFS } from '../core/catalog';
 import { isRiser } from '../core/pipe';
 import { pipeLabel } from '../core/slope';
 import { explodeDim } from '../core/entities';
+import { ductOutlines } from '../core/duct';
 
 export const JWW_VERSION = 700;
 const PAPER_TEXT_MM = 2.5;
@@ -274,6 +275,11 @@ export function exportJww(doc: CadmixDocument): { bytes: Uint8Array; replaced: n
     text(sys.layerId, { x: mx - Math.sin(ang) * h * 0.6, y: my + Math.cos(ang) * h * 0.6 }, h, pipeLabel(s, def.mark), ang, true);
   }
   for (const f of Object.values(doc.mep).filter((e): e is Fitting => e.kind === 'fitting')) point(sysOf(f.systemId).layerId, f.at);
+  // ダクト：幅の2本の線と真ん中の文字（JWW にはダクトの情報は入らない）
+  for (const o of ductOutlines(doc)) {
+    for (const [a, b] of o.lines) line(o.layerId, a, b);
+    text(o.layerId, o.at, h, o.label, o.angle, true);
+  }
 
   // 保管した記録（画像は縮尺が同じ時だけ。中身の短すぎる物は書かない）
   const kept = (doc.foreign ?? []).flatMap((f) => {

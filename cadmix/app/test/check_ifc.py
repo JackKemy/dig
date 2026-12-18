@@ -68,6 +68,28 @@ def in_storey(p):
     return c is not None and c.is_a("IfcBuildingStorey")
 
 
+# ダクト（IFC4 は IfcDuctSegment・IfcDuctFitting、IFC2x3 は型が IfcDuctSegmentType・IfcDuctFittingType の物）
+def duct_class(p):
+    if p.is_a("IfcDuctSegment") or p.is_a("IfcDuctFitting"):
+        return p.is_a()
+    t = ue.get_type(p)
+    if t is not None and t.is_a() in ("IfcDuctSegmentType", "IfcDuctFittingType"):
+        return f"{p.is_a()}:{t.is_a()}"
+    return None
+
+
+ducts = [p for p in f.by_type("IfcProduct") if duct_class(p)]
+duct_rows, duct_shape_errors = [], []
+for p in ducts:
+    dims = []
+    try:
+        v = ifcopenshell.geom.create_shape(settings, p).geometry.verts
+        dims = [round(max(v[i::3]) - min(v[i::3]), 4) for i in range(3)]
+    except Exception as exc:  # noqa: BLE001
+        duct_shape_errors.append(f"{p.GlobalId}: {exc}")
+    duct_rows.append([duct_class(p), ue.get_predefined_type(p) or "", ue.get_psets(p).get("Pset_CADMIX", {}).get("Size", ""), dims])
+
+
 types = sorted({(ue.get_type(e).is_a() if ue.get_type(e) else "なし") for e in segs + fits})
 guids = [e.GlobalId for e in f.by_type("IfcRoot")]
 print(json.dumps({
@@ -102,4 +124,7 @@ print(json.dumps({
     "contexts": len([c for c in f.by_type("IfcGeometricRepresentationContext") if not c.is_a("IfcGeometricRepresentationSubContext")]),
     "sub_contexts": len(f.by_type("IfcGeometricRepresentationSubContext")),
     "project_contexts": len(f.by_type("IfcProject")[0].RepresentationContexts or []),
+    "ducts": sorted(duct_rows),
+    "duct_shape_errors": duct_shape_errors,
+    "ducts_in_storey": all((ue.get_container(e) is not None and ue.get_container(e).is_a("IfcBuildingStorey")) for e in ducts),
 }, ensure_ascii=False))

@@ -4,7 +4,9 @@
 //   継手が無いのに端が重なる所は、まっすぐ・同じ管径の時だけ直接つなぐ（CAD MIX の決まりと同じ）。
 // - 管の横の文字（kind=label）は読まない（管から作り直すため）。ほかの図形は編集できる図形にする。
 // - ほかの CAD で直されて、つながらなくなった所は数で知らせる（落ちない）。
-import type { CadmixDocument, Entity, FittingType, ForeignItem, Layer, SystemKind, Vec3 } from '../core/types';
+import type { CadmixDocument, DuctElement, DuctSegment, DuctSystemKind, Entity, FittingType, ForeignItem, Layer, SystemKind, Vec3 } from '../core/types';
+import { DUCT_SIZE_MAX, DUCT_SIZE_MIN, ductLayerName } from '../core/duct';
+import { DUCT_SYSTEMS } from '../core/catalog';
 import { createDocument } from '../core/doc';
 import { Draft } from '../core/draft';
 import { newId } from '../core/ids';
@@ -21,6 +23,9 @@ export type RestoreReport = {
   lostFittings: number;
   /** 管でない図形の数 */
   entities: number;
+  /** ダクトに戻した数（ダクトの本数とエルボの個数） */
+  ducts?: number;
+  ductElbows?: number;
   skipped: Record<string, number>;
 };
 
@@ -35,10 +40,10 @@ function kv(items: string[]): Record<string, string> {
   return o;
 }
 
-/** CAD MIX の管が入った DXF か（おまけ情報 kind=segment がある） */
+/** CAD MIX の管（かダクト）が入った DXF か（おまけ情報 kind=segment か kind=duct がある） */
 export function hasCadmixPipes(bytes: Uint8Array): boolean {
   const head = new TextDecoder('latin1').decode(bytes);
-  return /\n\s*1001\s*\r?\n\s*CADMIX\s*\r?\n(\s*1002\s*\r?\n[^\n]*\n)?\s*1000\s*\r?\n\s*kind=segment/.test(head);
+  return /\n\s*1001\s*\r?\n\s*CADMIX\s*\r?\n(\s*1002\s*\r?\n[^\n]*\n)?\s*1000\s*\r?\n\s*kind=(segment|duct)\b/.test(head);
 }
 
 const numOf = (e: DxfRaw, code: number) => { const v = e.g.find(([c]) => c === code)?.[1]; const x = v === undefined ? NaN : Number(v.trim()); return Number.isFinite(x) ? x : 0; };
@@ -62,13 +67,27 @@ function segInfo(e: DxfRaw, a: Record<string, string>, k = 1): SegInfo | string 
 }
 export const RESTORE_KEPT = '配管に戻せず線のまま残した管';
 
+/** ダクトのおまけ情報を読む（中心の線の位置・大きさ・系統・高さ）。戻せない時は null。k：平面の座標の mm への倍率 */
+type DuctInfo = Omit<DuctSegment, 'id' | 'sheetId' | 'layerId' | 'runId'> & { oldId: string; run: string };
+function ductInfo(a: Record<string, string>, k = 1): DuctInfo | null {
+  const num = (key: string) => { const v = Number(a[key]); return a[key] !== undefined && a[key] !== '' && Number.isFinite(v) ? v : NaN; };
+  const [w, h, z, x1, y1, x2, y2] = ['w', 'h', 'z', 'x1', 'y1', 'x2', 'y2'].map(num) as [number, number, number, number, number, number, number];
+  const okSize = (v: number) => v >= DUCT_SIZE_MIN && v <= DUCT_SIZE_MAX;
+  if (!a.system || !Object.hasOwn(DUCT_SYSTEMS, a.system) || (a.shape !== 'rect' && a.shape !== 'round')) return null;
+  if (!okSize(w) || !okSize(h) || ![z, x1, y1, x2, y2].every(Number.isFinite)) return null;
+  const start = { x: x1 * k, y: y1 * k, z }, end = { x: x2 * k, y: y2 * k, z };
+  if (Math.hypot(end.x - start.x, end.y - start.y) <= TOL) return null;
+  return { kind: 'duct', system: a.system as DuctSystemKind, shape: a.shape, width: w, height: h, start, end, oldId: a.id ?? '', run: a.run ?? '' };
+}
+
 export function openCadmixDxf(bytes: Uint8Array, fileName: string): { doc: CadmixDocument; report: RestoreReport } {
   // CAD MIX の印のある図形は配管に戻す。ただし管の印なのに戻せない物は、線・円のまま残す（消さない）
   const rd = readDxf(bytes, {}, (e) => {
     const x = xdataOf(e);
     if (!x) return true;
     const a = kv(x);
-    return a.kind === 'segment' && typeof segInfo(e, a) === 'string';
+    // 戻せない管・ダクトは、線のまま残す（消さない）
+    return (a.kind === 'segment' && typeof segInfo(e, a) === 'string') || (a.kind === 'duct' && !ductInfo(a));
   });
   const name = fileName.replace(/\.dxf$/i, '').trim() || '無題の物件';
   const d = new Draft(createDocument(name));
@@ -119,11 +138,24 @@ export function openCadmixDxf(bytes: Uint8Array, fileName: string): { doc: Cadmi
   const sysOf = (kind: string | undefined) => out.systems.find((s) => s.kind === (kind as SystemKind)) ?? null;
   const rawSegs: RawSegment[] = [];
   const fittingsRaw: RawFitting[] = [];
+  const rawDucts: (DuctInfo & { layer: string })[] = [];
+  const rawElbows: { a: string; b: string; at: Vec3; angle: 45 | 90 }[] = [];
   for (const e of rd.entities) {
     const x = xdataOf(e);
     if (!x) continue;
     const a = kv(x);
-    if (a.kind === 'label') continue;
+    if (a.kind === 'label' || a.kind === 'ductline') continue;
+    if (a.kind === 'duct') {
+      const info = ductInfo(a, rd.unitsMm);
+      if (info) rawDucts.push({ ...info, layer: strOf(e, 8) }); else skip('ダクトに戻せず線のまま残したダクト');
+      continue;
+    }
+    if (a.kind === 'ductElbow') {
+      const angle = Number(a.angle), z = Number(a.z ?? 0);
+      if (e.type === 'POINT' && (angle === 45 || angle === 90) && Number.isFinite(z) && a.a && a.b) rawElbows.push({ a: a.a, b: a.b, at: { x: numOf(e, 10) * rd.unitsMm, y: numOf(e, 20) * rd.unitsMm, z }, angle });
+      else skip('読めないダクトのエルボ');
+      continue;
+    }
     if (a.kind === 'segment') {
       const info = segInfo(e, a, rd.unitsMm);
       const sys = typeof info === 'string' ? null : sysOf(info.system);
@@ -140,7 +172,35 @@ export function openCadmixDxf(bytes: Uint8Array, fileName: string): { doc: Cadmi
   }
   const rb = rebuildPipes(d, sheetId, rawSegs, fittingsRaw, SAME_POINT);
   Object.assign(report, { segments: rb.segments, fittings: rb.fittings, links: rb.links, unconnected: rb.unconnected, lostFittings: rb.lostFittings });
-  return { doc: d.done(), report };
+
+  // ダクト：書いたレイヤーに戻す（無ければ系統のレイヤーを作る）。エルボは両側のダクトが戻った時だけ
+  const ducts: Record<string, DuctElement> = {};
+  const newIdOf = new Map<string, string>(), runOf = new Map<string, string>();
+  for (const r of rawDucts) {
+    let layerId = byName.get(r.layer) ?? byName.get(ductLayerName(r.system));
+    if (!layerId) {
+      const def = DUCT_SYSTEMS[r.system];
+      const l: Layer = { id: newId(), name: ductLayerName(r.system), color: def.aci, lineType: def.lineType, visible: true, locked: false };
+      d.addLayer(l); byName.set(l.name, l.id); layerId = l.id;
+    }
+    const runKey = r.run || newId();
+    if (!runOf.has(runKey)) runOf.set(runKey, newId());
+    const { oldId, run: _run, layer: _layer, ...rest } = r;
+    const seg: DuctSegment = { ...rest, id: newId(), sheetId, layerId, runId: runOf.get(runKey)! };
+    ducts[seg.id] = seg;
+    if (oldId) newIdOf.set(oldId, seg.id);
+  }
+  for (const el of rawElbows) {
+    const a = newIdOf.get(el.a), b = newIdOf.get(el.b);
+    const sa = a ? ducts[a] : undefined;
+    if (!a || !b || !sa || sa.kind !== 'duct') { skip('つながるダクトが無いエルボ'); continue; }
+    const id = newId();
+    ducts[id] = { id, kind: 'ductElbow', sheetId, layerId: sa.layerId, system: sa.system, shape: sa.shape, width: sa.width, height: sa.height, runId: sa.runId, at: el.at, angle: el.angle, segIds: [a, b] };
+  }
+  const nd = Object.keys(ducts).length;
+  if (nd) { report.ducts = rawDucts.length; report.ductElbows = nd - rawDucts.length; }
+  const doc = d.done();
+  return { doc: nd ? { ...doc, ducts } : doc, report };
 }
 
 
