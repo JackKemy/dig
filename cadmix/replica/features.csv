@@ -42,7 +42,7 @@ DWGで保存・読み込み,ファイル変換,should,AutoCAD/Rebro/Revit/Tfas,n
 操作モード切替（統合・Jw_cad風・AutoCAD風・Rebro風…）,操作モード,should,なし（CAD MIX独自）,no,v0.1 に4種類あり。中身のデザインは写さない
 キー操作の割り当てをモードで変える,操作モード,should,AutoCAD/Jw_cad,no,
 変更履歴と版の復元,図面管理,should,Linx/Revit,yes,M7：名前をつけて版を残し（図面ごとに30まで、ブラウザの中だけ）、あとで戻せる。戻すのも元に戻す（Ctrl+Z）で取り消せる
-発注用の材料表（数量の手直し）,発注管理,should,Tfas/FILDER,no,
+発注用の材料表（数量の手直し）,発注管理,should,Tfas/FILDER,yes,M8：材料表のタブの「発注用の材料表」で、割り増し（全体・材質ごと）、定尺での本数（VP・HIVP 4m、SGP 5.5m を決まりに、材質ごとに変えられる）、行ごとの手直しの数とメモ。図面からの数も横に残り、図面から消えた行は「図面に無い」と出る。CSV・Excel で保存。元に戻せる
 AIに日本語で頼んで図面を直す（確認してから適用）,AI操作,should,なし（CAD MIX独自）,no,7種どれにもない→最大の違い
 AIで干渉・勾配・材料を自動で再確認,AI操作,should,なし（CAD MIX独自）,no,
 画像を書き出す（PNG・SVG）,成果物出力,should,Jw_cad/AutoCAD,yes,M7：PNG（100〜300dpi、用紙の大きさに合わせる。大きすぎる時は自動で細かさを下げて知らせる）と、M2 からの SVG

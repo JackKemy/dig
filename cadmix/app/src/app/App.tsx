@@ -17,7 +17,7 @@ import { checkCorner, routePipe, setProps, withZ, RouteError, type PropChange, t
 import { computeTakeoff } from '../core/takeoff';
 import { checkConnections } from '../core/check';
 import { findClashes, type Clash } from '../core/clash';
-import { takeoffXlsx } from '../formats/xlsx';
+import { orderXlsx, takeoffXlsx } from '../formats/xlsx';
 import { pickAt, rectSelect, segmentIndex, snapCandidates } from '../core/pick';
 import { changeLayer, drawLayerId, entityBox, setText } from '../core/entities';
 import { addLayer, removeKept, setLayer } from '../core/layers';
@@ -34,7 +34,7 @@ import { importJww } from '../formats/jww-import';
 import { exportJww } from '../formats/jww';
 import { exportIfc } from '../formats/ifc';
 import { exportLosses, type ExportFormat } from '../formats/losses';
-import { takeoffCsv } from '../formats/csv';
+import { orderCsv, takeoffCsv } from '../formats/csv';
 import { drawOverlay, drawStatic, readColors } from '../render/draw';
 import { fitView, screenToWorld, zoomAt, type Bounds, type View } from '../render/view';
 import { parseCoord, parseHeight, snapIntersection, snapPerpendicular, snapPoint, snapToPoints, snapToSegment } from './input';
@@ -46,6 +46,7 @@ import { ImportDialog, LayersPanel, PrintDialog } from './panels';
 import { ClashPanel } from './ClashPanel';
 import { VersionsButton } from './versions-panel';
 import { View3D } from './View3D';
+import { OrderPanel } from './OrderPanel';
 
 const GRID = 50; // スナップの間隔（mm）
 const DEFAULT_AREA: Bounds = { minX: -1000, minY: -1000, maxX: 20000, maxY: 12000 };
@@ -897,6 +898,7 @@ export function App() {
               </>
             ) },
             { id: 'takeoff', title: `材料表（${takeoff.length}）`, content: (
+              <>
               <Panel title="材料表（図面全体）">
                 <Checkbox label="系統ごとに分ける" checked={bySystem} onChange={setBySystem} />
                 <TakeoffTable caption="材料表" rows={takeoffShown} />
@@ -906,6 +908,15 @@ export function App() {
                 </div>
                 <p class="panel-note">直管の長さは管の中心線の長さです（立て管も入ります。継手の差し込み分は引いていません）。Excel には「材料表」と「系統別」の2枚のシートが入ります。</p>
               </Panel>
+              <Panel title="発注用の材料表">
+                <details class="order">
+                  <summary>開く（割り増し・定尺の本数・手直し）</summary>
+                  <OrderPanel doc={doc} onChange={commit}
+                    onCsv={(rows) => download(`${fileBase}_発注用.csv`, orderCsv(rows), 'text/csv')}
+                    onXlsx={() => download(`${fileBase}_発注用.xlsx`, orderXlsx(doc), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')} />
+                </details>
+              </Panel>
+              </>
             ) },
           ]} />
         </aside>

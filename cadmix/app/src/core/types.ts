@@ -56,7 +56,19 @@ export interface CadmixDocument {
   ports: Record<string, Port>;
   /** 相手の CAD 固有の情報（CAD MIX では描かないが、DXF に書き戻すために保管する）。無い図面もある */
   foreign?: ForeignItem[];
+  /** 発注用の材料表の設定と手直し（無い図面もある。中身は core/order.ts） */
+  order?: OrderSettings;
 }
+
+/** 発注用の材料表の設定。割り増しは %、定尺は mm（0 は丸めない）。手直しは材料表の行（品名・管径・材質・単位）ごと */
+export interface OrderSettings {
+  allowance?: number;
+  allowanceByMaterial?: Record<string, number>;
+  stockLength?: Record<string, number>;
+  overrides?: OrderOverride[];
+}
+/** 発注数の手直し。qty は発注の単位（本・m・個）で数える。無ければ図面からの数のまま（メモだけ） */
+export interface OrderOverride { kind: string; size: string; material: string; unit: string; qty?: number; note?: string }
 
 /** DXF の組（グループコードと値）。値は読んだままの文字 */
 export type ForeignCodes = [number, string][];

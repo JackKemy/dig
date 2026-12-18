@@ -27,7 +27,8 @@ async function run<T>(mode: IDBTransactionMode, fn: (meta: IDBObjectStore, texts
       let req: IDBRequest<T> | undefined;
       try { req = fn(tx.objectStore(META), tx.objectStore(TEXTS)); } catch (e) { try { tx.abort(); } catch { /* もう終わっている */ } reject(e); return; }
       tx.oncomplete = () => resolve(req?.result);
-      tx.onerror = () => reject(tx.error);
+      // 失敗した頼みの理由（tx.error はこの時まだ null のことがある）
+      tx.onerror = (ev) => reject((ev.target as IDBRequest | null)?.error ?? tx.error);
       tx.onabort = () => reject(tx.error ?? new DOMException('取り消されました', 'AbortError'));
     });
   } finally { db.close(); }

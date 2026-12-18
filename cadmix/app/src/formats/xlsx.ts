@@ -1,6 +1,8 @@
 // Excel（xlsx）の書き出し。部品を足さずに自作：xlsx は「決まった XML を ZIP に入れた物」。
 // ZIP は圧縮しない形（store）で作る。文字はセルの中に直接書く（inlineStr）。
 import type { CadmixDocument } from '../core/types';
+import { computeOrder } from '../core/order';
+import { ORDER_HEAD, orderCells } from './csv';
 import { computeTakeoff } from '../core/takeoff';
 
 export type XlsxSheet = { name: string; rows: (string | number | null)[][] };
@@ -89,4 +91,9 @@ export function takeoffXlsx(doc: CadmixDocument): Uint8Array<ArrayBuffer> {
     { name: '材料表', rows: [...head, ['品名', '管径', '材質', '数量', '単位'], ...all.map((r) => [r.kind, r.size, r.material, r.qty, r.unit])] },
     { name: '系統別', rows: [...head, ['系統', '品名', '管径', '材質', '数量', '単位'], ...bySys.map((r) => [r.system ?? '', r.kind, r.size, r.material, r.qty, r.unit])] },
   ]);
+}
+
+/** 発注用の材料表の Excel：シート「発注用」 */
+export function orderXlsx(doc: CadmixDocument): Uint8Array<ArrayBuffer> {
+  return buildXlsx([{ name: '発注用', rows: [['物件名', doc.project.name], [], ORDER_HEAD, ...computeOrder(doc).map(orderCells)] }]);
 }
