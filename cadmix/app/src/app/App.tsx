@@ -47,6 +47,8 @@ import { ClashPanel } from './ClashPanel';
 import { VersionsButton } from './versions-panel';
 import { View3D } from './View3D';
 import { OrderPanel } from './OrderPanel';
+import { DiffPanel } from './DiffPanel';
+import { diffDrawings, DIFF_TYPE_NAME, type DrawingDiff } from '../formats/diff';
 import { OP_MODES, commandAction, keyAction, keyHint, keyTable, loadMode, saveMode, type Action, type OpMode } from './modes';
 
 const GRID = 50; // スナップの間隔（mm）
@@ -107,6 +109,9 @@ export function App() {
   const [dlgExport, setDlgExport] = useState(false);
   const [exportFmt, setExportFmt] = useState<ExportFormat>('dxf-r12');
   const [restoreAsk, setRestoreAsk] = useState<{ name: string; bytes: Uint8Array } | null>(null);
+  /** 相手の CAD で直された図面との違い（doc は比べた時の図面） */
+  const [diff, setDiff] = useState<{ file: { name: string; bytes: Uint8Array }; doc: CadmixDocument; result: DrawingDiff } | null>(null);
+  const [diffFocus, setDiffFocus] = useState<number | null>(null);
   const [dlgPrint, setDlgPrint] = useState(false);
   const [printWin, setPrintWin] = useState<Box | null>(null);
   /** 印刷の範囲を作図領域で指定している途中の点（null なら指定していない） */
@@ -199,13 +204,14 @@ export function App() {
       drawOverlay(g, colors, v, {
         pts, cursor: tool === 'select' ? null : cursor, cursorError: routeError,
         rubber: usesRubber(tool, pts.length) && !(tool === 'dim' && dimMode !== 'linear'), ghost, rect: rect ? { a: rect.a, b: rect.b } : printPick?.length && cursor ? { a: printPick[0]!, b: cursor } : null,
+        diff: diff ? { marks: diff.result.marks, focus: diffFocus } : undefined,
       });
     };
     draw();
     const ro = new ResizeObserver(() => draw());
     ro.observe(c);
     return () => ro.disconnect();
-  }, [doc, view, selection, pts, cursor, routeError, ghost, rect, tool, redrawTick, printPick]);
+  }, [doc, view, selection, pts, cursor, routeError, ghost, rect, tool, redrawTick, printPick, diff, diffFocus]);
   useEffect(() => () => clearTimeout(redrawTimer.current), []);
 
   // ---------- 道具の結果を画面に反映 ----------
@@ -684,6 +690,23 @@ export function App() {
     setView({ ...view, ox: c.clientWidth / 2 - k.at.x * view.scale, oy: c.clientHeight / 2 + k.at.y * view.scale });
     setMessage('ぶつかっている2本を選びました');
   };
+  /** 相手の CAD で直された図面と比べる（いまの図面は変えない） */
+  const runDiff = (file: { name: string; bytes: Uint8Array }) => {
+    try {
+      const result = diffDrawings(doc, file);
+      setDiff({ file, doc, result }); setDiffFocus(null);
+      setMessage(result.marks.length ? `「${file.name}」と比べました：違い ${result.marks.length} 件（「確認」タブと画面の印で見られます）` : `「${file.name}」と比べました：違いはありません`);
+    } catch (e) { toast('danger', (e as Error).message); }
+  };
+  /** 違いの項目から図へ：その場所を画面の真ん中に持ってくる（選びはしない） */
+  const showDiff = (i: number) => {
+    const m = diff?.result.marks[i];
+    const c = canvasRef.current;
+    if (!m || !c || !view) return;
+    setMode3d(false); setDiffFocus(i);
+    setView({ ...view, ox: c.clientWidth / 2 - m.at.x * view.scale, oy: c.clientHeight / 2 + m.at.y * view.scale });
+    setMessage(`${DIFF_TYPE_NAME[m.type]}図形の場所に移りました（${m.label}）`);
+  };
   const sysLayerIds = new Set(doc.systems.map((s) => s.layerId));
   const drawLayerOptions = doc.layers.filter((l) => !sysLayerIds.has(l.id) && (!l.locked || l.id === layerId)).map((l) => ({ value: l.id, label: `${l.name}${l.locked ? '（ロック中）' : ''}` }));
   const propsPanel = () => {
@@ -910,6 +933,10 @@ export function App() {
                 <p class="panel-note">開いた端・管径の食い違い・排水の勾配（無い・緩い・逆）を調べます。図を変えるたびに調べ直します。</p>
               </Panel>
               <ClashPanel doc={doc} clashes={clashes} onShow={showClash} />
+              <DiffPanel diff={diff?.result ?? null} stale={!!diff && diff.doc !== doc} focus={diffFocus}
+                onFile={(name, bytes) => runDiff({ name, bytes })} onShow={showDiff}
+                onRecompare={() => diff && runDiff(diff.file)}
+                onClear={() => { setDiff(null); setDiffFocus(null); setMessage('比べるのをやめました（画面の印を消しました）'); }} />
               </>
             ) },
             { id: 'takeoff', title: `材料表（${takeoff.length}）`, content: (

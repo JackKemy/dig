@@ -48,7 +48,7 @@ AIで干渉・勾配・材料を自動で再確認,AI操作,should,なし（CAD 
 画像を書き出す（PNG・SVG）,成果物出力,should,Jw_cad/AutoCAD,yes,M7：PNG（100〜300dpi、用紙の大きさに合わせる。大きすぎる時は自動で細かさを下げて知らせる）と、M2 からの SVG
 JSONで完全に保存・復元,図面管理,should,なし（CAD MIX独自）,yes,M1：.cadmix（中身はJSON）。読み込み時に中身を確認
 PDFの建築図をCADの線に起こす,ファイル変換,should,FILDER/AutoCAD,no,
-相手のCADで直された図面との差分を表示,ファイル変換,should,なし（CAD MIX独自）,no,双方向の帰り道（F06）
+相手のCADで直された図面との差分を表示,ファイル変換,should,なし（CAD MIX独自）,yes,"M8：「確認」タブで JWW・DXF を選ぶと、増えた・消えた・動いた・文字が変わった図形を一覧にし、画面に印（線の形と1文字の札）を付ける。押すとその場所へ。図面全体のずれは引いて比べる。1 mm 未満の動きは無視。いまの図面は変えない"
 複数人で同時に作業,図面管理,could,Linx/Revit,no,
 配管ルートの候補を自動で出す,自動作図,could,Rebro/Tfas（一部）,no,
 器具の自動配置,自動作図,could,FILDER/Tfas（一部）,no,

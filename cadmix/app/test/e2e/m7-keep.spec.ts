@@ -85,7 +85,7 @@ test('長さの単位が mm でない IFC を開くと、壁を保管できな�
 
 test('JWW の点・ソリッドは描かずに保管すると知らせ、JWW で書き出すと戻ると伝える', async ({ page }) => {
   const bytes = buildJww(700, [sen(0, 0, 10, 0), ten(5, 5, false), solid([[0, 0], [1, 0], [1, 1], [0, 1]])], [], { scales: [100] });
-  await page.locator('input[type=file]').setInputFiles({ name: '建築.jww', mimeType: 'application/octet-stream', buffer: Buffer.from(bytes) });
+  await page.getByLabel('下図にする DXF・JWW・PDF ファイル').setInputFiles({ name: '建築.jww', mimeType: 'application/octet-stream', buffer: Buffer.from(bytes) });
   const dlg = page.getByRole('dialog', { name: '下図を読み込む（JWW）' });
   const kept = dlg.getByRole('note', { name: '保管する物' });
   await expect(kept).toContainText('点：1 個');
@@ -103,7 +103,7 @@ test('JWW の点・ソリッドは描かずに保管すると知らせ、JWW で
 test('JWW の画像を保管する時は、縮尺を変えずに書き出した時だけ戻ると伝える', async ({ page }) => {
   const img = new Uint8Array([0x42, 0x4d, 1, 2, 3, 4]);
   const bytes = buildJww(700, [sen(0, 0, 10, 0), moji(10, 10, 3, 0, '^@BM%temp%pic.bmp,100,80')], [], { scales: [100], images: [{ name: 'pic.bmp', data: img }] });
-  await page.locator('input[type=file]').setInputFiles({ name: '画像つき.jww', mimeType: 'application/octet-stream', buffer: Buffer.from(bytes) });
+  await page.getByLabel('下図にする DXF・JWW・PDF ファイル').setInputFiles({ name: '画像つき.jww', mimeType: 'application/octet-stream', buffer: Buffer.from(bytes) });
   const kept = page.getByRole('dialog', { name: '下図を読み込む（JWW）' }).getByRole('note', { name: '保管する物' });
   await expect(kept).toContainText('画像：1 個');
   await expect(kept).toContainText('画像は、縮尺を変えずに JWW で書き出した時だけ戻ります');

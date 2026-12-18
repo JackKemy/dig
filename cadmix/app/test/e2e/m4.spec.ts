@@ -80,7 +80,7 @@ test('5つの形式で書き出せる。形式ごとに欠ける情報が変わ�
 test('CAD MIX が出した DXF を、配管に戻して新しい図面として開く', async ({ page }) => {
   await drawPipes(page);
   const dxf = await exportAs(page, 'dxf-r2018');
-  await page.locator('input[type=file]').setInputFiles({ name: '戻す.dxf', mimeType: 'application/dxf', buffer: dxf.bytes });
+  await page.getByLabel('下図にする DXF・JWW・PDF ファイル').setInputFiles({ name: '戻す.dxf', mimeType: 'application/dxf', buffer: dxf.bytes });
   const ask = page.getByRole('dialog', { name: 'CAD MIX の配管が入った DXF です' });
   await expect(ask).toBeVisible();
   await expect(ask).toContainText('保存していない変更は消えます');
@@ -101,7 +101,7 @@ test('おまけ情報が欠けた管は、線のまま残したと知らせる',
   await drawPipes(page);
   const dxf = await exportAs(page, 'dxf-r12');
   const edited = Buffer.from(dxf.bytes.toString('latin1').replace('size=75A', 'size='), 'latin1');
-  await page.locator('input[type=file]').setInputFiles({ name: '直された.dxf', mimeType: 'application/dxf', buffer: edited });
+  await page.getByLabel('下図にする DXF・JWW・PDF ファイル').setInputFiles({ name: '直された.dxf', mimeType: 'application/dxf', buffer: edited });
   await page.getByRole('dialog', { name: 'CAD MIX の配管が入った DXF です' }).getByRole('button', { name: '配管に戻して新しい図面として開く' }).click();
   await expect(page.getByText('配管に戻して開きました（管 1 本・継手 1 個・つながり 1 か所）')).toBeVisible();
   await expect(page.getByText(/おまけ情報が欠けていて線のまま残した管 1 本/)).toBeVisible();
@@ -110,7 +110,7 @@ test('おまけ情報が欠けた管は、線のまま残したと知らせる',
 test('CAD MIX が出した DXF でも、下図として読み込める', async ({ page }) => {
   await drawPipes(page);
   const dxf = await exportAs(page, 'dxf-r12');
-  await page.locator('input[type=file]').setInputFiles({ name: '戻す.dxf', mimeType: 'application/dxf', buffer: dxf.bytes });
+  await page.getByLabel('下図にする DXF・JWW・PDF ファイル').setInputFiles({ name: '戻す.dxf', mimeType: 'application/dxf', buffer: dxf.bytes });
   await page.getByRole('dialog', { name: 'CAD MIX の配管が入った DXF です' }).getByRole('button', { name: '下図にする' }).click();
   const dlg = page.getByRole('dialog', { name: '下図を読み込む（DXF）' });
   await expect(dlg).toContainText('文字コード：Shift_JIS');
@@ -122,7 +122,7 @@ test('JWW を下図として読み込む', async ({ page }) => {
   await enter(page, '0,0', '@3000,0', '@0,2000');
   await cmd(page).press('Enter');
   const jww = await exportAs(page, 'jww');
-  await page.locator('input[type=file]').setInputFiles({ name: '建築.jww', mimeType: 'application/octet-stream', buffer: jww.bytes });
+  await page.getByLabel('下図にする DXF・JWW・PDF ファイル').setInputFiles({ name: '建築.jww', mimeType: 'application/octet-stream', buffer: jww.bytes });
   const dlg = page.getByRole('dialog', { name: '下図を読み込む（JWW）' });
   await expect(dlg).toBeVisible();
   await expect(dlg).toContainText('JWW 7.00');
@@ -134,6 +134,6 @@ test('JWW を下図として読み込む', async ({ page }) => {
 });
 
 test('JWW でないファイルは、理由を出す', async ({ page }) => {
-  await page.locator('input[type=file]').setInputFiles({ name: 'x.jww', mimeType: 'application/octet-stream', buffer: Buffer.from('hello world, not jww') });
+  await page.getByLabel('下図にする DXF・JWW・PDF ファイル').setInputFiles({ name: 'x.jww', mimeType: 'application/octet-stream', buffer: Buffer.from('hello world, not jww') });
   await expect(page.getByRole('alert').filter({ hasText: 'JWW ファイルではありません' })).toBeVisible();
 });

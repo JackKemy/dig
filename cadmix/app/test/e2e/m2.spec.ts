@@ -91,7 +91,7 @@ test('何も選ばずに移動を押すと、理由を出す', async ({ page }) 
 });
 
 test('建築図の DXF を下図として読み込む（UTF-8・ブロック付き）', async ({ page }) => {
-  await page.locator('input[type=file]').setInputFiles(join(here, '..', 'fixtures', 'arch-r2018-mm.dxf'));
+  await page.getByLabel('下図にする DXF・JWW・PDF ファイル').setInputFiles(join(here, '..', 'fixtures', 'arch-r2018-mm.dxf'));
   const dlg = page.getByRole('dialog', { name: '下図を読み込む（DXF）' });
   await expect(dlg).toBeVisible();
   await expect(dlg).toContainText('文字コード：UTF-8');
@@ -119,7 +119,7 @@ test('建築図の DXF を下図として読み込む（UTF-8・ブロック付�
 });
 
 test('Shift_JIS の古い DXF も文字化けせずに読める', async ({ page }) => {
-  await page.locator('input[type=file]').setInputFiles(join(here, '..', 'fixtures', 'arch-r12-sjis.dxf'));
+  await page.getByLabel('下図にする DXF・JWW・PDF ファイル').setInputFiles(join(here, '..', 'fixtures', 'arch-r12-sjis.dxf'));
   const dlg = page.getByRole('dialog', { name: '下図を読み込む（DXF）' });
   await expect(dlg).toContainText('文字コード：Shift_JIS');
   await dlg.getByRole('button', { name: '読み込む' }).click();
@@ -170,7 +170,7 @@ test('自動保存：ページを開き直すと「前回の続き」から戻�
 });
 
 test('M2 の画面の見本（線・円・文字・寸法・配管）', async ({ page }) => {
-  await page.locator('input[type=file]').setInputFiles(join(here, '..', 'fixtures', 'arch-r2018-mm.dxf'));
+  await page.getByLabel('下図にする DXF・JWW・PDF ファイル').setInputFiles(join(here, '..', 'fixtures', 'arch-r2018-mm.dxf'));
   await page.getByRole('dialog', { name: '下図を読み込む（DXF）' }).getByRole('button', { name: '読み込む' }).click();
   await key(page, 'p');
   await enter(page, '500,5000', '@4000,0', '@0,-3000');
