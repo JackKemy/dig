@@ -5,8 +5,10 @@
 // - 継手：Pset_CADMIX の FittingType。無ければ種類（BEND・JUNCTION・TRANSITION）と、つながる管の角度から決める。
 // - つながりは、管の端と継手の位置（1mm 以内）から CAD MIX の決まりで作り直す（DXF から戻す時と同じ関数）。
 //   継手の近くの管の端は升目（1mm）で探す（管 1 万本でも速く開くため）。
+// - 壁・梁・柱・床は、保管する時に形の点を集めて、その物の置き場所の向きの箱（囲み）を足す（干渉チェックと画面に描くため）。
 // - 型の参照（IfcRelDefinesByType）が無い番号を指している時は、型なしで読んで数を知らせる。
-import type { CadmixDocument, FittingType, SystemKind, Vec3 } from '../core/types';
+import type { CadmixDocument, FittingType, IfcBox, SystemKind, Vec3 } from '../core/types';
+import { BUILDING_TYPES } from '../core/building';
 import { createDocument } from '../core/doc';
 import { Draft } from '../core/draft';
 import { MATERIALS, OD_MM, SIZES, SYSTEM_DEFS } from '../core/catalog';
@@ -354,6 +356,108 @@ export function openIfc(bytes: Uint8Array, fileName: string): { doc: CadmixDocum
     return out.filter((x) => Math.hypot(x.b.x - x.a.x, x.b.y - x.a.y, x.b.z - x.a.z) > 1e-6 && x.r > 0);
   };
 
+  // ---- 壁・梁・柱・床の囲み（その物の置き場所の向きで、形の点の一番小さい〜大きい範囲） ----
+  const rect = (w: number, h: number): Vec3[] => [{ x: -w / 2, y: -h / 2, z: 0 }, { x: w / 2, y: -h / 2, z: 0 }, { x: w / 2, y: h / 2, z: 0 }, { x: -w / 2, y: h / 2, z: 0 }];
+  /** 曲線の点（円は囲む四角の角、円弧は元の円の囲み） */
+  const curvePts = (c: StepEntity | undefined, depth = 0): Vec3[] => {
+    if (!c || depth > 8) return [];
+    if (c.type === 'IFCPOLYLINE' || c.type === 'IFCINDEXEDPOLYCURVE') return curvePieces(c).flat();
+    if (c.type === 'IFCCOMPOSITECURVE') return refs(c.args[0]).flatMap((sg) => curvePts(ent(m.get(sg)?.args[2]), depth + 1));
+    if (c.type === 'IFCTRIMMEDCURVE') return curvePts(ent(c.args[0]), depth + 1);
+    if (c.type === 'IFCCIRCLE') { const f = axis(c.args[0]); return rect(2 * num(c.args[1]) * k, 2 * num(c.args[1]) * k).map((p) => at(f, p)); }
+    return [];
+  };
+  /** 断面の点（断面の置き場所をかけた、押し出しの座標）。H 形・L 形などは囲む四角（中心が置き場所） */
+  const profilePts = (prof: StepEntity | undefined, depth = 0): Vec3[] => {
+    if (!prof || depth > 8) return [];
+    const local = (ps: Vec3[]) => { const f = axis(prof.args[2]); return ps.map((p) => at(f, p)); };
+    switch (prof.type) {
+      case 'IFCRECTANGLEPROFILEDEF': case 'IFCRECTANGLEHOLLOWPROFILEDEF': case 'IFCROUNDEDRECTANGLEPROFILEDEF':
+      case 'IFCISHAPEPROFILEDEF': case 'IFCASYMMETRICISHAPEPROFILEDEF':
+        return local(rect(num(prof.args[3]) * k, num(prof.args[4]) * k));
+      case 'IFCCIRCLEPROFILEDEF': case 'IFCCIRCLEHOLLOWPROFILEDEF': { const r = num(prof.args[3]) * k; return local(rect(2 * r, 2 * r)); }
+      case 'IFCELLIPSEPROFILEDEF': return local(rect(2 * num(prof.args[3]) * k, 2 * num(prof.args[4]) * k));
+      case 'IFCLSHAPEPROFILEDEF': case 'IFCUSHAPEPROFILEDEF': case 'IFCTSHAPEPROFILEDEF': case 'IFCCSHAPEPROFILEDEF': case 'IFCZSHAPEPROFILEDEF': {
+        const d = num(prof.args[3]) * k;
+        return local(rect(num(prof.args[4], d / k) * k, d));
+      }
+      case 'IFCARBITRARYCLOSEDPROFILEDEF': case 'IFCARBITRARYPROFILEDEFWITHVOIDS': return curvePts(ent(prof.args[2]));
+      case 'IFCDERIVEDPROFILEDEF': return profilePts(ent(prof.args[2]), depth + 1);
+      default: return [];
+    }
+  };
+  const deepRefs = (v: StepValue | undefined, out: number[]) => {
+    if (Array.isArray(v)) for (const x of v) deepRefs(x, out);
+    else if (v && typeof v === 'object') { if ('ref' in v) out.push(v.ref); else if ('type' in v) deepRefs(v.value, out); }
+  };
+  /** 形の中の点（f の座標で）。押し出し・写した物・切り取り・箱・面の集まり */
+  const solidPts = (item: StepEntity | undefined, f: Frame, out: Vec3[], depth = 0) => {
+    if (!item || depth > 16) return;
+    switch (item.type) {
+      case 'IFCEXTRUDEDAREASOLID': case 'IFCEXTRUDEDAREASOLIDTAPERED': {
+        const pos = compose(f, axis(item.args[1]));
+        const v = mul(direction(item.args[2]) ?? ID.z, num(item.args[3]) * k);
+        for (const p of profilePts(ent(item.args[0]))) out.push(at(pos, p), at(pos, add(p, v)));
+        return;
+      }
+      case 'IFCMAPPEDITEM': {
+        const src = ent(item.args[0]);
+        const g = compose(compose(f, operator(item.args[1])), axis(src?.args[0]));
+        for (const x of refs(ent(src?.args[1])?.args[3])) solidPts(m.get(x), g, out, depth + 1);
+        return;
+      }
+      case 'IFCBOOLEANRESULT': case 'IFCBOOLEANCLIPPINGRESULT': solidPts(ent(item.args[1]), f, out, depth + 1); return;
+      case 'IFCCSGSOLID': solidPts(ent(item.args[0]), f, out, depth + 1); return;
+      case 'IFCBOUNDINGBOX': case 'IFCBLOCK': {
+        const box = item.type === 'IFCBLOCK';
+        const g = box ? compose(f, axis(item.args[0])) : { ...f, o: at(f, point(item.args[0])) };
+        const [dx, dy, dz] = [1, 2, 3].map((i) => num(item.args[i]) * k) as [number, number, number];
+        for (let i = 0; i < 8; i++) out.push(at(g, { x: i & 1 ? dx : 0, y: i & 2 ? dy : 0, z: i & 4 ? dz : 0 }));
+        return;
+      }
+      case 'IFCFACETEDBREP': case 'IFCFACETEDBREPWITHVOIDS': case 'IFCADVANCEDBREP': case 'IFCPOLYGONALFACESET': case 'IFCTRIANGULATEDFACESET':
+      case 'IFCSHELLBASEDSURFACEMODEL': case 'IFCFACEBASEDSURFACEMODEL': {
+        // たどれる点を全部集める（面の集まりの点は、その物の形の座標そのもの）
+        const seen = new Set<number>();
+        const stack: number[] = [];
+        deepRefs(item.args, stack);
+        while (stack.length && seen.size < 500_000) {
+          const id = stack.pop()!;
+          if (seen.has(id)) continue;
+          seen.add(id);
+          const e = m.get(id);
+          if (!e) continue;
+          if (e.type === 'IFCCARTESIANPOINT') out.push(at(f, point({ ref: id })));
+          else if (e.type === 'IFCCARTESIANPOINTLIST3D') {
+            for (const xs of Array.isArray(e.args[0]) ? e.args[0] : []) {
+              const v = Array.isArray(xs) ? xs.map((x) => num(x) * k) : [];
+              out.push(at(f, { x: v[0] ?? 0, y: v[1] ?? 0, z: v[2] ?? 0 }));
+            }
+          } else deepRefs(e.args, stack);
+        }
+        return;
+      }
+      default:
+    }
+  };
+  /** 壁・梁・柱・床の名前と囲み（形が読めない時は名前だけ） */
+  const productGeom = (id: number): { box?: IfcBox; name?: string } => {
+    const e = m.get(id);
+    if (!e || !BUILDING_TYPES[e.type]) return {};
+    const nm = strv(e.args[2]).trim();
+    const name = nm ? { name: nm } : {};
+    const pts: Vec3[] = [];
+    for (const rep of refs(ent(e.args[6])?.args[2])) {
+      const r = m.get(rep);
+      if (r?.type === 'IFCSHAPEREPRESENTATION') for (const it of refs(r.args[3])) solidPts(m.get(it), ID, pts);
+    }
+    const ok = pts.filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z));
+    if (!ok.length) return name;
+    const lo = (key: 'x' | 'y' | 'z') => Math.min(...ok.map((p) => p[key])), hi = (key: 'x' | 'y' | 'z') => Math.max(...ok.map((p) => p[key]));
+    const f = placement(e.args[5]);
+    return { box: { o: tidy(f.o), x: f.x, y: f.y, z: f.z, min: tidy({ x: lo('x'), y: lo('y'), z: lo('z') }), max: tidy({ x: hi('x'), y: hi('y'), z: hi('z') }) }, ...name };
+  };
+
   // ---- 関係（属性・型・系統・材料） ----
   const psetsOf = new Map<number, number[]>(), typeOf = new Map<number, number>(), groupOf = new Map<number, number>(), matOf = new Map<number, number>();
   const push = (map: Map<number, number[]>, key: number, v: number) => map.set(key, [...(map.get(key) ?? []), v]);
@@ -417,10 +521,11 @@ export function openIfc(bytes: Uint8Array, fileName: string): { doc: CadmixDocum
   const typeName = (id: number) => { const t = typeOf.get(id); return t ? m.get(t)?.type ?? '' : ''; };
   const isPipeType = (id: number) => !NOT_PIPE_TYPES.has(typeName(id));
   const used = new Set<number>(); // 配管・継手にした物
+  const countedAs = new Map<number, string>(); // 「入れなかった物」にもう数えた物と、その数え方の名前（保管したら数から引く）
   for (const [id, e] of m) {
-    if (OTHER_MEP.has(e.type)) { skip(e.type); continue; }
+    if (OTHER_MEP.has(e.type)) { skip(e.type); countedAs.set(id, e.type); continue; }
     if (!SEG_TYPES.has(e.type) && !FIT_TYPES.has(e.type)) continue;
-    if (!isPipeType(id)) { skip(typeName(id).replace(/TYPE$/, '')); continue; }
+    if (!isPipeType(id)) { const key = typeName(id).replace(/TYPE$/, ''); skip(key); countedAs.set(id, key); continue; }
     const props = propsOf(id);
     const cad = props.get('Pset_CADMIX');
     const rods = productRods(e);
@@ -484,7 +589,7 @@ export function openIfc(bytes: Uint8Array, fileName: string): { doc: CadmixDocum
   }
 
   const rb = rebuildPipes(d, sheetId, segs, fits, SAME);
-  keepIfcProducts(d, text, m, { schema, used, lengthMm: k, countedByType: (t) => OTHER_MEP.has(t), report, frameOf: (id) => placement({ ref: id }) });
+  keepIfcProducts(d, text, m, { schema, used, lengthMm: k, countedAs: (id) => countedAs.get(id), report, frameOf: (id) => placement({ ref: id }), geomOf: productGeom });
   Object.assign(report, { segments: rb.segments, fittings: rb.fittings, links: rb.links, unconnected: rb.unconnected, lostFittings: rb.lostFittings });
   return { doc: d.done(), report };
 }

@@ -142,12 +142,14 @@ const ANGLE_VALUE = /^IFC(?:REVOLVEDAREASOLID|REVOLVEDAREASOLIDTAPERED)\(|IFC(?:
 
 /**
  * 配管にしなかった物を保管する。used：配管・継手にした物の #番号。lengthMm：長さの単位の mm への倍率。
- * countedByType：開く時にもう「種類ごと」に数えた物（ダクトなど）。保管した分を数から引く
+ * countedAs：開く時にもう「入れなかった物」に数えた物（ダクトなど）の、数え方の名前。保管した分をその数から引く
  */
 export function keepIfcProducts(d: Draft, text: string, m: Map<number, StepEntity>, o: {
-  schema: string; used: Set<number>; lengthMm: number; countedByType: (type: string) => boolean; report: IfcKeepReport;
+  schema: string; used: Set<number>; lengthMm: number; countedAs: (id: number) => string | undefined; report: IfcKeepReport;
   /** 置き場所（IfcLocalPlacement）の、入れ子を全部かけた実寸の向きと原点 */
   frameOf: (placementId: number) => Frame;
+  /** 壁・梁・柱・床の形の囲みと名前（無い物は空） */
+  geomOf?: (id: number) => Pick<IfcKept, 'box' | 'name'>;
 }): void {
   const refList = (v: StepValue | undefined, out: number[] = []): number[] => {
     if (Array.isArray(v)) for (const x of v) refList(x, out);
@@ -166,7 +168,7 @@ export function keepIfcProducts(d: Draft, text: string, m: Map<number, StepEntit
   }
   if (!candidates.size) return;
   const { kept, skipped } = o.report;
-  const refuse = (type: string) => { if (!o.countedByType(type)) skipped[type] = (skipped[type] ?? 0) + 1; };
+  const refuse = (id: number) => { if (o.countedAs(id) === undefined) { const t = m.get(id)!.type; skipped[t] = (skipped[t] ?? 0) + 1; } };
 
   // 長さが mm でない時は、位置がずれるので保管しない。角度がラジアンでない時は、角度の値を持つ物だけ保管しない（下で見る）
   const project = [...m.values()].find((e) => e.type === 'IFCPROJECT');
@@ -177,7 +179,7 @@ export function keepIfcProducts(d: Draft, text: string, m: Map<number, StepEntit
     if (!e || !isAngle) return true;
     return e.type === 'IFCSIUNIT' && (e.args[3] as { enum?: string } | null)?.enum === 'RADIAN';
   });
-  if (o.lengthMm !== 1) { for (const id of candidates) refuse(m.get(id)!.type); o.report.notKept.units += candidates.size; return; }
+  if (o.lengthMm !== 1) { for (const id of candidates) refuse(id); o.report.notKept.units += candidates.size; return; }
 
   // 逆向きの関係の索引
   const relatedRels = new Map<number, number[]>(), relatingRels = new Map<number, number[]>(), styled = new Map<number, number[]>();
@@ -247,8 +249,8 @@ export function keepIfcProducts(d: Draft, text: string, m: Map<number, StepEntit
     for (const r of relatingRels.get(root) ?? []) walk(r);
     // 色：形のどれかを指す IfcStyledItem
     if (!bad) for (const id of [...set]) for (const s of styled.get(id) ?? []) walk(s);
-    if (bad) { refuse(rootType); continue; }
-    if (!angleOk && [...set].some((id) => ANGLE_VALUE.test(bodies.get(id)!))) { refuse(rootType); o.report.notKept.angles++; continue; }
+    if (bad) { refuse(root); continue; }
+    if (!angleOk && [...set].some((id) => ANGLE_VALUE.test(bodies.get(id)!))) { refuse(root); o.report.notKept.angles++; continue; }
     const lines: string[] = [];
     for (const id of [...set].sort((a, b) => a - b)) {
       const e = m.get(id)!;
@@ -263,11 +265,12 @@ export function keepIfcProducts(d: Draft, text: string, m: Map<number, StepEntit
       lines.push(`#${id}=${body};`);
     }
     const step = lines.join('\n');
-    if (total + step.length > MAX_KEEP_CHARS) { refuse(rootType); continue; }
+    if (total + step.length > MAX_KEEP_CHARS) { refuse(root); continue; }
     total += step.length;
-    items.push({ source: 'ifc', kind: 'product', type: rootType, layerId: layerFor(rootType), schema: o.schema, file, root, step });
+    items.push({ source: 'ifc', kind: 'product', type: rootType, layerId: layerFor(rootType), schema: o.schema, file, root, step, ...o.geomOf?.(root) });
     kept[rootType] = (kept[rootType] ?? 0) + 1;
-    if (o.countedByType(rootType) && skipped[rootType]) { if (--skipped[rootType] <= 0) delete skipped[rootType]; }
+    const key = o.countedAs(root);
+    if (key !== undefined && skipped[key]) { if (--skipped[key] <= 0) delete skipped[key]; }
   }
   d.addForeign(items);
 }
@@ -298,7 +301,10 @@ export function writeKeptIfc(foreign: ForeignItem[] | undefined, schema: string,
     const bodies = new Map<number, string>();
     const related = new Map<number, Set<number>>();
     const roots: { id: number; type: string }[] = [];
+    const seenRoots = new Set<number>();
     for (const f of group) {
+      if (seenRoots.has(f.root)) continue; // 同じファイルの同じ物は1回だけ書く（.cadmix を手で書きかえた時など）
+      seenRoots.add(f.root);
       const own = stepBodies(f.step);
       // 中身の欠けた物（手で書きかえた .cadmix など）は書かない
       if (!own.has(f.root) || [...own.values()].some((b) => !NO_DESCEND.has(topArgs(b).type) && refsOf(b).some((r) => !own.has(r)))) continue;

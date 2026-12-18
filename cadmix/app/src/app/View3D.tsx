@@ -16,7 +16,7 @@ export function View3D({ doc, selection, fitRequest }: { doc: CadmixDocument; se
   const ref = useRef<HTMLCanvasElement>(null);
   const scene = useMemo(() => buildScene(doc), [doc]);
   const bounds = useMemo(() => sceneBounds(scene) ?? EMPTY_BOUNDS, [scene]);
-  const empty = !scene.pipes.length && !scene.fittings.length && !scene.ducts.length && !scene.flat.length && !scene.underlay.length;
+  const empty = !scene.pipes.length && !scene.fittings.length && !scene.ducts.length && !scene.buildings.length && !scene.flat.length && !scene.underlay.length;
   const [cam, setCam] = useState<Camera3D>(() => fitCamera(bounds, { w: 1, h: 1 }));
   const [dragging, setDragging] = useState(false);
   const drag = useRef<{ x: number; y: number; id: number } | null>(null);

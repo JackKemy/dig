@@ -36,6 +36,7 @@ export function drawScene3D(g: CanvasRenderingContext2D, vp: Viewport, c: Canvas
   const items = projectScene(scene, cam, vp);
   const labels: { x: number; y: number; ang: number; off: number; text: string; color: string }[] = [];
   for (const it of items) {
+    if (it.type === 'building') { drawBuilding3D(g, c, it.box); continue; }
     if (it.type === 'duct') { drawDuct3D(g, c, it, selection.has(it.id), labels); continue; }
     const color = selection.has(it.id) ? c.select : c.sys[it.kind];
     if (it.type === 'fitting') {
@@ -102,6 +103,17 @@ export function drawScene3D(g: CanvasRenderingContext2D, vp: Viewport, c: Canvas
 
 /** 箱の6つの面（角の番号。ductCorners の順） */
 const BOX_FACES = [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+
+/** 建築の物：下図の色のごく薄い箱と縁の線（管・ダクトが隠れないように） */
+function drawBuilding3D(g: CanvasRenderingContext2D, c: CanvasColors, b: Float64Array) {
+  g.fillStyle = c.underlay; g.strokeStyle = c.underlay;
+  const path = (f: number[]) => { g.beginPath(); f.forEach((k, i) => { if (i) g.lineTo(b[k * 2]!, b[k * 2 + 1]!); else g.moveTo(b[k * 2]!, b[k * 2 + 1]!); }); g.closePath(); };
+  g.globalAlpha = 0.06;
+  for (const f of BOX_FACES) { path(f); g.fill(); }
+  g.globalAlpha = 0.6; g.lineWidth = 1;
+  for (const f of BOX_FACES) { path(f); g.stroke(); }
+  g.globalAlpha = 1;
+}
 
 /** ダクト：角は薄く塗った箱と縁の線、丸は帯。色は線の色（管の系統の色と分ける） */
 function drawDuct3D(g: CanvasRenderingContext2D, c: CanvasColors, it: Extract<Projected3D, { type: 'duct' }>, sel: boolean,
