@@ -75,8 +75,12 @@ function ductInfo(a: Record<string, string>, k = 1): DuctInfo | null {
   const okSize = (v: number) => v >= DUCT_SIZE_MIN && v <= DUCT_SIZE_MAX;
   if (!a.system || !Object.hasOwn(DUCT_SYSTEMS, a.system) || (a.shape !== 'rect' && a.shape !== 'round')) return null;
   if (!okSize(w) || !okSize(h) || ![z, x1, y1, x2, y2].every(Number.isFinite)) return null;
-  const start = { x: x1 * k, y: y1 * k, z }, end = { x: x2 * k, y: y2 * k, z };
-  if (Math.hypot(end.x - start.x, end.y - start.y) <= TOL) return null;
+  // z2：立てダクトの終わりの高さ（無ければ横のダクトで z と同じ）
+  const z2 = a.z2 === undefined ? z : num('z2');
+  if (!Number.isFinite(z2)) return null;
+  const start = { x: x1 * k, y: y1 * k, z }, end = { x: x2 * k, y: y2 * k, z: z2 };
+  const plan = Math.hypot(end.x - start.x, end.y - start.y), rise = Math.abs(z2 - z);
+  if ((plan <= TOL && rise <= TOL) || (plan > TOL && rise > TOL)) return null; // 長さ0・斜めは戻さない
   return { kind: 'duct', system: a.system as DuctSystemKind, shape: a.shape, width: w, height: h, start, end, oldId: a.id ?? '', run: a.run ?? '' };
 }
 

@@ -27,7 +27,8 @@ const OD_FALLBACK = 50;
 export type Pipe3D = { id: string; kind: SystemKind; a: Vec3; b: Vec3; od: number; label: string };
 export type Fitting3D = { id: string; kind: SystemKind; at: Vec3; od: number };
 /** ダクト：a・b は中心の線、w は幅（丸は直径）、h は高さ */
-export type Duct3D = { id: string; shape: DuctShape; a: Vec3; b: Vec3; w: number; h: number; label: string };
+/** wd・hd：断面の幅と高さの向き（長さ1）。無い時は、横のダクトとして平面の向きから決める */
+export type Duct3D = { id: string; shape: DuctShape; a: Vec3; b: Vec3; w: number; h: number; label: string; wd?: Vec3; hd?: Vec3 };
 /** flat・underlay は床（Z=0）の線分。4 つずつ x1,y1,x2,y2 */
 /** 建築の物（IFC から保管した壁・梁・柱・床）：箱の8つの角（ダクトの箱と同じ並び） */
 export type Building3D = { id: string; kind: BuildingKind; corners: Vec3[] };
@@ -61,7 +62,7 @@ export function buildScene(doc: CadmixDocument): Scene3D {
   for (const o of ductOutlines(doc)) {
     if (layerById.get(o.layerId)?.visible === false) continue;
     const d = doc.ducts![o.id]!;
-    ducts.push({ id: o.id, shape: d.shape, a: o.start, b: o.end, w: d.width, h: d.height, label: o.label });
+    ducts.push({ id: o.id, shape: d.shape, a: o.start, b: o.end, w: d.width, h: d.height, label: o.label, wd: o.frame.w, hd: o.frame.h });
   }
   // 箱の角を、ダクトの箱と同じ並び（x の小さい側の4つを一回り、大きい側の4つを一回り）にする
   const buildings: Building3D[] = buildingElements(doc).filter((el) => layerById.get(el.layerId)?.visible !== false)
@@ -165,9 +166,11 @@ function clipNear(c: Float64Array, near: number): boolean {
 /** ダクトの箱の8つの角（始まりの側の4つ、終わりの側の4つ。順は 左下・右下・右上・左上） */
 export function ductCorners(d: Duct3D): Vec3[] {
   const dx = d.b.x - d.a.x, dy = d.b.y - d.a.y, L = Math.hypot(dx, dy) || 1;
-  const n = { x: -dy / L, y: dx / L }, hw = d.w / 2, hh = d.h / 2;
+  const w = d.wd ?? { x: -dy / L, y: dx / L, z: 0 }, h = d.hd ?? { x: 0, y: 0, z: 1 }, hw = d.w / 2, hh = d.h / 2;
   const out: Vec3[] = [];
-  for (const p of [d.a, d.b]) for (const [s, t] of [[1, -1], [-1, -1], [-1, 1], [1, 1]] as const) out.push({ x: p.x + n.x * hw * s, y: p.y + n.y * hw * s, z: p.z + hh * t });
+  for (const p of [d.a, d.b]) for (const [s, t] of [[1, -1], [-1, -1], [-1, 1], [1, 1]] as const) {
+    out.push({ x: p.x + w.x * hw * s + h.x * hh * t, y: p.y + w.y * hw * s + h.y * hh * t, z: p.z + w.z * hw * s + h.z * hh * t });
+  }
   return out;
 }
 

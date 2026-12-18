@@ -104,10 +104,9 @@ function emitDrawing(doc: CadmixDocument, k: Sink) {
     if (du.kind !== 'duct') continue;
     const layer = layerName(o.layerId);
     k.line(layer, o.lines[0]![0], o.lines[0]![1]);
-    k.xdata(['kind=duct', `id=${du.id}`, `run=${du.runId}`, `system=${du.system}`, `shape=${du.shape}`, `w=${n(du.width)}`, `h=${n(du.height)}`, `z=${n(du.start.z)}`,
+    k.xdata(['kind=duct', `id=${du.id}`, `run=${du.runId}`, `system=${du.system}`, `shape=${du.shape}`, `w=${n(du.width)}`, `h=${n(du.height)}`, `z=${n(du.start.z)}`, ...(du.end.z !== du.start.z ? [`z2=${n(du.end.z)}`] : []),
       `x1=${n(du.start.x)}`, `y1=${n(du.start.y)}`, `x2=${n(du.end.x)}`, `y2=${n(du.end.y)}`]);
-    k.line(layer, o.lines[1]![0], o.lines[1]![1]);
-    k.xdata(['kind=ductline']);
+    for (const [p, q] of o.lines.slice(1)) { k.line(layer, p, q); k.xdata(['kind=ductline']); }
     k.text(layer, o.at, h, o.label, deg(o.angle), true);
     k.xdata(['kind=label']);
   }
