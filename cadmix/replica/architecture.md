@@ -234,7 +234,8 @@ start-cadmix.bat   オーナーのPCで起動する
 | **M5 往復の試験（ラウンドトリップ）** | 仕様書 3-1 の試験を Jw_cad・AutoCAD（体験版）・Rebro（ビューア）で行い、結果を互換性一覧にする | — | — | 結果の一覧（合格・不合格・理由） |
 | **M6 必須の機能の仕上げ** | 交点・垂線の吸着、円弧・折れ線を描く、角度・半径・直径の寸法、異径エルボ、レイヤーの名前・色・線種、印刷の範囲とまとめて印刷、IFC を開いて配管に戻す、PDF の下図、相手の CAD の情報の保管 | S01, S02, S05, S10, S13 | `draw.arc` `draw.polyline` `dim.angle` `dim.radius` `file.openIfc` `file.importUnderlay(pdf)` | features.csv の must がすべて yes（残り2つは理由つきの partial） |
 | **M7 should の一部（助手5人で手分け）** | 管どうしの干渉チェック、3D 表示、PNG の書き出し、版を残して戻す、IFC・JWW の相手の CAD の情報の保管、M6 の残りの直し | S07, S09, S12 | `check.clash` `view.3d` `export.png` `version.save` `version.restore` | 相手の CAD の情報の保管が DXF・IFC・JWW でそろい、must は残り1つ（AutoCAD・Rebro 本体の確認）だけ |
-| その後（should） | 操作モード切替、ダクト、BE-Bridge、PDF 下図、DWG（費用の許可後）、AIの指示欄 | S07, S14, S16 | `mode.set` ほか | features.csv の should |
+| **M8 should の続き** | 操作モード（標準・Jw_cad 風・AutoCAD 風）、発注用の材料表、相手の CAD で直された図面との違いの表示、ダクト（描く・材料表・書き出し・3D・干渉・印刷） | S02, S06, S07, S09, S10, S11, S12, S13 | `mode.set` `takeoff.order` `check.diff` `duct.route` | should が yes 7・partial 4。建築との干渉は先送り |
+| その後（should） | 建築（梁・壁）との干渉、Rebro 風のモード、BE-Bridge、PDF 下図、DWG（費用の許可後）、AIの指示欄 | S07, S14, S16 | `mode.set` ほか | features.csv の should |
 | その後（could） | 複数人で同時作業、ルート候補の自動作成、音声操作、クラウド保存 | — | — | features.csv の could |
 | 直し | replica-entrepreneur（利用者の声の調査）で見つかった改善 | — | — | — |
 
