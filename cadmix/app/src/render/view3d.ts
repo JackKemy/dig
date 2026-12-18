@@ -4,6 +4,7 @@
 import type { CadmixDocument, DuctShape, SystemKind, Vec3 } from '../core/types';
 import { OD_MM, SYSTEM_DEFS } from '../core/catalog';
 import { ductOutlines } from '../core/duct';
+import { buildingElements, type BuildingKind } from '../core/building';
 import { entitySegments } from '../core/entities';
 import { pipeLabel } from '../core/slope';
 
@@ -28,13 +29,16 @@ export type Fitting3D = { id: string; kind: SystemKind; at: Vec3; od: number };
 /** ダクト：a・b は中心の線、w は幅（丸は直径）、h は高さ */
 export type Duct3D = { id: string; shape: DuctShape; a: Vec3; b: Vec3; w: number; h: number; label: string };
 /** flat・underlay は床（Z=0）の線分。4 つずつ x1,y1,x2,y2 */
-export type Scene3D = { pipes: Pipe3D[]; fittings: Fitting3D[]; ducts: Duct3D[]; flat: Float64Array; underlay: Float64Array };
+/** 建築の物（IFC から保管した壁・梁・柱・床）：箱の8つの角（ダクトの箱と同じ並び） */
+export type Building3D = { id: string; kind: BuildingKind; corners: Vec3[] };
+export type Scene3D = { pipes: Pipe3D[]; fittings: Fitting3D[]; ducts: Duct3D[]; buildings: Building3D[]; flat: Float64Array; underlay: Float64Array };
 
 export type Projected3D =
   | { type: 'pipe'; id: string; kind: SystemKind; label: string; ax: number; ay: number; bx: number; by: number; wa: number; wb: number; depth: number }
   | { type: 'fitting'; id: string; kind: SystemKind; x: number; y: number; r: number; depth: number }
   /** ダクト：角は箱の8つの角（画面の x,y を 16 個。始まりの側の4つ、終わりの側の4つ）、丸は管と同じ帯 */
-  | { type: 'duct'; id: string; label: string; depth: number; box?: Float64Array; band?: { ax: number; ay: number; bx: number; by: number; wa: number; wb: number } };
+  | { type: 'duct'; id: string; label: string; depth: number; box?: Float64Array; band?: { ax: number; ay: number; bx: number; by: number; wa: number; wb: number } }
+  | { type: 'building'; id: string; kind: BuildingKind; depth: number; box: Float64Array };
 
 const isUnderlay = (name: string) => name === '下図' || name.startsWith('下図_'); // draw.ts と同じ決まり
 
@@ -59,6 +63,9 @@ export function buildScene(doc: CadmixDocument): Scene3D {
     const d = doc.ducts![o.id]!;
     ducts.push({ id: o.id, shape: d.shape, a: o.start, b: o.end, w: d.width, h: d.height, label: o.label });
   }
+  // 箱の角を、ダクトの箱と同じ並び（x の小さい側の4つを一回り、大きい側の4つを一回り）にする
+  const buildings: Building3D[] = buildingElements(doc).filter((el) => layerById.get(el.layerId)?.visible !== false)
+    .map((el) => ({ id: el.id, kind: el.kind, corners: [0, 2, 6, 4, 1, 3, 7, 5].map((i) => el.corners[i]!) }));
   const flat: number[] = [], underlay: number[] = [];
   for (const e of Object.values(doc.entities)) {
     if (e.kind === 'text') continue;
@@ -67,7 +74,7 @@ export function buildScene(doc: CadmixDocument): Scene3D {
     const out = isUnderlay(l.name) ? underlay : flat;
     for (const [a, b] of entitySegments(e)) out.push(a.x, a.y, b.x, b.y);
   }
-  return { pipes, fittings, ducts, flat: Float64Array.from(flat), underlay: Float64Array.from(underlay) };
+  return { pipes, fittings, ducts, buildings, flat: Float64Array.from(flat), underlay: Float64Array.from(underlay) };
 }
 
 /** 見せる物すべての囲み（何も無ければ null） */
@@ -81,6 +88,7 @@ export function sceneBounds(s: Scene3D): Bounds3D | null {
   for (const p of s.pipes) { add(p.a.x, p.a.y, p.a.z); add(p.b.x, p.b.y, p.b.z); }
   for (const f of s.fittings) add(f.at.x, f.at.y, f.at.z);
   for (const d of s.ducts) for (const p of ductCorners(d)) add(p.x, p.y, p.z);
+  for (const bl of s.buildings ?? []) for (const p of bl.corners) add(p.x, p.y, p.z);
   for (const arr of [s.flat, s.underlay]) for (let i = 0; i < arr.length; i += 2) add(arr[i]!, arr[i + 1]!, 0);
   return Number.isFinite(b.minX) ? b : null;
 }
@@ -206,6 +214,17 @@ export function projectScene(scene: Scene3D, cam: Camera3D, vp: Viewport): Proje
       box[i * 2] = k.cx + c[0]! * s; box[i * 2 + 1] = k.cz - c[1]! * s; depth += c[2]! / 8;
     });
     if (ok) out.push({ type: 'duct', id: d.id, label: d.label, depth, box });
+  }
+  for (const bl of scene.buildings ?? []) {
+    const box = new Float64Array(16);
+    let depth = 0, ok = true;
+    bl.corners.forEach((p, i) => {
+      toCam(k, p.x, p.y, p.z, c, 0);
+      if (c[2]! < k.near) { ok = false; return; }
+      const s = k.f / c[2]!;
+      box[i * 2] = k.cx + c[0]! * s; box[i * 2 + 1] = k.cz - c[1]! * s; depth += c[2]! / 8;
+    });
+    if (ok) out.push({ type: 'building', id: bl.id, kind: bl.kind, depth, box });
   }
   out.sort((a, b) => b.depth - a.depth);
   return out;

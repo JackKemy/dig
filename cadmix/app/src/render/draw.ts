@@ -11,6 +11,7 @@ import { SYSTEM_STYLE } from '../ui/components/CanvasPreview';
 import { screenToWorld, worldToScreen, type View } from './view';
 import type { DiffMark } from '../formats/diff';
 import { ductOutlines } from '../core/duct';
+import { buildingElements } from '../core/building';
 
 export type CanvasColors = {
   bg: string; grid: string; line: string; underlay: string; select: string; snap: string; preview: string; error: string;
@@ -146,6 +147,9 @@ export function drawStatic(g: CanvasRenderingContext2D, w: number, h: number, c:
   }
   g.lineWidth = 1;
 
+  // 建築の物（IFC から保管した壁・柱・梁）：下図の色で薄く。梁は上にあるので点線。床は全体をおおうので描かない
+  drawBuilding(g, c, doc, v, viewBox, layerById);
+
   const kindOf = (systemId: string) => doc.systems.find((s) => s.id === systemId)!.kind;
   const visible = (systemId: string) => {
     const sys = doc.systems.find((s) => s.id === systemId)!;
@@ -202,6 +206,26 @@ export function drawStatic(g: CanvasRenderingContext2D, w: number, h: number, c:
 
   // ダクト：幅の2本の線（系統は線の種類で分ける）と、真ん中に「SA 400×300」
   if (doc.ducts) drawDucts(g, c, doc, v, selection, layerById);
+}
+
+function drawBuilding(g: CanvasRenderingContext2D, c: CanvasColors, doc: CadmixDocument, v: View, viewBox: Box, layerById: Map<string, CadmixDocument['layers'][number]>) {
+  const list = buildingElements(doc);
+  if (!list.length) return;
+  g.strokeStyle = c.underlay; g.fillStyle = c.underlay; g.lineWidth = 1;
+  for (const dash of [false, true]) {
+    g.setLineDash(dash ? [6, 4] : []);
+    g.beginPath();
+    for (const el of list) {
+      if (el.kind === 'slab' || (el.kind === 'beam') !== dash || layerById.get(el.layerId)?.visible === false) continue;
+      const xs = el.footprint.map((p) => p.x), ys = el.footprint.map((p) => p.y);
+      if (!boxOverlap({ minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) }, viewBox)) continue;
+      el.footprint.forEach((p, i) => { const q = worldToScreen(v, p); if (i) g.lineTo(q.x, q.y); else g.moveTo(q.x, q.y); });
+      g.closePath();
+    }
+    if (!dash) { g.globalAlpha = 0.12; g.fill(); g.globalAlpha = 1; }
+    g.stroke();
+  }
+  g.setLineDash([]);
 }
 
 const DUCT_DASH: Record<string, number[]> = { CONTINUOUS: [], DASHED: [8, 4], DASHDOT: [10, 3, 2, 3], DOT: [2, 3] };

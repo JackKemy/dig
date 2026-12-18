@@ -105,8 +105,16 @@ export type JwwKeptClass = 'CDataTen' | 'CDataSolid' | 'CDataMoji';
  *   座標は用紙の mm なので、読んだ時の縮尺（scale）も持つ。画像なら同梱の画像も持つ
  * レイヤーは名前ではなく id で持つ（名前を変えても切れないように）
  */
+/**
+ * 向きの付いた箱：o（原点）と x・y・z（互いに直角の長さ1の向き）で決まる座標で、min〜max の範囲。
+ * 実寸の点 p は、o + x·u + y·v + z·w（u・v・w は min〜max の中）
+ */
+export interface IfcBox { o: Vec3; x: Vec3; y: Vec3; z: Vec3; min: Vec3; max: Vec3 }
+
 export type ForeignItem =
   | { source: 'dxf'; kind: 'entity'; type: string; layerId: string; codes: ForeignCodes }
   | { source: 'dxf'; kind: 'xdata'; type: string; ownerId: string; codes: ForeignCodes }
-  | { source: 'ifc'; kind: 'product'; type: string; layerId: string; schema: string; file: string; root: number; step: string }
+  | { source: 'ifc'; kind: 'product'; type: string; layerId: string; schema: string; file: string; root: number; step: string;
+      /** 壁・梁・柱・床の形の囲み（開いた時に計算。無い物もある）と、元の名前 */
+      box?: IfcBox; name?: string }
   | { source: 'jww'; kind: 'record'; type: string; layerId: string; cls: JwwKeptClass; attrs: JwwAttrs; scale: number; data: string; images?: { name: string; data: string }[] };

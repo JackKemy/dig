@@ -17,6 +17,7 @@ import { checkCorner, routePipe, setProps, withZ, RouteError, type PropChange, t
 import { computeTakeoff } from '../core/takeoff';
 import { checkConnections } from '../core/check';
 import { findClashes, type Clash } from '../core/clash';
+import { buildingElements, isBuildingId } from '../core/building';
 import { orderXlsx, takeoffXlsx } from '../formats/xlsx';
 import { pickAt, rectSelect, segmentIndex, snapCandidates } from '../core/pick';
 import { changeLayer, drawLayerId, entityBox, setText } from '../core/entities';
@@ -83,6 +84,7 @@ function docBounds(d: CadmixDocument): Bounds | null {
   for (const e of Object.values(d.mep)) for (const p of e.kind === 'segment' ? [e.start, e.end] : [e.at]) add(p.x, p.y);
   for (const e of Object.values(d.entities)) { const b = entityBox(e); add(b.minX, b.minY); add(b.maxX, b.maxY); }
   for (const e of Object.values(d.ducts ?? {})) for (const p of e.kind === 'duct' ? [e.start, e.end] : [e.at]) { add(p.x - e.width / 2, p.y - e.width / 2); add(p.x + e.width / 2, p.y + e.width / 2); }
+  for (const el of buildingElements(d)) if (el.kind !== 'slab') for (const p of el.footprint) add(p.x, p.y);
   return Number.isFinite(minX) ? { minX, minY, maxX, maxY } : null;
 }
 
@@ -408,7 +410,10 @@ export function App() {
       ].filter(Boolean);
       const kept = Object.values(r.kept).reduce((a, b) => a + b, 0);
       const back = r.schema === 'IFC4' ? 'IFC4 で書き出すと戻ります' : r.schema === 'IFC2X3' ? 'IFC2x3 で書き出すと戻ります' : '.cadmix で保存すると残ります';
-      if (kept) toast('success', `配管でない物 ${kept} 個（壁など）は、描かずに保管しました。${back}`);
+      const shown = buildingElements(d).length;
+      if (kept) toast('success', shown
+        ? `配管でない物 ${kept} 個（壁など）を保管しました。壁・梁・柱・床 ${shown} 個は干渉チェックに使い、床のほかは薄く描きます。${back}`
+        : `配管でない物 ${kept} 個（壁など）は、描かずに保管しました。${back}`);
       if (!r.segments) toast('warning', 'この IFC には、読める管がありませんでした');
       else if (parts.length) toast('warning', `一部は元どおりに戻せませんでした（${parts.join('・')}）。「確認」で場所を見られます`);
     } catch (e) { toast('danger', `開けませんでした：${(e as Error).message}`); }
@@ -695,11 +700,12 @@ export function App() {
   const showClash = (k: Clash) => {
     const c = canvasRef.current;
     const has = (id: string) => !!(doc.mep[id] ?? doc.ducts?.[id]);
-    if (!c || !view || !has(k.a) || !has(k.b)) return;
+    const building = isBuildingId(k.b);
+    if (!c || !view || !has(k.a) || (!building && !has(k.b))) return;
     setMode3d(false); setTool('select'); setPts([]);
-    setSelection(new Set([k.a, k.b]));
+    setSelection(new Set(building ? [k.a] : [k.a, k.b]));
     setView({ ...view, ox: c.clientWidth / 2 - k.at.x * view.scale, oy: c.clientHeight / 2 + k.at.y * view.scale });
-    setMessage('ぶつかっている2本を選びました');
+    setMessage(building ? `${doc.ducts?.[k.a] ? 'ダクト' : '管'}を選びました（${k.level === 'sleeve' ? '壁・床を通る所' : '建築の物とぶつかる所'}を真ん中に出しています）` : 'ぶつかっている2本を選びました');
   };
   /** 相手の CAD で直された図面と比べる（いまの図面は変えない） */
   const runDiff = (file: { name: string; bytes: Uint8Array }) => {

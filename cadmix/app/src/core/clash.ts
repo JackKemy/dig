@@ -4,18 +4,22 @@
 // 速さのため、平面を升目に分け、同じ升目に入る（囲みが重なる）管だけを比べる。
 // M8：ダクトも比べる。角ダクトは幅（横）と高さ（上下）の箱とみなし、横と上下の両方で重なる深さの小さい方を「重なり」にする
 // （ダクトは水平に描くので、横の向きと上下の向きに分けて測れば足りる）。同じ道のりのダクトどうしは比べない。
+// M8 B：IFC から保管した建築の物（壁・梁・柱・床の向きの付いた箱）とも比べる。梁・柱は「重なり」「近すぎ」、
+// 壁・床は通る所を「貫通」（スリーブか開口が要る所）として出す（壁・床に沿わせるのはふつうなので「近すぎ」は出さない）。
+// 建築の物は1枚目の図面（IFC を開いた時に管を入れる図面）に置く。建築の物どうしは比べない。
 import type { CadmixDocument, DuctSegment, PipeSegment, Vec3 } from './types';
 import { DUCT_SYSTEMS, OD_MM } from './catalog';
 import { ductSizeText } from './duct';
+import { buildingById, buildingElements, buildingText, type BuildingElement } from './building';
 
 /** 外径どうしのすき間の決まり（mm）。これより狭いと「近すぎ」。保温材の厚み（20〜25 mm）ほどを目安にした */
 export const CLASH_CLEARANCE = 20;
 
 export type Clash = {
   id: string;
-  /** danger：重なっている。warning：重なってはいないが、すき間が決まりより狭い */
-  level: 'danger' | 'warning';
-  /** 2本の管の id。外径の太い方が a（同じなら id の順） */
+  /** danger：重なっている。warning：重なってはいないが、すき間が決まりより狭い。sleeve：壁・床を通る（スリーブか開口が要る） */
+  level: 'danger' | 'warning' | 'sleeve';
+  /** 2本の管の id。外径の太い方が a（同じなら id の順）。建築の物との時は、a が管・ダクト、b が建築の物（bld:…） */
   a: string; b: string;
   /** いちばん近い所（2本の中心線のいちばん近い点の真ん中） */
   at: Vec3;
@@ -95,7 +99,7 @@ const atEnd = (s: PipeSegment, p: V) => {
 /** 比べる物：管（丸）かダクト（角は箱、丸は丸）。hw は横の半分、hh は上下の半分の大きさ */
 type Item = {
   id: string; a: Vec3; b: Vec3; hw: number; hh: number; round: boolean; size: number; system: string;
-  pipe?: PipeSegment; runId?: string;
+  pipe?: PipeSegment; runId?: string; bld?: BuildingElement;
   minX: number; minY: number; minZ: number; maxX: number; maxY: number; maxZ: number;
 };
 
@@ -118,6 +122,16 @@ export function findClashes(doc: CadmixDocument, opts: ClashOptions = {}): Clash
     const od = odOf(e.size);
     push(e.sheetId, { id: e.id, a: e.start, b: e.end, hw: od / 2, hh: od / 2, round: true, size: od, system: e.systemId, pipe: e });
   }
+  const firstSheet = doc.sheets[0]?.id;
+  if (firstSheet) for (const el of buildingElements(doc)) {
+    const m = clearance / 2, xs = el.corners.map((p) => p.x), ys = el.corners.map((p) => p.y), zs = el.corners.map((p) => p.z);
+    const it: Item = {
+      id: el.id, a: el.corners[0]!, b: el.corners[7]!, hw: 0, hh: 0, round: false, size: 0, system: `building:${el.kind}`, bld: el,
+      minX: Math.min(...xs) - m, maxX: Math.max(...xs) + m, minY: Math.min(...ys) - m, maxY: Math.max(...ys) + m, minZ: Math.min(...zs) - m, maxZ: Math.max(...zs) + m,
+    };
+    const list = bySheet.get(firstSheet);
+    if (list) list.push(it); else bySheet.set(firstSheet, [it]);
+  }
   for (const e of Object.values(doc.ducts ?? {})) {
     if (e.kind !== 'duct') continue;
     push(e.sheetId, { id: e.id, a: e.start, b: e.end, hw: e.width / 2, hh: e.height / 2, round: e.shape === 'round', size: Math.max(e.width, e.height), system: `duct:${e.system}`, runId: e.runId });
@@ -126,8 +140,37 @@ export function findClashes(doc: CadmixDocument, opts: ClashOptions = {}): Clash
   const out: Clash[] = [];
   const nb = new Map<string, Set<string>>();
   const near = (id: string) => { let n = nb.get(id); if (!n) nb.set(id, (n = neighbours(doc, id))); return n; };
+  /** 管・ダクトと建築の物：箱の座標に移して、中心の線の上でいちばん深く入る（近い）所を探す */
+  const testBuilding = (P: Item, el: BuildingElement) => {
+    const bx = el.box;
+    const loc = (p: V): V => { const d = sub(p, bx.o); return { x: dot(d, bx.x), y: dot(d, bx.y), z: dot(d, bx.z) }; };
+    const la = loc(P.a), lb = loc(P.b);
+    // 丸は中心の線から半径。角ダクトは、箱の向きごとに、ダクトの幅（横）と高さ（上下）の分だけ箱を広げる
+    const r = P.round ? P.hw : 0;
+    const grow = (u: V) => (P.round ? 0 : P.hw * Math.hypot(u.x, u.y) + P.hh * Math.abs(u.z));
+    const ex = grow(bx.x), ey = grow(bx.y), ez = grow(bx.z);
+    const sd = (t: number) => {
+      const px = la.x + (lb.x - la.x) * t, py = la.y + (lb.y - la.y) * t, pz = la.z + (lb.z - la.z) * t;
+      const qx = Math.max(bx.min.x - ex - px, px - bx.max.x - ex), qy = Math.max(bx.min.y - ey - py, py - bx.max.y - ey), qz = Math.max(bx.min.z - ez - pz, pz - bx.max.z - ez);
+      return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0);
+    };
+    // 箱からの符号付きの距離は、線の上で下に凸なので、3つに分けて狭めていけば一番小さい所に着く
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 60; i++) { const m1 = lo + (hi - lo) / 3, m2 = hi - (hi - lo) / 3; if (sd(m1) <= sd(m2)) hi = m2; else lo = m1; }
+    const t = (lo + hi) / 2, dmin = sd(t), overlap = r - dmin;
+    const wallLike = el.kind === 'wall' || el.kind === 'slab';
+    // 壁・床は、両端が外にあって通り抜ける時だけ「貫通」。端が中にある（横に走って食い込む・中で止まる）時は「重なり」
+    const through = wallLike && r - sd(0) <= 0 && r - sd(1) <= 0;
+    const level = overlap > 0.5 ? (through ? 'sleeve' : 'danger') : !wallLike && overlap > -clearance ? 'warning' : null;
+    if (!level) return;
+    out.push({
+      id: `clash:${P.id}:${el.id}`, level, a: P.id, b: el.id, at: at(P.a, sub(P.b, P.a), t),
+      overlap, distance: dmin, systems: [P.system, `building:${el.kind}`],
+    });
+  };
   const test = (A: Item, B: Item) => {
     if (A.minX > B.maxX || B.minX > A.maxX || A.minY > B.maxY || B.minY > A.maxY || A.minZ > B.maxZ || B.minZ > A.maxZ) return;
+    if (A.bld || B.bld) { if (!(A.bld && B.bld)) testBuilding(A.bld ? B : A, (A.bld ?? B.bld)!); return; }
     if (A.runId && A.runId === B.runId) return; // 同じ道のりのダクトどうし
     const r = segmentDistance(A.a, A.b, B.a, B.b);
     // 別に描いたダクトでも、端と端が付いていれば、続けて描いた（つながっている）とみなす
@@ -186,7 +229,7 @@ export function findClashes(doc: CadmixDocument, opts: ClashOptions = {}): Clash
       }
     }
   }
-  const rank = { danger: 0, warning: 1 };
+  const rank = { danger: 0, warning: 1, sleeve: 2 };
   return out.sort((p, q) => rank[p.level] - rank[q.level] || q.overlap - p.overlap || (p.id < q.id ? -1 : p.id > q.id ? 1 : 0));
 }
 
@@ -195,6 +238,8 @@ const fl = (z: number) => `FL${z >= 0 ? '+' : '−'}${Math.abs(Math.round(z))}`;
 /** 一覧に出す文。例：「排水 75A と 給水 20A が 12 mm 重なっています」 */
 export function clashText(doc: CadmixDocument, c: Clash, opts: { clearance?: number } = {}): { title: string; detail: string } {
   const name = (id: string) => {
+    const bl = buildingById(doc, id);
+    if (bl) return buildingText(bl);
     const du = doc.ducts?.[id] as DuctSegment | undefined;
     if (du) return `ダクト ${DUCT_SYSTEMS[du.system].name} ${ductSizeText(du)}`;
     const s = doc.mep[id] as PipeSegment | undefined;
@@ -202,7 +247,9 @@ export function clashText(doc: CadmixDocument, c: Clash, opts: { clearance?: num
     return `${sys?.name ?? '系統なし'} ${s?.size ?? ''}`.trim();
   };
   const pair = `${name(c.a)} と ${name(c.b)}`;
-  const title = c.level === 'danger'
+  const title = c.level === 'sleeve'
+    ? `${name(c.a)} が ${name(c.b)} を通ります（スリーブか開口が要ります）`
+    : c.level === 'danger'
     ? `${pair} が ${Math.max(1, Math.round(c.overlap))} mm 重なっています`
     : `${pair} のすき間が ${Math.max(0, Math.round(-c.overlap))} mm しかありません（${opts.clearance ?? CLASH_CLEARANCE} mm 以上あけてください）`;
   return { title, detail: `(${Math.round(c.at.x)}, ${Math.round(c.at.y)}) 付近・管の中心 ${fl(c.at.z)}` };

@@ -43,7 +43,7 @@ function addWall(ifc: string): string {
   return ifc.replace(/\nENDSEC;\nEND-ISO-10303-21;/, `\n${lines.join('\n')}\nENDSEC;\nEND-ISO-10303-21;`);
 }
 
-test('IFC を開くと、管でない壁は描かずに保管し、レイヤーの設定と書き出しの一覧で分かる', async ({ page }) => {
+test('IFC を開くと、管でない壁は保管し（M8 から薄く描いて干渉に使う）、レイヤーの設定と書き出しの一覧で分かる', async ({ page }) => {
   await key(page, 'p');
   await enter(page, '0,0', '@3000,0', '');
   await page.getByRole('button', { name: '書き出す（DXF・JWW・IFC）' }).click();
@@ -54,7 +54,7 @@ test('IFC を開くと、管でない壁は描かずに保管し、レイヤー�
   page.once('dialog', (dlg) => void dlg.accept());
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: /^開く/ }).click()]);
   await chooser.setFiles({ name: '建物.ifc', mimeType: 'application/x-step', buffer: Buffer.from(text) });
-  await expect(page.getByText('配管でない物 1 個（壁など）は、描かずに保管しました。IFC4 で書き出すと戻ります')).toBeVisible();
+  await expect(page.getByText('配管でない物 1 個（壁など）を保管しました。壁・梁・柱・床 1 個は干渉チェックに使い、床のほかは薄く描きます。IFC4 で書き出すと戻ります')).toBeVisible();
   await page.getByRole('tab', { name: 'レイヤー' }).click();
   await page.getByRole('button', { name: 'IFC_WALL の設定' }).click();
   const dlg = page.getByRole('dialog', { name: 'レイヤーの設定：IFC_WALL' });

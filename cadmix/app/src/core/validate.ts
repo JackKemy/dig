@@ -93,7 +93,10 @@ function foreignProblems(foreign: unknown, layerIds: Set<string>): string[] {
     } else if (f.source === 'ifc') {
       const ok = f.kind === 'product' && /^IFC[A-Z0-9_]+$/.test(type) && typeof f.layerId === 'string' && typeof f.schema === 'string' && /^IFC[A-Z0-9_]+$/.test(f.schema)
         && typeof f.file === 'string' && isInt(f.root, 1, Number.MAX_SAFE_INTEGER) && typeof f.step === 'string';
-      if (!ok) { out.push(shape); continue; }
+      const v3 = (v: unknown) => !!v && typeof v === 'object' && ['x', 'y', 'z'].every((key) => Number.isFinite((v as Record<string, unknown>)[key]));
+      const box = f.box as Record<string, unknown> | undefined;
+      const okBox = box === undefined || (!!box && typeof box === 'object' && ['o', 'x', 'y', 'z', 'min', 'max'].every((key) => v3(box[key])));
+      if (!ok || !okBox || (f.name !== undefined && typeof f.name !== 'string')) { out.push(shape); continue; }
       if (!new RegExp(`(?:^|[;\\s])#${f.root as number}\\s*=`).test(f.step as string)) out.push(`相手の CAD の情報（${type}）の中身に、元の物（#${f.root as number}）がありません`);
     } else if (f.source === 'jww') {
       const a = f.attrs as Record<string, unknown> | null;
