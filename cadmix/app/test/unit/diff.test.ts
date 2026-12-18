@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CadmixDocument, Entity } from '../../src/core/types';
-import { parseDocument } from '../../src/core/doc';
+import { createDocument, parseDocument } from '../../src/core/doc';
 import { exportJww } from '../../src/formats/jww';
 import { readJww } from '../../src/formats/jww-import';
 import { encodeDxf, exportDxf } from '../../src/formats/dxf';
@@ -116,4 +116,21 @@ describe('M8 違いの表示：diffDrawings', () => {
     expect(() => diffDrawings(doc, { bytes: empty, name: '空.jww' })).toThrow(/図形がありません/);
     expect(() => diffDrawings(doc, { bytes: new Uint8Array([1, 2, 3]), name: 'メモ.txt' })).toThrow(/JWW か DXF/);
   });
+
+  test('大きい図面（線 5 万本）でも止まらず、1 本動かした・1 本消した物だけを見つける', () => {
+    const doc = createDocument('大きい');
+    const sheet = doc.sheets[0]!, layer = doc.layers[0]!;
+    const ents: Record<string, Entity> = {};
+    for (let i = 0; i < 50_000; i++) {
+      const x = (i % 250) * 400, y = Math.floor(i / 250) * 400;
+      ents[`e${i}`] = { id: `e${i}`, kind: 'line', layerId: layer.id, sheetId: sheet.id, a: { x, y }, b: { x: x + 300, y: y + (i % 7) * 10 } } as Entity;
+    }
+    const big = { ...doc, entities: ents };
+    const edited: Record<string, Entity> = { ...ents, e5: { ...ents.e5!, a: { x: 2000, y: 50 } } as Entity };
+    delete edited.e9;
+    const t = Date.now();
+    const d = diffDrawings(big, { bytes: exportJww({ ...big, entities: edited }).bytes, name: '大きい.jww' });
+    expect(d.counts).toEqual({ added: 0, missing: 1, moved: 1, textChanged: 0 });
+    expect(Date.now() - t).toBeLessThan(20_000);
+  }, 60_000);
 });
