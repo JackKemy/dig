@@ -1768,11 +1768,13 @@ test('ノリを呼ぶ：会議室を開いたら1回だけ呼び、来ている�
   assert.equal(call.ownerOpened(), 'called');
   assert.equal(launched, 2);
   assert.equal(createMuseCall({ enabled: false, isPresent: () => false, launch: () => launched++ }).ownerOpened(), 'off');
-  const msg = museCallMessage({ RELAY_URL: 'https://relay.example/_api', MUSE_CALL_ROOM_URL: 'https://pc.example.ts.net' });
+  // 中継所だけを伝える（PCへ直接の入口は書かない）。会議の間は10分ごとに見に来てもらう
+  const msg = museCallMessage({ RELAY_URL: 'https://relay.example/_api', PHONE_HTTPS_ORIGIN: 'https://pc.example.ts.net' });
   assert.match(msg, /ノリへ/);
-  assert.match(msg, /https:\/\/relay\.example（|https:\/\/relay\.example）/);
-  assert.match(msg, /https:\/\/pc\.example\.ts\.net/);
+  assert.match(msg, /https:\/\/relay\.example）/);
+  assert.doesNotMatch(msg, /ts\.net/);
   assert.doesNotMatch(msg, /_api/);
+  assert.match(msg, /10分ごと/);
 });
 
 test('ノリを呼ぶ：オーナーが会議室を開くと呼び、合言葉なしでは呼ばない（設定がoffなら呼ばない）', async () => {
@@ -1800,5 +1802,23 @@ test('ノリを呼ぶ：オーナーが会議室を開くと呼び、合言葉�
       server.closeAllConnections?.();
       server.close();
     }
+  }
+});
+
+test('ノリ本人：中継所から来ている間は、MUSEの席を「ノリ本人」と表示する', async () => {
+  const calls = [];
+  const { server, council } = createApp({
+    env: { COUNCIL_TOKEN: 'admin', COUNCIL_REQUIRE_APPROVAL: 'false' },
+    dataDir: tmpDir(),
+    call: async (id) => { calls.push(id); return { text: 'ok' }; },
+  });
+  try {
+    const museSeat = () => council.publicState().participants.find((p) => p.id === 'muse');
+    council.markPresent('muse');
+    assert.equal(museSeat().transport, 'ノリ本人');
+    assert.equal(museSeat().connected, true);
+    assert.equal(museSeat().model, undefined);
+  } finally {
+    server.close();
   }
 });

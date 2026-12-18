@@ -443,7 +443,11 @@ export function createApp({ env = process.env, dataDir = path.join(ROOT, 'data')
     requireApproval: env.COUNCIL_REQUIRE_APPROVAL !== 'false',
     describe: (id) => {
       const cfg = providerOf(id);
-      const info = { model: cfg?.model, transport: transportOf(cfg), hasReference: references.has(id) };
+      // ノリ本人が中継所から来ている間は、MUSEの席を「ノリ本人」と表示する（モデル名は出さない）
+      const nori = id === 'muse' && councilRef?.isPresent('muse');
+      const info = nori
+        ? { model: undefined, transport: 'ノリ本人', hasReference: references.has(id) }
+        : { model: cfg?.model, transport: transportOf(cfg), hasReference: references.has(id) };
       if (officialVoice[id]) return { ...info, officialVoice: officialVoice[id].label, voiceTag: officialVoice[id].tag };
       return info;
     },

@@ -401,7 +401,7 @@ function appendMessage(m) {
   el.innerHTML = isSystem
     ? `<div class="bubble">${text}${m.artifactId ? ` <button class="art-link" data-art="${escapeHtml(m.artifactId)}">開く</button>` : ''}</div>`
     : `<span class="dot"></span><div class="bubble">
-         <div class="who"><b>${escapeHtml((p?.name || m.speaker) + (m.standin ? '（代役）' : ''))}</b> ${p?.title ? escapeHtml(p.title) : ''} · ${time}</div>
+         <div class="who"><b>${escapeHtml((p?.name || m.speaker) + (m.standin ? '（代役）' : m.speaker === 'muse' && (m.via === 'relay' || m.via === 'bridge') ? '（ノリ本人）' : ''))}</b> ${p?.title ? escapeHtml(p.title) : ''} · ${time}</div>
          <div class="text">${text}</div>
          ${m.artifactId ? `<button class="art-link" data-art="${escapeHtml(m.artifactId)}">成果物を開く</button>` : ''}
        </div>`;

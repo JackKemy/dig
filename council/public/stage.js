@@ -272,7 +272,8 @@ export function createStage(box, { onOpen = () => {} } = {}) {
       }
       const plate = plates[id];
       const standin = p?.transport?.startsWith('代役');
-      plate.textContent = `${p?.name || id}${standin ? '（代役）' : ''}${offline ? '・不在' : ''}${away[id] ? '・調査中' : ''}`;
+      const real = p?.transport === 'ノリ本人';
+      plate.textContent = `${p?.name || id}${standin ? '（代役）' : real ? '（ノリ本人）' : ''}${offline ? '・不在' : ''}${away[id] ? '・調査中' : ''}`;
       plate.classList.toggle('on', id === speaker);
       plate.classList.toggle('off', Boolean(offline));
       plate.classList.toggle('err', Boolean(p?.lastError));
