@@ -30,7 +30,7 @@ IFCを開いて配管として編集を続ける,ファイル変換,must,Rebro/R
 3Dで立体表示・回転,3D CAD,should,Rebro/Linx/Revit/FILDER/Tfas,yes,M7：道具の「3D 表示（V）」で、管・立て管を立体で見られる。ドラッグで回す、ホイールで近づく。V か Esc で平面に戻る（自前の遠近法で、部品を足していない）
 平面から断面図・立面図を自動で作る,2D CAD,should,Rebro/Revit/Linx/FILDER,no,
 干渉チェック（配管・ダクト・梁・壁）,干渉検査,should,Rebro/Revit/Linx/FILDER,partial,M7・M8：管どうし・ダクトどうし・管とダクトの重なりと「近すぎ（すき間 20mm 未満）」を一覧にし、押すとその2本を選んで、その場所を画面の真ん中に出す（四角いダクトは箱として測る）。梁・壁との干渉はまだ（梁・壁の読み込みが先）
-ダクトを描く（角・丸）,空調,should,Rebro/Tfas/Linx/FILDER/Revit,partial,M8：道具の「ダクトを描く（U、AutoCAD 風は DU）」で、角・丸のダクトを給気・還気・排気・外気の系統で描ける。曲がり角に 45°・90° のエルボ、系統ごとのレイヤー、ダクトの材料表（長さ・面積・エルボの数）。DXF・JWW・IFC4・IFC2x3 に書き出し、CAD MIX の DXF からダクトに戻せる。3D 表示・干渉チェック・印刷にも出る。まだ：ダクトの移動・複写・大きさの変更、立てダクト、分岐・径違いの継手、IFC からダクトに戻すこと
+ダクトを描く（角・丸）,空調,should,Rebro/Tfas/Linx/FILDER/Revit,partial,M8：道具の「ダクトを描く（U、AutoCAD 風は DU）」で、角・丸のダクトを給気・還気・排気・外気の系統で描ける。曲がり角に 45°・90° のエルボ、系統ごとのレイヤー、ダクトの材料表（長さ・面積・エルボの数）。DXF・JWW・IFC4・IFC2x3 に書き出し、CAD MIX の DXF からダクトに戻せる。3D 表示・干渉チェック・印刷にも出る。選んで移動・複写・回転（道のりごと動く）。まだ：大きさの変更、立てダクト、分岐・径違いの継手、IFC からダクトに戻すこと
 空調機器の配置,空調,should,Rebro/FILDER/Tfas/Revit,no,
 冷媒配管と自動サイズ決め,空調,should,FILDER,no,ダイキンの強み
 消火配管・スプリンクラー,消火設備,should,Rebro/Tfas/Linx,no,

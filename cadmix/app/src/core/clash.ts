@@ -130,6 +130,9 @@ export function findClashes(doc: CadmixDocument, opts: ClashOptions = {}): Clash
     if (A.minX > B.maxX || B.minX > A.maxX || A.minY > B.maxY || B.minY > A.maxY || A.minZ > B.maxZ || B.minZ > A.maxZ) return;
     if (A.runId && A.runId === B.runId) return; // 同じ道のりのダクトどうし
     const r = segmentDistance(A.a, A.b, B.a, B.b);
+    // 別に描いたダクトでも、端と端が付いていれば、続けて描いた（つながっている）とみなす
+    const end = (it: Item, p: V) => Math.hypot(p.x - it.a.x, p.y - it.a.y, p.z - it.a.z) <= 1 || Math.hypot(p.x - it.b.x, p.y - it.b.y, p.z - it.b.z) <= 1;
+    if (A.runId && B.runId && r.d <= 1 && end(A, r.pa) && end(B, r.pb)) return;
     // 丸どうしは中心の線の距離で。角ダクトがあれば、横と上下に分けて、重なりの浅い方
     const overlap = A.round && B.round ? A.hw + B.hw - r.d
       : Math.min(A.hw + B.hw - Math.hypot(r.pb.x - r.pa.x, r.pb.y - r.pa.y), A.hh + B.hh - Math.abs(r.pb.z - r.pa.z));

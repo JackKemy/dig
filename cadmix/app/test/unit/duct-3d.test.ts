@@ -41,6 +41,15 @@ describe('M8 ダクトの干渉チェック', () => {
     expect(c).toHaveLength(1);
     expect(clashText(b, c[0]!).title).toContain('ダクト 排気 φ250');
   });
+  test('前に描いたダクトの端から続けて描いた別のダクトは、つながっているので「重なり」にしない。途中に突き当てたダクトは出す', () => {
+    const a = duct(); // x=0〜6000
+    const cont = duct(a, 2700, { points: [P(6000, 0), P(6000, 3000)] }); // 端から曲がって続ける
+    expect(findClashes(cont)).toEqual([]);
+    const straight = duct(a, 2700, { points: [P(6000, 0), P(9000, 0)] }); // 端からまっすぐ続ける
+    expect(findClashes(straight)).toEqual([]);
+    const tee = duct(a, 2700, { points: [P(3000, 0), P(3000, 3000)] }); // 途中に突き当てる（分岐の継手はまだ無い）
+    expect(findClashes(tee)).toHaveLength(1);
+  });
 });
 
 describe('M8 ダクトの 3D 表示と印刷', () => {

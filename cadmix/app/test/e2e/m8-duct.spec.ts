@@ -67,3 +67,22 @@ test('丸ダクトは直径だけ。曲がりが 45°・90° でない点は置�
   await page.getByRole('tab', { name: /^材料表/ }).click();
   await expect(page.getByRole('table', { name: 'ダクトの材料表' }).getByRole('row', { name: /丸ダクト φ250 給気 4.00 3.14/ })).toBeVisible();
 });
+
+test('ダクトを選んで複写すると、材料表の長さが倍になる。動かしても長さは変わらない', async ({ page }) => {
+  await page.getByRole('button', { name: /^ダクトを描く/ }).click();
+  await page.getByRole('region', { name: 'これから描くダクト' }).getByRole('combobox', { name: 'ダクトの形' }).selectOption('round');
+  await enter(page, '0,0', '4000,0');
+  await cmd(page).press('Enter');
+  await page.getByRole('button', { name: /^全体を表示/ }).click();
+  await page.getByRole('button', { name: /^選ぶ/ }).click();
+  const box = (await canvas(page).boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.getByRole('button', { name: /^複写/ }).click();
+  await enter(page, '0,0', '0,3000');
+  await expect(statusbar(page)).toContainText('複写');
+  await page.getByRole('button', { name: /^移動/ }).click();
+  await enter(page, '0,0', '1000,0');
+  await expect(statusbar(page)).toContainText('動かしました');
+  await page.getByRole('tab', { name: /^材料表/ }).click();
+  await expect(page.getByRole('table', { name: 'ダクトの材料表' }).getByRole('row', { name: /丸ダクト φ400 給気 8.00/ })).toBeVisible();
+});
