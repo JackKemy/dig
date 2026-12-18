@@ -2,7 +2,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFileSync } from 'node:fs';
-import { buildJww, sen, solid, ten } from '../unit/helpers/jwwBuild';
+import { buildJww, moji, sen, solid, ten } from '../unit/helpers/jwwBuild';
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -98,4 +98,13 @@ test('JWW の点・ソリッドは描かずに保管すると知らせ、JWW で
   const ex = page.getByRole('dialog', { name: '書き出す' });
   await ex.getByLabel('形式').selectOption('jww');
   await expect(ex.getByRole('list', { name: '書き出し方のお知らせ' })).toContainText('JWW から保管した物（点・ソリッドなど 2 個）は、そのまま書き戻します');
+});
+
+test('JWW の画像を保管する時は、縮尺を変えずに書き出した時だけ戻ると伝える', async ({ page }) => {
+  const img = new Uint8Array([0x42, 0x4d, 1, 2, 3, 4]);
+  const bytes = buildJww(700, [sen(0, 0, 10, 0), moji(10, 10, 3, 0, '^@BM%temp%pic.bmp,100,80')], [], { scales: [100], images: [{ name: 'pic.bmp', data: img }] });
+  await page.locator('input[type=file]').setInputFiles({ name: '画像つき.jww', mimeType: 'application/octet-stream', buffer: Buffer.from(bytes) });
+  const kept = page.getByRole('dialog', { name: '下図を読み込む（JWW）' }).getByRole('note', { name: '保管する物' });
+  await expect(kept).toContainText('画像：1 個');
+  await expect(kept).toContainText('画像は、縮尺を変えずに JWW で書き出した時だけ戻ります');
 });

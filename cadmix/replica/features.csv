@@ -39,8 +39,8 @@ IFCを開いて配管として編集を続ける,ファイル変換,must,Rebro/R
 Stem準拠のメーカー部品を読み込む,部材管理,should,Rebro/Tfas/FILDER,no,配布条件の確認が必要
 BE-Bridge（.ceq）で保存・読み込み,ファイル変換,should,Rebro,no,仕様書の入手先を要確認
 DWGで保存・読み込み,ファイル変換,should,AutoCAD/Rebro/Revit/Tfas,no,正規部品はODA会員（年額）→費用の許可が必要
-操作モード切替（統合・Jw_cad風・AutoCAD風・Rebro風…）,操作モード,should,なし（CAD MIX独自）,no,v0.1 に4種類あり。中身のデザインは写さない
-キー操作の割り当てをモードで変える,操作モード,should,AutoCAD/Jw_cad,no,
+操作モード切替（統合・Jw_cad風・AutoCAD風・Rebro風…）,操作モード,should,なし（CAD MIX独自）,partial,M8：道具の帯の「操作モード」で、標準・Jw_cad 風・AutoCAD 風を選べる（ブラウザが覚える。図面と元に戻すの記録は消えない）。Rebro 風は、キーの決まりの公開の情報が少ないので、オーナーの使い方を聞いてから足す
+キー操作の割り当てをモードで変える,操作モード,should,AutoCAD/Jw_cad,partial,M8：標準は1文字のキー、Jw_cad 風は何もしていない時の Esc で元に戻す、AutoCAD 風は L・C・PL・CO・TR などの短い命令を打って Enter か空白で決める。ボタンのキーの表示と「キーの一覧」もモードに合わせて変わる。自分でキーを決める機能はまだ
 変更履歴と版の復元,図面管理,should,Linx/Revit,yes,M7：名前をつけて版を残し（図面ごとに30まで、ブラウザの中だけ）、あとで戻せる。戻すのも元に戻す（Ctrl+Z）で取り消せる
 発注用の材料表（数量の手直し）,発注管理,should,Tfas/FILDER,yes,M8：材料表のタブの「発注用の材料表」で、割り増し（全体・材質ごと）、定尺での本数（VP・HIVP 4m、SGP 5.5m を決まりに、材質ごとに変えられる）、行ごとの手直しの数とメモ。図面からの数も横に残り、図面から消えた行は「図面に無い」と出る。CSV・Excel で保存。元に戻せる
 AIに日本語で頼んで図面を直す（確認してから適用）,AI操作,should,なし（CAD MIX独自）,no,7種どれにもない→最大の違い

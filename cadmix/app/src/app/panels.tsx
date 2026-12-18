@@ -184,6 +184,7 @@ export function ImportDialog({ open, kind, fileName, report, units, onUnits, onP
                 <ul>
                   {kept.map(([k, n]) => <li key={k}>{SKIP_NAME[k] ?? k}：{n} 個</li>)}
                 </ul>
+                {kind === 'JWW' && kept.some(([k]) => k === '画像') && <p>画像は、縮尺を変えずに JWW で書き出した時だけ戻ります（画像の大きさが用紙の上の長さで決まっているため）。</p>}
               </div>
             </div>
           )}

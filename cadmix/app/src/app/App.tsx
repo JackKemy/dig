@@ -47,6 +47,7 @@ import { ClashPanel } from './ClashPanel';
 import { VersionsButton } from './versions-panel';
 import { View3D } from './View3D';
 import { OrderPanel } from './OrderPanel';
+import { OP_MODES, commandAction, keyAction, keyHint, keyTable, loadMode, saveMode, type Action, type OpMode } from './modes';
 
 const GRID = 50; // スナップの間隔（mm）
 const DEFAULT_AREA: Bounds = { minX: -1000, minY: -1000, maxX: 20000, maxY: 12000 };
@@ -78,6 +79,8 @@ function docBounds(d: CadmixDocument): Bounds | null {
   return Number.isFinite(minX) ? { minX, minY, maxX, maxY } : null;
 }
 
+/** キーの一覧に出す、することの名前 */
+const ACTION_NAMES: Record<Action, string> = { ...TOOL_NAMES, fit: '全体を表示', view3d: '3D 表示', undo: '元に戻す', delete: '消す' };
 const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA');
 
 export function App() {
@@ -115,6 +118,9 @@ export function App() {
   const [panning, setPanning] = useState(false);
   /** 3D 表示（見るだけ）。fit3d が増えると 3D の全体表示 */
   const [mode3d, setMode3d] = useState(false);
+  const [opMode, setOpModeState] = useState<OpMode>(() => loadMode(localStorage));
+  const setOpMode = (m: OpMode) => { setOpModeState(m); saveMode(localStorage, m); setMessage(`操作モードを「${OP_MODES.find((x) => x.id === m)!.name}」にしました（図面と元に戻すの記録はそのまま）`); };
+  const [dlgKeys, setDlgKeys] = useState(false);
   const [fit3d, bumpFit3d] = useReducer((x: number) => x + 1, 0);
   const fileHandle = useRef<Handle | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -304,6 +310,8 @@ export function App() {
     if (waitingText && tool === 'text') { if (t) apply(enterText(pts, t, ctx)); return; }
     if (!t) { finish(); return; }
     if (tool === 'polyline' && /^(c|ｃ|C|Ｃ|閉じる?)$/.test(t)) { apply(finishPolyline(pts, true, ctx)); return; }
+    const named = commandAction(opMode, t);
+    if (named) { runAction(named); return; }
     const size = t.toUpperCase().replace(/Ａ/g, 'A');
     if ((SIZES as readonly string[]).includes(size)) {
       if (selection.size) applyProps({ size }); else { setPipeDefaults({ ...pipeDefaults, size }); setMessage(`これから描く配管を ${size} にしました`); }
@@ -496,6 +504,9 @@ export function App() {
     setDraft(null);
   };
 
+  const runAction = (a: Action) => {
+    if (a === 'fit') fit(); else if (a === 'view3d') toggle3d(); else if (a === 'undo') undo(); else if (a === 'delete') deleteSelected(); else switchTool(a);
+  };
   const undo = () => { const l = hist.current.undo(); if (l) { setSelection(new Set()); setMessage(`元に戻しました：${l}`); rerender(0); } };
   const redo = () => { const l = hist.current.redo(); if (l) { setMessage(`やり直しました：${l}`); rerender(0); } };
   const fit = () => { if (mode3d) { bumpFit3d(0); return; } const c = canvasRef.current; if (c) setView(fitView(docBounds(doc) ?? DEFAULT_AREA, c.clientWidth, c.clientHeight)); };
@@ -522,12 +533,12 @@ export function App() {
       if (k3 === 'v' || e.key === 'Escape') { e.preventDefault(); toggle3d(); } else if (k3 === 'f') fit();
       return;
     }
-    const keys: Record<string, Tool> = { p: 'pipe', s: 'select', l: 'line', a: 'arc', o: 'polyline', c: 'circle', t: 'text', d: 'dim', m: 'move', k: 'copy', r: 'rotate', g: 'slope', x: 'trim', e: 'extend' };
     const k = e.key.toLowerCase();
-    if (tool === 'polyline' && pts.length && k === 'c') apply(finishPolyline(pts, true, ctx)); // 描いている途中の c は「閉じる」
-    else if (keys[k]) switchTool(keys[k]!);
-    else if (k === 'f') fit();
-    else if (k === 'v') toggle3d();
+    // 操作モードごとのキー（modes.ts）。AutoCAD 風は文字を命令の欄へ、Jw_cad 風は何もしていない時の Esc で元に戻す
+    const act = keyAction(opMode, e.key, { busy: pts.length > 0 || selection.size > 0 || !!printPick || waitingText });
+    if (act === 'typeToCommand') { e.preventDefault(); setCmd(cmd + e.key); cmdRef.current?.focus(); return; }
+    if (tool === 'polyline' && pts.length && k === 'c' && opMode !== 'acad') apply(finishPolyline(pts, true, ctx)); // 描いている途中の c は「閉じる」
+    else if (act) runAction(act);
     else if (e.key === 'Escape') cancel();
     else if (e.key === 'Enter') finish();
     else if (e.key === 'Delete' || e.key === 'Backspace') deleteSelected();
@@ -668,7 +679,7 @@ export function App() {
   const showClash = (k: Clash) => {
     const c = canvasRef.current;
     if (!c || !view || !doc.mep[k.a] || !doc.mep[k.b]) return;
-    setTool('select'); setPts([]);
+    setMode3d(false); setTool('select'); setPts([]);
     setSelection(new Set([k.a, k.b]));
     setView({ ...view, ox: c.clientWidth / 2 - k.at.x * view.scale, oy: c.clientHeight / 2 + k.at.y * view.scale });
     setMessage('ぶつかっている2本を選びました');
@@ -798,22 +809,22 @@ export function App() {
           <VersionsButton doc={doc} onRestore={(d, name) => { commit('版に戻す', d); setSelection(new Set()); setPts([]); setMessage(`版「${name}」に戻しました（「元に戻す」で戻す前に戻れます）`); }} />
         </ToolGroup>
         <ToolGroup label="描く">
-          <IconButton label="選ぶ" shortcut="S" pressed={tool === 'select'} onClick={() => switchTool('select')}><MousePointer2 size={18} /></IconButton>
-          <IconButton label="配管を描く" shortcut="P" pressed={tool === 'pipe'} onClick={() => switchTool('pipe')}><Waypoints size={18} /></IconButton>
-          <IconButton label="線" shortcut="L" pressed={tool === 'line'} onClick={() => switchTool('line')}><Minus size={18} /></IconButton>
-          <IconButton label="円弧（3点）" shortcut="A" pressed={tool === 'arc'} onClick={() => switchTool('arc')}><Spline size={18} /></IconButton>
-          <IconButton label="折れ線" shortcut="O" pressed={tool === 'polyline'} onClick={() => switchTool('polyline')}><Activity size={18} /></IconButton>
-          <IconButton label="円" shortcut="C" pressed={tool === 'circle'} onClick={() => switchTool('circle')}><Circle size={18} /></IconButton>
-          <IconButton label="文字" shortcut="T" pressed={tool === 'text'} onClick={() => switchTool('text')}><Type size={18} /></IconButton>
-          <IconButton label="寸法" shortcut="D" pressed={tool === 'dim'} onClick={() => switchTool('dim')}><Ruler size={18} /></IconButton>
+          <IconButton label="選ぶ" shortcut={keyHint(opMode, 'select')} pressed={tool === 'select'} onClick={() => switchTool('select')}><MousePointer2 size={18} /></IconButton>
+          <IconButton label="配管を描く" shortcut={keyHint(opMode, 'pipe')} pressed={tool === 'pipe'} onClick={() => switchTool('pipe')}><Waypoints size={18} /></IconButton>
+          <IconButton label="線" shortcut={keyHint(opMode, 'line')} pressed={tool === 'line'} onClick={() => switchTool('line')}><Minus size={18} /></IconButton>
+          <IconButton label="円弧（3点）" shortcut={keyHint(opMode, 'arc')} pressed={tool === 'arc'} onClick={() => switchTool('arc')}><Spline size={18} /></IconButton>
+          <IconButton label="折れ線" shortcut={keyHint(opMode, 'polyline')} pressed={tool === 'polyline'} onClick={() => switchTool('polyline')}><Activity size={18} /></IconButton>
+          <IconButton label="円" shortcut={keyHint(opMode, 'circle')} pressed={tool === 'circle'} onClick={() => switchTool('circle')}><Circle size={18} /></IconButton>
+          <IconButton label="文字" shortcut={keyHint(opMode, 'text')} pressed={tool === 'text'} onClick={() => switchTool('text')}><Type size={18} /></IconButton>
+          <IconButton label="寸法" shortcut={keyHint(opMode, 'dim')} pressed={tool === 'dim'} onClick={() => switchTool('dim')}><Ruler size={18} /></IconButton>
         </ToolGroup>
         <ToolGroup label="直す">
-          <IconButton label="移動" shortcut="M" pressed={tool === 'move'} onClick={() => switchTool('move')}><Move size={18} /></IconButton>
-          <IconButton label="複写" shortcut="K" pressed={tool === 'copy'} onClick={() => switchTool('copy')}><Copy size={18} /></IconButton>
-          <IconButton label="回転" shortcut="R" pressed={tool === 'rotate'} onClick={() => switchTool('rotate')}><RotateCw size={18} /></IconButton>
-          <IconButton label="トリミング" shortcut="X" pressed={tool === 'trim'} onClick={() => switchTool('trim')}><Scissors size={18} /></IconButton>
-          <IconButton label="伸ばす" shortcut="E" pressed={tool === 'extend'} onClick={() => switchTool('extend')}><ArrowRightToLine size={18} /></IconButton>
-          <IconButton label="勾配をつける" shortcut="G" pressed={tool === 'slope'} onClick={() => switchTool('slope')}><TrendingDown size={18} /></IconButton>
+          <IconButton label="移動" shortcut={keyHint(opMode, 'move')} pressed={tool === 'move'} onClick={() => switchTool('move')}><Move size={18} /></IconButton>
+          <IconButton label="複写" shortcut={keyHint(opMode, 'copy')} pressed={tool === 'copy'} onClick={() => switchTool('copy')}><Copy size={18} /></IconButton>
+          <IconButton label="回転" shortcut={keyHint(opMode, 'rotate')} pressed={tool === 'rotate'} onClick={() => switchTool('rotate')}><RotateCw size={18} /></IconButton>
+          <IconButton label="トリミング" shortcut={keyHint(opMode, 'trim')} pressed={tool === 'trim'} onClick={() => switchTool('trim')}><Scissors size={18} /></IconButton>
+          <IconButton label="伸ばす" shortcut={keyHint(opMode, 'extend')} pressed={tool === 'extend'} onClick={() => switchTool('extend')}><ArrowRightToLine size={18} /></IconButton>
+          <IconButton label="勾配をつける" shortcut={keyHint(opMode, 'slope')} pressed={tool === 'slope'} onClick={() => switchTool('slope')}><TrendingDown size={18} /></IconButton>
           <IconButton label="消す" shortcut="Del" disabled={!selection.size} onClick={deleteSelected}><Trash2 size={18} /></IconButton>
         </ToolGroup>
         <ToolGroup label="履歴">
@@ -821,8 +832,12 @@ export function App() {
           <IconButton label="やり直す" shortcut="Ctrl+Y" disabled={!hist.current.canRedo} onClick={redo}><Redo2 size={18} /></IconButton>
         </ToolGroup>
         <ToolGroup label="表示">
-          <IconButton label="全体を表示" shortcut="F" onClick={fit}><Maximize size={18} /></IconButton>
-          <IconButton label="3D 表示" shortcut="V" pressed={mode3d} onClick={toggle3d}><Box3d size={18} /></IconButton>
+          <IconButton label="全体を表示" shortcut={keyHint(opMode, 'fit')} onClick={fit}><Maximize size={18} /></IconButton>
+          <IconButton label="3D 表示" shortcut={keyHint(opMode, 'view3d')} pressed={mode3d} onClick={toggle3d}><Box3d size={18} /></IconButton>
+        </ToolGroup>
+        <ToolGroup label="操作モード">
+          <Select label="操作モード" hideLabel size="sm" value={opMode} options={OP_MODES.map((m) => ({ value: m.id, label: m.name }))} onChange={(v) => setOpMode(v as OpMode)} />
+          <Button size="sm" variant="ghost" onClick={() => setDlgKeys(true)}>キーの一覧</Button>
         </ToolGroup>
         <div class="shell__title"><strong>{doc.project.name}</strong>{hist.current.dirty ? '（未保存の変更あり）' : ''}</div>
       </Toolbar>
@@ -923,7 +938,7 @@ export function App() {
       </div>
 
       <CommandLine prompt={cmdError ?? prompt} error={!!cmdError} value={cmd} onValueChange={(v) => { setCmd(v); if (v) setCmdError(null); }} inputRef={cmdRef}
-        onSubmit={submitCmd} onEscape={() => { cancel(); canvasRef.current?.focus(); }} />
+        onSubmit={submitCmd} onEscape={() => { cancel(); canvasRef.current?.focus(); }} submitOnSpace={opMode === 'acad' && !(waitingText && tool === 'text')} />
       <StatusBar>
         <span class="num">{cursor ? `X ${fmt(cursor.x)}　Y ${fmt(cursor.y)}` : 'X —　Y —'}</span>
         {tool !== 'select' && pts.length > 0 && cursor && (
@@ -939,6 +954,20 @@ export function App() {
         <span>縮尺 1/{doc.sheets[0]!.scale}</span>
       </StatusBar>
 
+      <Dialog open={dlgKeys} title={`キーの一覧（${OP_MODES.find((m) => m.id === opMode)!.name}）`} onClose={() => setDlgKeys(false)}
+        footer={<Button variant="primary" onClick={() => setDlgKeys(false)}>閉じる</Button>}>
+        <p class="panel-note">{OP_MODES.find((m) => m.id === opMode)!.hint}</p>
+        <table class="table">
+          <caption class="sr-only">キーの一覧</caption>
+          <thead><tr><th scope="col">すること</th><th scope="col">{opMode === 'acad' ? '打つ命令' : 'キー'}</th></tr></thead>
+          <tbody>
+            {keyTable(opMode).map((r) => (
+              <tr key={r.action}><td>{ACTION_NAMES[r.action]}</td><td>{r.keys.join('・')}</td></tr>
+            ))}
+          </tbody>
+        </table>
+        <p class="panel-note">どのモードでも：Ctrl+Z 元に戻す、Ctrl+Y やり直す、Ctrl+S 保存、Delete 消す、Enter 決める、Esc やめる。</p>
+      </Dialog>
       <Dialog open={dlgNew} title="新しい図面" onClose={() => setDlgNew(false)} footer={
         <>
           <Button onClick={() => setDlgNew(false)}>キャンセル</Button>

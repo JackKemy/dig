@@ -120,10 +120,12 @@ type CommandLineProps = {
   onValueChange?: (v: string) => void;
   inputRef?: Ref<HTMLInputElement>;
   onEscape?: () => void;
+  /** 空白でも決める（AutoCAD 風）。文字を打つ時は false にする */
+  submitOnSpace?: boolean;
 };
 
 /** 命令入力欄。数字や座標を打って Enter。Esc で消す（空の時は onEscape） */
-export function CommandLine({ prompt, error, onSubmit, value, onValueChange, inputRef, onEscape }: CommandLineProps) {
+export function CommandLine({ prompt, error, onSubmit, value, onValueChange, inputRef, onEscape, submitOnSpace }: CommandLineProps) {
   const id = useId();
   const [own, setOwn] = useState('');
   const text = value ?? own;
@@ -140,7 +142,7 @@ export function CommandLine({ prompt, error, onSubmit, value, onValueChange, inp
         placeholder="例：1500,0 ／ @2000<90 ／ 75A"
         onInput={(e) => set(e.currentTarget.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') { onSubmit?.(text); set(''); }
+          if (e.key === 'Enter' || (e.key === ' ' && submitOnSpace && text.trim())) { e.preventDefault(); onSubmit?.(text); set(''); }
           if (e.key === 'Escape') { if (text) set(''); else onEscape?.(); }
         }}
       />
