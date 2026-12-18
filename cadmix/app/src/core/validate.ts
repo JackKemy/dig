@@ -3,6 +3,7 @@ import { dist3, samePoint3 } from './geom';
 import { TOL } from './catalog';
 import { entityProblem } from './entities';
 import { orderProblems } from './order';
+import { ductProblems } from './duct';
 
 /**
  * 図面の中身の確認（architecture.md 2-1 の決まり）。保存・読み込みの前に必ず通す。
@@ -59,6 +60,7 @@ export function validateDocument(d: CadmixDocument): string[] {
   }
   out.push(...foreignProblems(d.foreign, layerIds));
   out.push(...orderProblems(d.order));
+  out.push(...ductProblems(d));
   return out;
 }
 

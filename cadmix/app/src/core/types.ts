@@ -26,6 +26,23 @@ export interface Fitting {
 }
 export type MepElement = PipeSegment | Fitting;
 
+/** ダクトの系統：給気・還気・排気・外気 */
+export type DuctSystemKind = 'sa' | 'ra' | 'ea' | 'oa';
+/** 角ダクト・丸ダクト。丸は width が直径（height も同じ） */
+export type DuctShape = 'rect' | 'round';
+interface DuctBase {
+  id: string; sheetId: string; layerId: string; system: DuctSystemKind; shape: DuctShape;
+  /** 幅・高さ（mm、内のり）。丸は直径 */
+  width: number; height: number;
+  /** 一緒に描いた道のりの印（まとめて選ぶ時に使う） */
+  runId: string;
+}
+/** まっすぐなダクト。高さはダクトの中心の高さ（FL から mm） */
+export interface DuctSegment extends DuctBase { kind: 'duct'; start: Vec3; end: Vec3 }
+/** ダクトの曲がり（エルボ）。segIds は入ってくるダクトと出ていくダクト */
+export interface DuctFitting extends DuctBase { kind: 'ductElbow'; at: Vec3; angle: 45 | 90; segIds: [string, string] }
+export type DuctElement = DuctSegment | DuctFitting;
+
 export interface Port {
   id: string; ownerId: string; at: Vec3; size: NominalSize; connectedTo?: string;
 }
@@ -58,6 +75,8 @@ export interface CadmixDocument {
   foreign?: ForeignItem[];
   /** 発注用の材料表の設定と手直し（無い図面もある。中身は core/order.ts） */
   order?: OrderSettings;
+  /** ダクト（無い図面もある。中身は core/duct.ts） */
+  ducts?: Record<string, DuctElement>;
 }
 
 /** 発注用の材料表の設定。割り増しは %、定尺は mm（0 は丸めない）。手直しは材料表の行（品名・管径・材質・単位）ごと */
