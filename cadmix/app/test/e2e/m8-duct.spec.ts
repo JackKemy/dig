@@ -86,3 +86,41 @@ test('ダクトを選んで複写すると、材料表の長さが倍になる�
   await page.getByRole('tab', { name: /^材料表/ }).click();
   await expect(page.getByRole('table', { name: 'ダクトの材料表' }).getByRole('row', { name: /丸ダクト φ400 給気 8.00/ })).toBeVisible();
 });
+
+test('描いた後のダクトを選んで、大きさ・系統・高さを変える。道のり全体（エルボも）が変わり、元に戻せる', async ({ page }) => {
+  await page.getByRole('button', { name: /^ダクトを描く/ }).click();
+  await enter(page, '0,0', '4000,0', '4000,3000');
+  await cmd(page).press('Enter');
+  await page.getByRole('button', { name: /^全体を表示/ }).click();
+  await page.getByRole('button', { name: /^選ぶ/ }).click();
+  // 四角で全部を囲んで選ぶ（左上→右下＝囲んだ物）
+  const box = (await canvas(page).boundingBox())!;
+  await page.mouse.move(box.x + 5, box.y + 5); await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 5, box.y + box.height - 5, { steps: 4 }); await page.mouse.up();
+  const sel = page.getByRole('region', { name: 'ダクト 2 本を選択中' });
+  await expect(sel).toBeVisible();
+  expect(await axe(page)).toEqual([]);
+  await sel.getByLabel('選んだダクトの幅', { exact: true }).fill('600');
+  await sel.getByLabel('選んだダクトの幅', { exact: true }).press('Enter');
+  await expect(statusbar(page)).toContainText('ダクトの属性を変えました（ダクトとエルボ 3 個）');
+  await sel.getByRole('combobox', { name: '選んだダクトの系統' }).selectOption('ra');
+  await sel.getByLabel('選んだダクトの中心の高さ（FLから）', { exact: true }).fill('3000');
+  await sel.getByLabel('選んだダクトの中心の高さ（FLから）', { exact: true }).press('Enter');
+  await expect(sel).toContainText('角 600×300');
+  await page.getByRole('tab', { name: /^材料表/ }).click();
+  const table = page.getByRole('table', { name: 'ダクトの材料表' });
+  await expect(table.getByRole('row', { name: /角ダクト 600×300 還気 7.00/ })).toBeVisible();
+  await expect(table.getByRole('row', { name: /角エルボ 90° 600×300 還気 1/ })).toBeVisible();
+  // 大きすぎる値は断る
+  await page.getByRole('tab', { name: '属性' }).click();
+  await sel.getByLabel('選んだダクトの幅', { exact: true }).fill('5000');
+  await sel.getByLabel('選んだダクトの幅', { exact: true }).press('Enter');
+  await expect(sel.getByLabel('選んだダクトの幅', { exact: true })).toHaveAttribute('aria-invalid', 'true');
+  await expect(sel).toContainText('3000 以下にしてください');
+  await sel.getByLabel('選んだダクトの幅', { exact: true }).press('Escape');
+  await expect(sel.getByLabel('選んだダクトの幅', { exact: true })).toHaveValue('600');
+  // 元に戻す（3回）で、元の大きさ・系統に戻る
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: /^元に戻す/ }).click();
+  await page.getByRole('tab', { name: /^材料表/ }).click();
+  await expect(table.getByRole('row', { name: /角ダクト 400×300 給気 7.00/ })).toBeVisible();
+});

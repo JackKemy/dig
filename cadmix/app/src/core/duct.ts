@@ -5,6 +5,7 @@ import type { CadmixDocument, DuctElement, DuctFitting, DuctSegment, DuctShape, 
 import { DUCT_SYSTEMS, TOL } from './catalog';
 import { dist3, turnAngle3 } from './geom';
 import { newId } from './ids';
+import { isEditable } from './layers';
 
 /** ダクトの大きさ（幅・高さ・直径）として使える範囲（mm） */
 export const DUCT_SIZE_MIN = 50;
@@ -25,13 +26,29 @@ export const ductSizeText = (d: { shape: DuctShape; width: number; height: numbe
 export const ductLayerName = (k: DuctSystemKind) => `ダクト ${DUCT_SYSTEMS[k].name}`;
 const okSize = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= DUCT_SIZE_MIN && v <= DUCT_SIZE_MAX;
 
+/** 大きさ・高さを確かめる。だめな時は日本語の Error を投げる */
+function checkDuct(d: { shape: DuctShape; width: number; height: number; z: number }) {
+  const round = d.shape === 'round';
+  const range = `${DUCT_SIZE_MIN}〜${DUCT_SIZE_MAX} ミリ`;
+  if (!okSize(d.width)) throw new Error(`ダクトの${round ? '直径' : '幅'}は ${range}にしてください（今は ${d.width}）`);
+  if (!round && !okSize(d.height)) throw new Error(`ダクトの高さは ${range}にしてください（今は ${d.height}）`);
+  if (!Number.isFinite(d.z)) throw new Error('ダクトの高さ（FL から）が数ではありません');
+}
+
+/** 系統のレイヤー（無ければ作る） */
+function systemLayer(layers: Layer[], system: DuctSystemKind): { layers: Layer[]; layer: Layer } {
+  const name = ductLayerName(system);
+  const found = layers.find((l) => l.name === name);
+  if (found) return { layers, layer: found };
+  const def = DUCT_SYSTEMS[system];
+  const layer: Layer = { id: newId(), name, color: def.aci, lineType: def.lineType, visible: true, locked: false };
+  return { layers: [...layers, layer], layer };
+}
+
 /** 点の並びからダクトとエルボを作る。だめな時は日本語の Error を投げる */
 export function addDuctRun(doc: CadmixDocument, inp: DuctRunInput): { doc: CadmixDocument; ids: string[] } {
   const round = inp.shape === 'round';
-  const range = `${DUCT_SIZE_MIN}〜${DUCT_SIZE_MAX} ミリ`;
-  if (!okSize(inp.width)) throw new Error(`ダクトの${round ? '直径' : '幅'}は ${range} にしてください（今は ${inp.width}）`);
-  if (!round && !okSize(inp.height)) throw new Error(`ダクトの高さは ${range} にしてください（今は ${inp.height}）`);
-  if (!Number.isFinite(inp.z)) throw new Error('ダクトの高さ（FL から）が数ではありません');
+  checkDuct(inp);
   if (inp.points.length < 2) throw new Error('ダクトの点は 2 つ以上置いてください');
   const P: Vec3[] = inp.points.map((p) => ({ x: p.x, y: p.y, z: inp.z }));
   for (let i = 1; i < P.length; i++) if (dist3(P[i - 1]!, P[i]!) <= TOL) throw new Error('ダクトの長さが 0 の所があります（同じ点が続いています）');
@@ -48,15 +65,7 @@ export function addDuctRun(doc: CadmixDocument, inp: DuctRunInput): { doc: Cadmi
   }
   pts.push(P[P.length - 1]!);
 
-  // 系統のレイヤー（無ければ作る）
-  const name = ductLayerName(inp.system);
-  let layers = doc.layers;
-  let layer = layers.find((l) => l.name === name);
-  if (!layer) {
-    const def = DUCT_SYSTEMS[inp.system];
-    layer = { id: newId(), name, color: def.aci, lineType: def.lineType, visible: true, locked: false } satisfies Layer;
-    layers = [...layers, layer];
-  }
+  const { layers, layer } = systemLayer(doc.layers, inp.system);
   const common = { sheetId: inp.sheetId, layerId: layer.id, system: inp.system, shape: inp.shape, width: inp.width, height: round ? inp.width : inp.height, runId: newId() };
   const ducts: Record<string, DuctElement> = { ...(doc.ducts ?? {}) };
   const segIds: string[] = [];
@@ -70,6 +79,40 @@ export function addDuctRun(doc: CadmixDocument, inp: DuctRunInput): { doc: Cadmi
     ducts[f.id] = f; ids.push(f.id);
   });
   return { doc: { ...doc, layers, ducts }, ids };
+}
+
+export type DuctPropChange = Partial<{ system: DuctSystemKind; shape: DuctShape; width: number; height: number; z: number }>;
+
+/**
+ * 選んだダクト・エルボの系統・形・大きさ・中心の高さを変える。1つの道のりはいつも同じなので、選んだ物の道のり全体を変える。
+ * ロックした・見えないレイヤーの物は変えない。何も変わらない時は同じ図面を返す。だめな値は日本語の Error を投げる
+ */
+export function setDuctProps(doc: CadmixDocument, ids: string[], change: DuctPropChange): { doc: CadmixDocument; count: number } {
+  if (!doc.ducts) return { doc, count: 0 };
+  const runs = new Set(ids.map((id) => doc.ducts![id]?.runId).filter((r): r is string => !!r));
+  const targets = Object.values(doc.ducts).filter((e) => runs.has(e.runId) && isEditable(doc, e.id));
+  let layers = doc.layers;
+  const ducts = { ...doc.ducts };
+  let count = 0;
+  for (const e of targets) {
+    const shape = change.shape ?? e.shape;
+    const width = change.width ?? e.width;
+    // 丸は高さ＝直径。丸から角に戻す時は、今の直径から始める
+    const height = shape === 'round' ? width : change.height ?? e.height;
+    const z0 = e.kind === 'duct' ? e.start.z : e.at.z;
+    const z = change.z ?? z0;
+    checkDuct({ shape, width, height, z });
+    const system = change.system ?? e.system;
+    let layerId = e.layerId;
+    if (system !== e.system) { const r = systemLayer(layers, system); layers = r.layers; layerId = r.layer.id; }
+    if (shape === e.shape && width === e.width && height === e.height && z === z0 && system === e.system) continue;
+    const common = { system, layerId, shape, width, height };
+    ducts[e.id] = e.kind === 'duct'
+      ? { ...e, ...common, start: { ...e.start, z }, end: { ...e.end, z } }
+      : { ...e, ...common, at: { ...e.at, z } };
+    count++;
+  }
+  return count ? { doc: { ...doc, layers, ducts }, count } : { doc, count: 0 };
 }
 
 /** ダクトを消す。消したダクトにくっついていたエルボも消す。ロックしたレイヤーの物は消さない */
