@@ -10,6 +10,7 @@ import { boxOverlap, type Box } from '../core/geom';
 import { SYSTEM_STYLE } from '../ui/components/CanvasPreview';
 import { screenToWorld, worldToScreen, type View } from './view';
 import type { DiffMark } from '../formats/diff';
+import { ductOutlines } from '../core/duct';
 
 export type CanvasColors = {
   bg: string; grid: string; line: string; underlay: string; select: string; snap: string; preview: string; error: string;
@@ -198,6 +199,31 @@ export function drawStatic(g: CanvasRenderingContext2D, w: number, h: number, c:
     g.fillStyle = sel ? c.select : c.sys[kindOf(e.systemId)];
     g.beginPath(); g.arc(p.x, p.y, sel ? 5 : 3.5, 0, Math.PI * 2); g.fill();
   }
+
+  // ダクト：幅の2本の線（系統は線の種類で分ける）と、真ん中に「SA 400×300」
+  if (doc.ducts) drawDucts(g, c, doc, v, selection, layerById);
+}
+
+const DUCT_DASH: Record<string, number[]> = { CONTINUOUS: [], DASHED: [8, 4], DASHDOT: [10, 3, 2, 3], DOT: [2, 3] };
+
+function drawDucts(g: CanvasRenderingContext2D, c: CanvasColors, doc: CadmixDocument, v: View, selection: Set<string>, layerById: Map<string, CadmixDocument['layers'][number]>) {
+  g.font = `11px ${c.fontMono}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const o of ductOutlines(doc)) {
+    const l = layerById.get(o.layerId);
+    if (!l?.visible) continue;
+    const sel = selection.has(o.id);
+    g.strokeStyle = sel ? c.select : c.line; g.fillStyle = g.strokeStyle;
+    g.lineWidth = sel ? 2.5 : 1.25; g.setLineDash(DUCT_DASH[l.lineType] ?? []);
+    g.beginPath();
+    for (const [p, q] of o.lines) { const a = worldToScreen(v, p), b = worldToScreen(v, q); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); }
+    g.stroke(); g.setLineDash([]);
+    const a = worldToScreen(v, o.start), b = worldToScreen(v, o.end);
+    if (Math.hypot(b.x - a.x, b.y - a.y) > 90) {
+      const m = worldToScreen(v, o.at);
+      g.save(); g.translate(m.x, m.y); g.rotate(-o.angle); g.fillText(o.label, 0, 0); g.restore();
+    }
+  }
+  g.textAlign = 'start'; g.textBaseline = 'alphabetic';
 }
 
 /** 線・折れ線・円・円弧を、今の道（path）に足す。足せない物（文字・寸法）は false */

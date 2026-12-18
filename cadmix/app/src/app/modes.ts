@@ -17,7 +17,7 @@ export const OP_MODES: { id: OpMode; name: string; hint: string }[] = [
 
 /** 標準のキー（今までの割り当て。新しい道具はここに足すと、ほかのモードにも出る） */
 export const STANDARD_KEYS: Readonly<Record<string, Action>> = {
-  p: 'pipe', s: 'select', l: 'line', a: 'arc', o: 'polyline', c: 'circle', t: 'text', d: 'dim', m: 'move', k: 'copy', r: 'rotate', g: 'slope', x: 'trim', e: 'extend', f: 'fit', v: 'view3d',
+  p: 'pipe', u: 'duct', s: 'select', l: 'line', a: 'arc', o: 'polyline', c: 'circle', t: 'text', d: 'dim', m: 'move', k: 'copy', r: 'rotate', g: 'slope', x: 'trim', e: 'extend', f: 'fit', v: 'view3d',
 };
 
 /** AutoCAD 風の短い命令（よく知られた打ち方。配管・勾配は CAD MIX だけの物） */
@@ -25,7 +25,7 @@ const ACAD_COMMANDS: Readonly<Record<string, Action>> = {
   L: 'line', LINE: 'line', C: 'circle', CIRCLE: 'circle', A: 'arc', ARC: 'arc', PL: 'polyline', PLINE: 'polyline',
   T: 'text', MT: 'text', TEXT: 'text', DIM: 'dim', DLI: 'dim', M: 'move', MOVE: 'move', CO: 'copy', CP: 'copy', COPY: 'copy',
   RO: 'rotate', ROTATE: 'rotate', TR: 'trim', TRIM: 'trim', EX: 'extend', EXTEND: 'extend', E: 'delete', ERASE: 'delete',
-  Z: 'fit', ZE: 'fit', U: 'undo', PI: 'pipe', PIPE: 'pipe', SL: 'slope', SELECT: 'select', '3D': 'view3d',
+  Z: 'fit', ZE: 'fit', U: 'undo', PI: 'pipe', PIPE: 'pipe', DU: 'duct', DUCT: 'duct', SL: 'slope', SELECT: 'select', '3D': 'view3d',
 };
 /** ボタンに出す命令（一番短い物） */
 const ACAD_HINT: Partial<Record<Action, string>> = {};

@@ -119,3 +119,38 @@ describe('M8 ダクト：形・保存・消す・材料表', () => {
     ]);
   });
 });
+
+describe('M8 ダクト：選ぶ・レイヤー・道具', () => {
+  test('クリックで選べる（ダクトの幅の中）。四角でも選べる。レイヤーはダクトの系統のレイヤー', async () => {
+    const { pickAt, rectSelect } = await import('../../src/core/pick');
+    const { layerOf, setLayer } = await import('../../src/core/layers');
+    const r = run(base(), [[0, 0], [5000, 0]]);
+    const s = segs(r.doc)[0]!;
+    expect(pickAt(r.doc, { x: 2500, y: 150 }, 10)).toBe(s.id);
+    expect(pickAt(r.doc, { x: 2500, y: 400 }, 10)).toBeNull();
+    expect(rectSelect(r.doc, { x: -500, y: -500 }, { x: 5500, y: 500 })).toEqual([s.id]);
+    expect(rectSelect(r.doc, { x: 3000, y: 500 }, { x: 2000, y: -500 })).toEqual([s.id]);
+    expect(layerOf(r.doc, s.id)?.name).toBe('ダクト 給気');
+    const locked = setLayer(r.doc, s.layerId, { locked: true });
+    expect(pickAt(locked, { x: 2500, y: 0 }, 10)).toBeNull();
+  });
+
+  test('道具：点を置いて終えるとダクトを描く。曲がり角が 45°・90° でない点は置けない', async () => {
+    const { clickPoint, finishDuct } = await import('../../src/app/tools');
+    const doc = base();
+    const ctx = { doc, selection: [], layerId: doc.layers[1]!.id, textHeight: 125 };
+    let pts = clickPoint('duct', [], { x: 0, y: 0 }, ctx).pts;
+    pts = clickPoint('duct', pts, { x: 3000, y: 0 }, ctx).pts;
+    const bad = clickPoint('duct', pts, { x: 0, y: 100 }, ctx);
+    expect(bad.error).toBe(true);
+    expect(bad.message).toMatch(/45° か 90°/);
+    pts = clickPoint('duct', pts, { x: 3000, y: 2000 }, ctx).pts;
+    const r = finishDuct(pts, { system: 'ea', shape: 'round', width: 200, height: 200, z: 2800 }, ctx);
+    expect(r.label).toBe('ダクトを描く');
+    expect(r.message).toBe('ダクトを描きました（排気 φ200・ダクト 2 本・エルボ 1 個）');
+    expect(Object.keys(r.doc!.ducts!)).toHaveLength(3);
+    expect(r.pts).toEqual([]);
+    const one = finishDuct([{ x: 0, y: 0 }], { system: 'sa', shape: 'rect', width: 400, height: 300, z: 0 }, ctx);
+    expect(one.error).toBe(true);
+  });
+});

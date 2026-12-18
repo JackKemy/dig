@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import {
   Circle, Copy, FileInput, FileOutput, FilePlus, FolderOpen, Maximize, Minus, MousePointer2, Move, Printer, Redo2,
-  ArrowRightToLine, RotateCw, Ruler, Save, Scissors, Spline, Trash2, TrendingDown, Type, Undo2, Waypoints, Activity, Box as Box3d,
+  ArrowRightToLine, RotateCw, Ruler, Save, Scissors, Spline, Trash2, TrendingDown, Type, Undo2, Waypoints, Activity, Box as Box3d, Fan,
 } from 'lucide-preact';
 import { IconButton, Button } from '../ui/components/Button';
 import { Checkbox, NumberField, Select, TextField } from '../ui/components/Field';
@@ -39,7 +39,11 @@ import { drawOverlay, drawStatic, readColors } from '../render/draw';
 import { fitView, screenToWorld, zoomAt, type Bounds, type View } from '../render/view';
 import { parseCoord, parseHeight, snapIntersection, snapPerpendicular, snapPoint, snapToPoints, snapToSegment } from './input';
 import { download, openCadmix, saveCadmix, type Handle } from './files';
-import { clickPoint, enterNumber, enterText, finishPolyline, ghostFor, promptFor, usesRubber, DIM_MODE_NAMES, TOOL_NAMES, type DimMode, type StepResult, type Tool, type ToolCtx } from './tools';
+import { clickPoint, enterNumber, enterText, finishDuct, finishPolyline, ghostFor, promptFor, usesRubber, DIM_MODE_NAMES, TOOL_NAMES, type DimMode, type StepResult, type Tool, type ToolCtx, type DuctDefaults } from './tools';
+import { DuctDefaultsPanel, DuctSelectionPanel, DuctTakeoffPanel } from './DuctPanels';
+import { computeDuctTakeoff, deleteDucts, ductLayerName } from '../core/duct';
+import type { DuctElement, DuctSystemKind } from '../core/types';
+import { DUCT_SYSTEMS } from '../core/catalog';
 import { clearDraft, loadDraft, saveDraft, type Draft } from './autosave';
 import { printPages } from './printing';
 import { ImportDialog, LayersPanel, PrintDialog } from './panels';
@@ -61,7 +65,7 @@ const materialOptions = MATERIALS.map((m) => ({ value: m.code, label: m.name }))
 const systemOptions = (Object.keys(SYSTEM_DEFS) as SystemKind[]).map((k) => ({ value: k, label: SYSTEM_DEFS[k].name }));
 const fmt = (n: number) => n.toLocaleString('ja-JP', { maximumFractionDigits: 1 });
 const ENTITY_NAMES: Record<Entity['kind'], string> = { line: '線', circle: '円', arc: '円弧', polyline: '折れ線', text: '文字', dim: '寸法', adim: '角度の寸法', rdim: '半径・直径の寸法' };
-const DRAW_TOOLS: Tool[] = ['pipe', 'line', 'arc', 'polyline', 'circle', 'text', 'dim', 'slope', 'trim', 'extend'];
+const DRAW_TOOLS: Tool[] = ['pipe', 'duct', 'line', 'arc', 'polyline', 'circle', 'text', 'dim', 'slope', 'trim', 'extend'];
 const EDIT_TOOLS: Tool[] = ['move', 'copy', 'rotate'];
 type ImportKind = 'DXF' | 'JWW' | 'PDF';
 const FORMAT_NAME: Record<ExportFormat, string> = { 'dxf-r12': 'DXF R12', 'dxf-r2018': 'DXF R2018', jww: 'JWW', ifc4: 'IFC4', ifc2x3: 'IFC2x3' };
@@ -78,6 +82,7 @@ function docBounds(d: CadmixDocument): Bounds | null {
   const add = (x: number, y: number) => { minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y); };
   for (const e of Object.values(d.mep)) for (const p of e.kind === 'segment' ? [e.start, e.end] : [e.at]) add(p.x, p.y);
   for (const e of Object.values(d.entities)) { const b = entityBox(e); add(b.minX, b.minY); add(b.maxX, b.maxY); }
+  for (const e of Object.values(d.ducts ?? {})) for (const p of e.kind === 'duct' ? [e.start, e.end] : [e.at]) { add(p.x - e.width / 2, p.y - e.width / 2); add(p.x + e.width / 2, p.y + e.width / 2); }
   return Number.isFinite(minX) ? { minX, minY, maxX, maxY } : null;
 }
 
@@ -98,6 +103,7 @@ export function App() {
   const [selection, setSelection] = useState<Set<string>>(new Set());
   const [rect, setRect] = useState<{ a: Vec2; b: Vec2; sx: number; sy: number; shift: boolean } | null>(null);
   const [pipeDefaults, setPipeDefaults] = useState({ systemKind: 'drain' as SystemKind, size: '75A', material: 'VP', z: 0 });
+  const [ductDefaults, setDuctDefaults] = useState<DuctDefaults>({ system: 'sa', shape: 'rect', width: 400, height: 300, z: 2700 });
   const [currentLayer, setCurrentLayer] = useState(() => drawLayerId(hist.current.current));
   const [snapGrid, setSnapGrid] = useState(true);
   const [snapAngle, setSnapAngle] = useState(true);
@@ -258,6 +264,7 @@ export function App() {
   /** Enter・右クリック・ダブルクリック：配管は確定、線は終わり */
   const finish = () => {
     if (tool === 'pipe') finishRoute();
+    else if (tool === 'duct' && pts.length) apply(finishDuct(pts, ductDefaults, ctx));
     else if (tool === 'line' && pts.length) { setPts([]); setMessage('線を終えました'); }
     else if (tool === 'polyline' && pts.length) apply(finishPolyline(pts, false, ctx));
   };
@@ -284,7 +291,9 @@ export function App() {
 
   const deleteSelected = () => {
     if (!selection.size) return;
-    const r = deleteElements(doc, [...selection]);
+    const r0 = deleteElements(doc, [...selection]);
+    const r1 = deleteDucts(r0.doc, [...selection]);
+    const r = { doc: r1.doc, count: r0.count + r1.count };
     if (!r.count) { toast('warning', 'ロックされたレイヤーの物は消せません'); return; }
     commit('消す', r.doc);
     setSelection(new Set());
@@ -665,6 +674,7 @@ export function App() {
   // ---------- 右の箱 ----------
   const [bySystem, setBySystem] = useState(false);
   const takeoff = useMemo(() => computeTakeoff(doc), [doc]);
+  const ductTakeoff = useMemo(() => computeDuctTakeoff(doc), [doc]);
   const takeoffShown = useMemo(() => (bySystem ? computeTakeoff(doc, { bySystem: true }) : takeoff), [doc, bySystem, takeoff]);
   const checks = useMemo(() => checkConnections(doc), [doc]);
   const nProblems = checks.filter((c) => c.level !== 'info').length;
@@ -708,8 +718,11 @@ export function App() {
     setMessage(`${DIFF_TYPE_NAME[m.type]}図形の場所に移りました（${m.label}）`);
   };
   const sysLayerIds = new Set(doc.systems.map((s) => s.layerId));
+  for (const k of Object.keys(DUCT_SYSTEMS) as DuctSystemKind[]) { const l = doc.layers.find((x) => x.name === ductLayerName(k)); if (l) sysLayerIds.add(l.id); }
   const drawLayerOptions = doc.layers.filter((l) => !sysLayerIds.has(l.id) && (!l.locked || l.id === layerId)).map((l) => ({ value: l.id, label: `${l.name}${l.locked ? '（ロック中）' : ''}` }));
   const propsPanel = () => {
+    const selDucts = [...selection].map((id) => doc.ducts?.[id]).filter((e): e is DuctElement => !!e);
+    if (selDucts.length && selDucts.length === selection.size) return <DuctSelectionPanel items={selDucts} />;
     if ([...selection].some((id) => doc.mep[id])) {
       const fits = [...selection].map((id) => doc.mep[id]).filter((e) => e?.kind === 'fitting');
       if (!selSegs.length && fits.length) {
@@ -786,6 +799,7 @@ export function App() {
         </Panel>
       );
     }
+    if (tool === 'duct') return <DuctDefaultsPanel value={ductDefaults} onChange={setDuctDefaults} prompt={promptFor(tool, pts.length, waitingText, dimMode)} />;
     if (tool === 'pipe') {
       return (
         <Panel title="これから描く配管">
@@ -834,6 +848,7 @@ export function App() {
         <ToolGroup label="描く">
           <IconButton label="選ぶ" shortcut={keyHint(opMode, 'select')} pressed={tool === 'select'} onClick={() => switchTool('select')}><MousePointer2 size={18} /></IconButton>
           <IconButton label="配管を描く" shortcut={keyHint(opMode, 'pipe')} pressed={tool === 'pipe'} onClick={() => switchTool('pipe')}><Waypoints size={18} /></IconButton>
+          <IconButton label="ダクトを描く" shortcut={keyHint(opMode, 'duct')} pressed={tool === 'duct'} onClick={() => switchTool('duct')}><Fan size={18} /></IconButton>
           <IconButton label="線" shortcut={keyHint(opMode, 'line')} pressed={tool === 'line'} onClick={() => switchTool('line')}><Minus size={18} /></IconButton>
           <IconButton label="円弧（3点）" shortcut={keyHint(opMode, 'arc')} pressed={tool === 'arc'} onClick={() => switchTool('arc')}><Spline size={18} /></IconButton>
           <IconButton label="折れ線" shortcut={keyHint(opMode, 'polyline')} pressed={tool === 'polyline'} onClick={() => switchTool('polyline')}><Activity size={18} /></IconButton>
@@ -950,6 +965,7 @@ export function App() {
                 </div>
                 <p class="panel-note">直管の長さは管の中心線の長さです（立て管も入ります。継手の差し込み分は引いていません）。Excel には「材料表」と「系統別」の2枚のシートが入ります。</p>
               </Panel>
+              {ductTakeoff.length > 0 && <DuctTakeoffPanel rows={ductTakeoff} />}
               <Panel title="発注用の材料表">
                 <details class="order">
                   <summary>開く（割り増し・定尺の本数・手直し）</summary>
