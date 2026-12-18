@@ -1,5 +1,5 @@
 // M8 A：ダクト（角・丸）。点を順に置くと、まっすぐな所はダクト、45°・90° に曲がる所はエルボになる。
-// 1つの道のりは同じ高さ（ダクトの中心の高さ）。立て（上下の）ダクトはまだ描けない。
+// 高さはダクトの中心の高さ。同じ位置で高さだけ変える点を置くと、上下に立つ「立てダクト」になる（斜めには描けない）。
 // 管（mep）とは別の入れ物（doc.ducts）に持つので、ダクトの無い図面と管の処理は前と同じ。
 import type { CadmixDocument, DuctElement, DuctFitting, DuctSegment, DuctShape, DuctSystemKind, Layer, Vec2, Vec3 } from './types';
 import { DUCT_SYSTEMS, TOL } from './catalog';
@@ -13,12 +13,16 @@ export const DUCT_SIZE_MAX = 3000;
 const ANGLE_TOL = 0.5; // 度
 
 export type DuctRunInput = {
-  sheetId: string; points: Vec2[]; system: DuctSystemKind; shape: DuctShape;
+  /** 点。z を付けた点はその高さ、付けない点は前の点の高さ（はじめの点は z の高さ） */
+  sheetId: string; points: (Vec2 & { z?: number })[]; system: DuctSystemKind; shape: DuctShape;
   /** 幅（丸は直径）・高さ（丸では使わない）。mm */
   width: number; height: number;
-  /** ダクトの中心の高さ（FL から mm） */
+  /** ダクトの中心の高さ（FL から mm）。はじめの点の高さ */
   z: number;
 };
+
+/** 立てダクト（平面で同じ位置、高さだけ違うダクト） */
+export const isDuctRiser = (s: { start: Vec3; end: Vec3 }) => Math.hypot(s.end.x - s.start.x, s.end.y - s.start.y) <= TOL && Math.abs(s.end.z - s.start.z) > TOL;
 
 const num = (v: number) => String(Math.round(v * 10) / 10);
 /** 大きさの書き方：角は「400×300」、丸は「φ250」 */
@@ -50,8 +54,17 @@ export function addDuctRun(doc: CadmixDocument, inp: DuctRunInput): { doc: Cadmi
   const round = inp.shape === 'round';
   checkDuct(inp);
   if (inp.points.length < 2) throw new Error('ダクトの点は 2 つ以上置いてください');
-  const P: Vec3[] = inp.points.map((p) => ({ x: p.x, y: p.y, z: inp.z }));
-  for (let i = 1; i < P.length; i++) if (dist3(P[i - 1]!, P[i]!) <= TOL) throw new Error('ダクトの長さが 0 の所があります（同じ点が続いています）');
+  const P: Vec3[] = [];
+  for (const p of inp.points) {
+    const z = p.z ?? P[P.length - 1]?.z ?? inp.z;
+    if (!Number.isFinite(z)) throw new Error('ダクトの高さ（FL から）が数ではありません');
+    P.push({ x: p.x, y: p.y, z });
+  }
+  for (let i = 1; i < P.length; i++) {
+    const a = P[i - 1]!, b = P[i]!;
+    if (dist3(a, b) <= TOL) throw new Error('ダクトの長さが 0 の所があります（同じ点が続いています）');
+    if (Math.hypot(b.x - a.x, b.y - a.y) > TOL && Math.abs(b.z - a.z) > TOL) throw new Error('斜めのダクトは描けません（高さを変える時は、同じ位置で z を入れて立てダクトにしてください）');
+  }
   // まっすぐ続く点は1本にまとめ、曲がり角の角度を調べる
   const pts: Vec3[] = [P[0]!];
   const angles: (45 | 90)[] = [];
@@ -91,6 +104,13 @@ export function setDuctProps(doc: CadmixDocument, ids: string[], change: DuctPro
   if (!doc.ducts) return { doc, count: 0 };
   const runs = new Set(ids.map((id) => doc.ducts![id]?.runId).filter((r): r is string => !!r));
   const targets = Object.values(doc.ducts).filter((e) => runs.has(e.runId) && isEditable(doc, e.id));
+  // 高さ：はじめに選んだ物の（下の）高さを打った高さにし、道のり全体を同じだけ上げ下げする（立てダクトの長さは保つ）
+  let dz = 0;
+  if (change.z !== undefined) {
+    if (!Number.isFinite(change.z)) throw new Error('ダクトの高さ（FL から）が数ではありません');
+    const ref = ids.map((id) => doc.ducts![id]).find((e) => !!e);
+    if (ref) dz = change.z - (ref.kind === 'duct' ? Math.min(ref.start.z, ref.end.z) : ref.at.z);
+  }
   let layers = doc.layers;
   const ducts = { ...doc.ducts };
   let count = 0;
@@ -99,17 +119,16 @@ export function setDuctProps(doc: CadmixDocument, ids: string[], change: DuctPro
     const width = change.width ?? e.width;
     // 丸は高さ＝直径。丸から角に戻す時は、今の直径から始める
     const height = shape === 'round' ? width : change.height ?? e.height;
-    const z0 = e.kind === 'duct' ? e.start.z : e.at.z;
-    const z = change.z ?? z0;
-    checkDuct({ shape, width, height, z });
+    checkDuct({ shape, width, height, z: 0 });
     const system = change.system ?? e.system;
     let layerId = e.layerId;
     if (system !== e.system) { const r = systemLayer(layers, system); layers = r.layers; layerId = r.layer.id; }
-    if (shape === e.shape && width === e.width && height === e.height && z === z0 && system === e.system) continue;
+    if (shape === e.shape && width === e.width && height === e.height && !dz && system === e.system) continue;
     const common = { system, layerId, shape, width, height };
+    const up = (p: Vec3): Vec3 => ({ ...p, z: p.z + dz });
     ducts[e.id] = e.kind === 'duct'
-      ? { ...e, ...common, start: { ...e.start, z }, end: { ...e.end, z } }
-      : { ...e, ...common, at: { ...e.at, z } };
+      ? { ...e, ...common, start: up(e.start), end: up(e.end) }
+      : { ...e, ...common, at: up(e.at) };
     count++;
   }
   return count ? { doc: { ...doc, layers, ducts }, count } : { doc, count: 0 };
@@ -129,6 +148,10 @@ export function deleteDucts(doc: CadmixDocument, ids: string[]): { doc: CadmixDo
 
 export type DuctOutline = {
   id: string; sheetId: string; layerId: string; start: Vec3; end: Vec3;
+  /** 立てダクトの時：下と上の高さ（平面では断面の形と対角の2本で描く） */
+  riser?: { from: number; to: number };
+  /** ダクトの向きと断面の向き */
+  frame: DuctFrame;
   /** 平面に描く2本の線（中心から幅の半分ずつ離す。曲がり角では外と内の線が角で合う） */
   lines: [Vec2, Vec2][];
   /** 図面の文字（例：SA 400×300）と、その置き場所・向き（ラジアン） */
@@ -143,21 +166,83 @@ function miter(p: Vec2, u: Vec2, v: Vec2, h: number): Vec2 {
   return { x: p.x + (n.x + m.x) * k, y: p.y + (n.y + m.y) * k };
 }
 
-/** 平面に描くダクトの形（sheetId を渡すとその図面だけ） */
-export function ductOutlines(doc: CadmixDocument, sheetId?: string): DuctOutline[] {
-  const all = doc.ducts ?? {};
+type Neighbors = { prev: Map<string, DuctSegment>; next: Map<string, DuctSegment> };
+/** エルボでつながる前と後のダクト */
+function neighbors(all: Record<string, DuctElement>): Neighbors {
   const prev = new Map<string, DuctSegment>(), next = new Map<string, DuctSegment>();
   for (const e of Object.values(all)) {
     if (e.kind !== 'ductElbow') continue;
     const a = all[e.segIds[0]], b = all[e.segIds[1]];
     if (a?.kind === 'duct' && b?.kind === 'duct') { next.set(a.id, b); prev.set(b.id, a); }
   }
+  return { prev, next };
+}
+
+/** ダクトの向き（axis）と、断面の幅の向き（w）・高さの向き（h）。すべて長さ1 */
+export type DuctFrame = { axis: Vec3; w: Vec3; h: Vec3 };
+function frameWith(nb: Neighbors, s: DuctSegment): DuctFrame {
+  if (!isDuctRiser(s)) {
+    const u = unit(s.start, s.end);
+    return { axis: { x: u.x, y: u.y, z: 0 }, w: { x: -u.y, y: u.x, z: 0 }, h: { x: 0, y: 0, z: 1 } };
+  }
+  // 立てダクト：つながる横のダクトから曲がって上がった向き。幅はそのまま横、高さは横のダクトの向き
+  const adj = [nb.prev.get(s.id), nb.next.get(s.id)].find((d) => d && !isDuctRiser(d));
+  const u = adj ? unit(adj.start, adj.end) : { x: 1, y: 0 };
+  return { axis: { x: 0, y: 0, z: s.end.z > s.start.z ? 1 : -1 }, w: { x: -u.y, y: u.x, z: 0 }, h: { x: u.x, y: u.y, z: 0 } };
+}
+/** 1本のダクトの向き（立体表示・干渉・IFC で使う） */
+export const ductFrame = (doc: CadmixDocument, s: DuctSegment): DuctFrame => frameWith(neighbors(doc.ducts ?? {}), s);
+/** すべてのダクトの向き（id → 向き）。たくさんのダクトの時に1回で求める */
+export function ductFrames(doc: CadmixDocument): Map<string, DuctFrame> {
+  const all = doc.ducts ?? {}, nb = neighbors(all), out = new Map<string, DuctFrame>();
+  for (const s of Object.values(all)) if (s.kind === 'duct') out.set(s.id, frameWith(nb, s));
+  return out;
+}
+
+const RING = 24; // 丸の立てダクトを描く多角形の角の数
+/** 立てダクトの平面の形：断面（四角か円）と、その対角の2本 */
+function riserLines(s: DuctSegment, f: DuctFrame): [Vec2, Vec2][] {
+  const c = { x: s.start.x, y: s.start.y };
+  const at = (a: number, b: number): Vec2 => ({ x: c.x + f.w.x * a + f.h.x * b, y: c.y + f.w.y * a + f.h.y * b });
+  const lines: [Vec2, Vec2][] = [];
+  if (s.shape === 'round') {
+    const r = s.width / 2;
+    const ring = Array.from({ length: RING }, (_, i) => at(r * Math.cos((2 * Math.PI * i) / RING), r * Math.sin((2 * Math.PI * i) / RING)));
+    ring.forEach((p, i) => lines.push([p, ring[(i + 1) % RING]!]));
+    const d = r / Math.SQRT2;
+    lines.push([at(-d, -d), at(d, d)], [at(-d, d), at(d, -d)]);
+  } else {
+    const hw = s.width / 2, hh = s.height / 2;
+    const k = [at(-hw, -hh), at(hw, -hh), at(hw, hh), at(-hw, hh)];
+    k.forEach((p, i) => lines.push([p, k[(i + 1) % 4]!]));
+    lines.push([k[0]!, k[2]!], [k[1]!, k[3]!]);
+  }
+  return lines;
+}
+
+/** 平面に描くダクトの形（sheetId を渡すとその図面だけ） */
+export function ductOutlines(doc: CadmixDocument, sheetId?: string): DuctOutline[] {
+  const all = doc.ducts ?? {};
+  const nb = neighbors(all);
   const out: DuctOutline[] = [];
   for (const s of Object.values(all)) {
     if (s.kind !== 'duct' || (sheetId && s.sheetId !== sheetId)) continue;
+    const label = `${DUCT_SYSTEMS[s.system].mark} ${ductSizeText(s)}`;
+    if (isDuctRiser(s)) {
+      const half = Math.max(s.width, s.height) / 2;
+      const frame = frameWith(nb, s);
+      out.push({
+        id: s.id, sheetId: s.sheetId, layerId: s.layerId, start: s.start, end: s.end, lines: riserLines(s, frame), frame,
+        riser: { from: Math.min(s.start.z, s.end.z), to: Math.max(s.start.z, s.end.z) },
+        label, at: { x: s.start.x + half + 100, y: s.start.y }, angle: 0,
+      });
+      continue;
+    }
     const A = { x: s.start.x, y: s.start.y }, B = { x: s.end.x, y: s.end.y };
     const u = unit(A, B), n = left(u), h = s.width / 2;
-    const p = prev.get(s.id), q = next.get(s.id);
+    // 立てダクトとの角は、立てダクトの中心で止める（立てダクトは平面で点なので、角を合わせない）
+    const p0 = nb.prev.get(s.id), q0 = nb.next.get(s.id);
+    const p = p0 && !isDuctRiser(p0) ? p0 : undefined, q = q0 && !isDuctRiser(q0) ? q0 : undefined;
     const pu = p ? unit(p.start, p.end) : u, qu = q ? unit(q.start, q.end) : u;
     const side = (sg: number): [Vec2, Vec2] => [
       p ? miter(A, pu, u, sg * h) : { x: A.x + n.x * sg * h, y: A.y + n.y * sg * h },
@@ -166,9 +251,9 @@ export function ductOutlines(doc: CadmixDocument, sheetId?: string): DuctOutline
     let angle = Math.atan2(u.y, u.x);
     if (angle > Math.PI / 2 + 1e-9 || angle <= -Math.PI / 2 + 1e-9) angle += angle > 0 ? -Math.PI : Math.PI; // 文字が逆さにならないように
     out.push({
-      id: s.id, sheetId: s.sheetId, layerId: s.layerId, start: s.start, end: s.end,
+      id: s.id, sheetId: s.sheetId, layerId: s.layerId, start: s.start, end: s.end, frame: frameWith(nb, s),
       lines: [side(1), side(-1)],
-      label: `${DUCT_SYSTEMS[s.system].mark} ${ductSizeText(s)}`, at: { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 }, angle,
+      label, at: { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 }, angle,
     });
   }
   return out;

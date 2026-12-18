@@ -10,7 +10,7 @@
 // - IFC を開いた時に保管した、配管でない物（壁・部屋など）は、同じ版なら階に入れて書き戻す（ifc-keep.ts）。
 import type { CadmixDocument, DuctElement, DuctSystemKind, Fitting, MepElement, PipeSegment, Port, SystemKind, Vec3 } from '../core/types';
 import { DUCT_SYSTEMS, MATERIALS, OD_MM, SYSTEM_DEFS } from '../core/catalog';
-import { ductLayerName, ductSizeText } from '../core/duct';
+import { ductFrames, ductLayerName, ductSizeText } from '../core/duct';
 import { isRiser } from '../core/pipe';
 import { slopeOf, invertAt } from '../core/slope';
 import { writeKeptIfc } from './ifc-keep';
@@ -247,8 +247,10 @@ export function exportIfc(doc: CadmixDocument, opts: { schema: IfcSchema; now?: 
     return p;
   };
   /** from から u の向きへ len だけ押し出す（断面の幅は水平、高さは上下） */
-  const extrude = (d: DuctElement, from: Vec3, u: Vec3, len: number) => {
-    const x = unit({ x: -u.y, y: u.x, z: 0 }) ?? perp(u);
+  // 断面の X の向きは、ダクトの幅の向き（立てダクトは、つながる横のダクトから曲がって上がった向き）
+  const frames = ductFrames(doc);
+  const extrude = (d: DuctElement, from: Vec3, u: Vec3, len: number, w?: Vec3) => {
+    const x = w ?? unit({ x: -u.y, y: u.x, z: 0 }) ?? perp(u);
     const pos = E(`IFCAXIS2PLACEMENT3D(${pt(from)},${dir(u)},${dir(x)})`);
     return E(`IFCEXTRUDEDAREASOLID(${profile(d)},${pos},${up},${real(Math.max(MIN_ROD, len))})`);
   };
@@ -262,7 +264,7 @@ export function exportIfc(doc: CadmixDocument, opts: { schema: IfcSchema; now?: 
     let items: string[], name: string, cls: string, pre: string, tcls: string;
     if (d.kind === 'duct') {
       const u = unit(sub(d.end, d.start)) ?? { x: 1, y: 0, z: 0 };
-      items = [extrude(d, d.start, u, Math.hypot(d.end.x - d.start.x, d.end.y - d.start.y, d.end.z - d.start.z))];
+      items = [extrude(d, d.start, u, Math.hypot(d.end.x - d.start.x, d.end.y - d.start.y, d.end.z - d.start.z), frames.get(d.id)?.w)];
       name = `${mark} ${size}`; cls = ifc4 ? 'IFCDUCTSEGMENT' : 'IFCFLOWSEGMENT'; pre = 'RIGIDSEGMENT'; tcls = 'IFCDUCTSEGMENTTYPE';
     } else {
       // エルボ：曲がり角から、入ってくる向きの後ろと出ていく向きの前へ、大きさの半分ずつ
@@ -270,7 +272,7 @@ export function exportIfc(doc: CadmixDocument, opts: { schema: IfcSchema; now?: 
       const uin = a?.kind === 'duct' ? unit(sub(a.end, a.start)) ?? { x: 1, y: 0, z: 0 } : { x: 1, y: 0, z: 0 };
       const uout = b?.kind === 'duct' ? unit(sub(b.end, b.start)) ?? uin : uin;
       const L = Math.max(d.width, d.height) / 2;
-      items = [extrude(d, { x: d.at.x - uin.x * L, y: d.at.y - uin.y * L, z: d.at.z - uin.z * L }, uin, L), extrude(d, d.at, uout, L)];
+      items = [extrude(d, { x: d.at.x - uin.x * L, y: d.at.y - uin.y * L, z: d.at.z - uin.z * L }, uin, L, frames.get(d.segIds[0])?.w), extrude(d, d.at, uout, L, frames.get(d.segIds[1])?.w)];
       name = `${d.shape === 'rect' ? '角' : '丸'}エルボ ${d.angle}° ${size}`; cls = ifc4 ? 'IFCDUCTFITTING' : 'IFCFLOWFITTING'; pre = 'BEND'; tcls = 'IFCDUCTFITTINGTYPE';
     }
     const shp = swept(items);

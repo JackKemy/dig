@@ -40,7 +40,7 @@ import { drawOverlay, drawStatic, readColors } from '../render/draw';
 import { fitView, screenToWorld, zoomAt, type Bounds, type View } from '../render/view';
 import { parseCoord, parseHeight, snapIntersection, snapPerpendicular, snapPoint, snapToPoints, snapToSegment } from './input';
 import { download, openCadmix, saveCadmix, type Handle } from './files';
-import { clickPoint, enterNumber, enterText, finishDuct, finishPolyline, ghostFor, promptFor, usesRubber, DIM_MODE_NAMES, TOOL_NAMES, type DimMode, type StepResult, type Tool, type ToolCtx, type DuctDefaults } from './tools';
+import { clickPoint, ductHeight, enterNumber, enterText, finishDuct, finishPolyline, ghostFor, promptFor, usesRubber, DIM_MODE_NAMES, TOOL_NAMES, type DimMode, type StepResult, type Tool, type ToolCtx, type DuctDefaults } from './tools';
 import { DuctDefaultsPanel, DuctSelectionPanel, DuctTakeoffPanel } from './DuctPanels';
 import { computeDuctTakeoff, deleteDucts, ductLayerName, setDuctProps, type DuctPropChange } from '../core/duct';
 import type { DuctElement, DuctSystemKind } from '../core/types';
@@ -343,6 +343,11 @@ export function App() {
     if (h !== null && tool === 'pipe') {
       if (!pts.length) { setPipeDefaults({ ...pipeDefaults, z: h }); setMessage(`これから描く高さを FL${h >= 0 ? '+' : ''}${h} にしました`); }
       else addPipePoint({ ...pts[pts.length - 1]!, z: h });
+      return;
+    }
+    if (h !== null && tool === 'duct') {
+      if (!pts.length) { setDuctDefaults({ ...ductDefaults, z: h }); setCmdError(null); setMessage(`これから描くダクトの高さ（中心）を FL${h >= 0 ? '+' : ''}${h} にしました`); }
+      else apply(ductHeight(pts, h, ductDefaults.z));
       return;
     }
     if (tool === 'select') { setCmdError('座標は描く道具の時に使えます（P で配管、L で線）'); return; }

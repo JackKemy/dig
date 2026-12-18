@@ -2,7 +2,7 @@
 // クリック・数字・文字を受け取り、「次の点の並び」と「変わった図面」を返す。配管（pipe）は App 側で扱う。
 import type { CadmixDocument, DuctShape, DuctSystemKind, Entity, Vec2 } from '../core/types';
 import { addDuctRun, ductSizeText } from '../core/duct';
-import { checkCorner } from '../core/pipe';
+import { checkCorner, withZ, type RoutePoint } from '../core/pipe';
 import { DUCT_SYSTEMS } from '../core/catalog';
 import { addEntity, entitySegments } from '../core/entities';
 import { copyElements, moveElements, previewSegments, rotateElements } from '../core/edit';
@@ -39,7 +39,7 @@ export function promptFor(tool: Tool, n: number, waitingText: boolean, dimMode: 
   switch (tool) {
     case 'select': return '選ぶ：クリック（シフトで追加）、ドラッグで四角（右へ＝囲んだ物、左へ＝触れた物）';
     case 'pipe': return n === 0 ? '配管：始まりの点（z-300 で高さ）' : '配管：次の点（z2500 で立て管、エンターで終わり）';
-    case 'duct': return n === 0 ? 'ダクト：始まりの点' : 'ダクト：次の点（曲がりは 45° か 90°、エンターで終わり）';
+    case 'duct': return n === 0 ? 'ダクト：始まりの点（z3000 で高さ）' : 'ダクト：次の点（曲がりは 45° か 90°、z3500 で立てダクト、エンターで終わり）';
     case 'line': return n === 0 ? '線：始まりの点' : '線：次の点（エンター・エスケープで終わり）';
     case 'arc': return n === 0 ? '円弧：始まりの点' : n === 1 ? '円弧：通る点' : '円弧：終わりの点';
     case 'polyline': return n === 0 ? '折れ線：始まりの点' : '折れ線：次の点（エンターで終わり、c と打ってエンターで閉じる）';
@@ -260,6 +260,26 @@ export function finishDuct(pts: Vec2[], o: DuctDefaults, ctx: ToolCtx): StepResu
   } catch (e) {
     return { pts: pts.length < 2 ? [] : pts, message: (e as Error).message, error: true };
   }
+}
+
+const flText = (z: number) => `FL${z >= 0 ? '+' : ''}${z}`;
+
+/** ダクトを描いている途中で高さ（z）を打った時：同じ位置で高さだけ変える点（立てダクト）を足す。z0 は始まりの高さ */
+export function ductHeight(pts: RoutePoint[], h: number, z0: number): StepResult {
+  const q = pts[pts.length - 1];
+  if (!q) return { pts, message: 'まず始まりの点を決めてください', error: true };
+  const P = withZ(pts, z0);
+  const cur = P[P.length - 1]!.z;
+  if (Math.abs(h - cur) < 1e-9) return { pts, message: `今と同じ高さです（${flText(h)}）`, error: true };
+  const prev = P[P.length - 2];
+  let base = pts;
+  if (prev && Math.hypot(prev.x - q.x, prev.y - q.y) < 1e-9) {
+    // すでに立てダクトの途中：同じ向きなら伸ばす、逆向きは断る
+    if (Math.sign(cur - prev.z) !== Math.sign(h - cur)) return { pts, message: '上がってすぐ下がる（下がってすぐ上がる）ダクトは描けません', error: true };
+    base = pts.slice(0, -1);
+  }
+  const verb = h > cur ? '上げます' : '下げます';
+  return { pts: [...base, { x: q.x, y: q.y, z: h }], message: `立てダクト：${flText(h)} まで${verb}（次の点で横に出す、エンターで終わり）` };
 }
 
 export function enterText(pts: Vec2[], text: string, ctx: ToolCtx): StepResult {

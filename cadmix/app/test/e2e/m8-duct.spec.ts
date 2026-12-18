@@ -124,3 +124,22 @@ test('描いた後のダクトを選んで、大きさ・系統・高さを変�
   await page.getByRole('tab', { name: /^材料表/ }).click();
   await expect(table.getByRole('row', { name: /角ダクト 400×300 給気 7.00/ })).toBeVisible();
 });
+
+test('立てダクト：z3000 で高さを決め、途中で z3500 と打つと同じ位置で上がる。材料表に上がった分の長さも入る', async ({ page }) => {
+  await page.getByRole('button', { name: /^ダクトを描く/ }).click();
+  await expect(page.locator('.cmdline')).toContainText('z3000 で高さ');
+  await enter(page, 'z3000');
+  await expect(statusbar(page)).toContainText('これから描くダクトの高さ（中心）を FL+3000 にしました');
+  await enter(page, '0,0', '4000,0', 'z3000');
+  await expect(page.locator('.cmdline')).toContainText('今と同じ高さです（FL+3000）');
+  await enter(page, 'z3500');
+  await expect(statusbar(page)).toContainText('立てダクト：FL+3500 まで上げます');
+  await enter(page, '4000,3000');
+  await cmd(page).fill('');
+  await cmd(page).press('Enter');
+  await expect(statusbar(page)).toContainText('ダクトを描きました（給気 400×300・ダクト 3 本・エルボ 2 個）');
+  await page.getByRole('tab', { name: /^材料表/ }).click();
+  const table = page.getByRole('table', { name: 'ダクトの材料表' });
+  await expect(table.getByRole('row', { name: /角ダクト 400×300 給気 7.50 10.50/ })).toBeVisible();
+  await expect(table.getByRole('row', { name: /角エルボ 90° 400×300 給気 2/ })).toBeVisible();
+});
