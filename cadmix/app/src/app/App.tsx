@@ -42,7 +42,7 @@ import { parseCoord, parseHeight, snapIntersection, snapPerpendicular, snapPoint
 import { download, openCadmix, saveCadmix, type Handle } from './files';
 import { clickPoint, enterNumber, enterText, finishDuct, finishPolyline, ghostFor, promptFor, usesRubber, DIM_MODE_NAMES, TOOL_NAMES, type DimMode, type StepResult, type Tool, type ToolCtx, type DuctDefaults } from './tools';
 import { DuctDefaultsPanel, DuctSelectionPanel, DuctTakeoffPanel } from './DuctPanels';
-import { computeDuctTakeoff, deleteDucts, ductLayerName } from '../core/duct';
+import { computeDuctTakeoff, deleteDucts, ductLayerName, setDuctProps, type DuctPropChange } from '../core/duct';
 import type { DuctElement, DuctSystemKind } from '../core/types';
 import { DUCT_SYSTEMS } from '../core/catalog';
 import { clearDraft, loadDraft, saveDraft, type Draft } from './autosave';
@@ -360,6 +360,14 @@ export function App() {
     if (!ids.length) return;
     try { commit('属性の変更', setProps(doc, ids, change)); setMessage('属性を変えました'); }
     catch (e) { toast('danger', (e as Error).message); }
+  };
+  const applyDuctProps = (change: DuctPropChange) => {
+    try {
+      const r = setDuctProps(doc, [...selection], change);
+      if (!r.count) return;
+      commit('ダクトの属性の変更', r.doc);
+      setMessage(`ダクトの属性を変えました（ダクトとエルボ ${r.count} 個）`);
+    } catch (e) { toast('danger', (e as Error).message); }
   };
   const singleText = selEnts.length === 1 && selEnts[0]!.kind === 'text' ? selEnts[0] : null;
   useEffect(() => { if (singleText?.kind === 'text') setEditText(singleText.text); }, [singleText?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -729,7 +737,7 @@ export function App() {
   const drawLayerOptions = doc.layers.filter((l) => !sysLayerIds.has(l.id) && (!l.locked || l.id === layerId)).map((l) => ({ value: l.id, label: `${l.name}${l.locked ? '（ロック中）' : ''}` }));
   const propsPanel = () => {
     const selDucts = [...selection].map((id) => doc.ducts?.[id]).filter((e): e is DuctElement => !!e);
-    if (selDucts.length && selDucts.length === selection.size) return <DuctSelectionPanel items={selDucts} />;
+    if (selDucts.length && selDucts.length === selection.size) return <DuctSelectionPanel items={selDucts} onChange={applyDuctProps} />;
     if ([...selection].some((id) => doc.mep[id])) {
       const fits = [...selection].map((id) => doc.mep[id]).filter((e) => e?.kind === 'fitting');
       if (!selSegs.length && fits.length) {

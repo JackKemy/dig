@@ -3,7 +3,7 @@ import { Panel } from '../ui/components/Layout';
 import { NumberField, Select } from '../ui/components/Field';
 import { PropertyTable } from '../ui/components/Data';
 import { DUCT_SYSTEMS } from '../core/catalog';
-import { DUCT_SIZE_MAX, DUCT_SIZE_MIN, ductSizeText, type DuctTakeoffRow } from '../core/duct';
+import { DUCT_SIZE_MAX, DUCT_SIZE_MIN, ductSizeText, type DuctPropChange, type DuctTakeoffRow } from '../core/duct';
 import type { DuctElement, DuctShape, DuctSystemKind } from '../core/types';
 import type { DuctDefaults } from './tools';
 
@@ -31,20 +31,31 @@ export function DuctDefaultsPanel({ value, onChange, prompt }: { value: DuctDefa
   );
 }
 
-export function DuctSelectionPanel({ items }: { items: DuctElement[] }) {
+export function DuctSelectionPanel({ items, onChange }: { items: DuctElement[]; onChange: (c: DuctPropChange) => void }) {
   const segs = items.filter((e) => e.kind === 'duct');
   const elbows = items.length - segs.length;
   const first = items[0]!;
   const same = <K extends keyof DuctElement>(k: K) => items.every((e) => e[k] === first[k]);
+  const zOf = (e: DuctElement) => (e.kind === 'duct' ? e.start.z : e.at.z);
+  const sameZ = items.every((e) => zOf(e) === zOf(first));
+  const round = same('shape') && first.shape === 'round';
+  const size = (label: string, key: 'width' | 'height') => (
+    <NumberField hideLabel size="sm" label={label} value={same(key) ? first[key] : null} mixed={!same(key)} unit="ミリ" step={50} min={DUCT_SIZE_MIN} max={DUCT_SIZE_MAX}
+      onCommit={(v) => onChange({ [key]: v })} />
+  );
   const title = `ダクト ${segs.length} 本${elbows ? `・エルボ ${elbows} 個` : ''}を選択中`;
   return (
     <Panel title={title}>
       <PropertyTable caption="選んだダクトの属性" rows={[
-        { kind: 'row', label: '系統', control: same('system') ? `${DUCT_SYSTEMS[first.system].name}（${DUCT_SYSTEMS[first.system].mark}）` : '（いろいろ）' },
+        { kind: 'row', label: '系統', control: <Select hideLabel size="sm" label="選んだダクトの系統" value={first.system} mixed={!same('system')} options={systemOptions} onChange={(v) => onChange({ system: v as DuctSystemKind })} /> },
+        { kind: 'row', label: '形', control: <Select hideLabel size="sm" label="選んだダクトの形" value={first.shape} mixed={!same('shape')} options={shapeOptions} onChange={(v) => onChange({ shape: v as DuctShape })} /> },
+        ...(round
+          ? [{ kind: 'row' as const, label: '直径', control: size('選んだダクトの直径', 'width') }]
+          : [{ kind: 'row' as const, label: '幅', control: size('選んだダクトの幅', 'width') }, { kind: 'row' as const, label: '高さ', control: size('選んだダクトの高さ', 'height') }]),
+        { kind: 'row', label: '中心の高さ', control: <NumberField hideLabel size="sm" label="選んだダクトの中心の高さ（FLから）" value={sameZ ? zOf(first) : null} mixed={!sameZ} unit="ミリ（FL）" step={50} min={-5000} max={20000} onCommit={(v) => onChange({ z: v })} /> },
         { kind: 'row', label: '大きさ', control: <span class="num">{same('shape') && same('width') && same('height') ? `${first.shape === 'rect' ? '角' : '丸'} ${ductSizeText(first)}` : '（いろいろ）'}</span> },
-        { kind: 'row', label: '中心の高さ', control: <span class="num">{fl(first.kind === 'duct' ? first.start.z : first.at.z)}</span> },
       ]} />
-      <p class="panel-note">デリートで消せます（くっついたエルボも消えます）。ダクトの移動・複写・大きさの変更は、まだできません（消して描き直してください）。</p>
+      <p class="panel-note">系統・形・大きさ・高さを変えると、一緒に描いた道のり全体（ダクトとエルボ）が変わります。デリートで消せます（くっついたエルボも消えます）。M で移動、K で複写、R で回転もできます。</p>
     </Panel>
   );
 }
