@@ -33,6 +33,8 @@ export function setLayer(doc: CadmixDocument, id: string, change: Partial<Pick<L
 export function layerOf(doc: CadmixDocument, id: string): Layer | undefined {
   const e = doc.entities[id];
   if (e) return doc.layers.find((l) => l.id === e.layerId);
+  const du = doc.ducts?.[id];
+  if (du) return doc.layers.find((l) => l.id === du.layerId);
   const m = doc.mep[id];
   if (!m) return undefined;
   const sys = doc.systems.find((s) => s.id === m.systemId);

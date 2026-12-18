@@ -4,6 +4,7 @@ import { distToEntity, entitySegments } from './entities';
 import { isEditable, layerOf } from './layers';
 import { isRiser } from './pipe';
 import { OD_MM } from './catalog';
+import { ductOutlines } from './duct';
 
 /** クリックした場所に一番近い部材の id（tol mm より遠ければ null）。立て管→継手→管の順に選ぶ */
 export function pickElement(doc: CadmixDocument, p: Vec2, tol: number): string | null {
@@ -34,6 +35,13 @@ export function pickAt(doc: CadmixDocument, p: Vec2, tol: number): string | null
   const mepHit = pickElementWhere(doc, p, tol, editable);
   if (mepHit) return mepHit;
   let best: { id: string; d: number } | null = null;
+  // ダクト：中心の線から幅の半分（＋クリックの範囲）の中
+  for (const e of Object.values(doc.ducts ?? {})) {
+    if (e.kind !== 'duct' || !editable(e.id)) continue;
+    const d = distToSegment(p, e.start, e.end);
+    if (d <= e.width / 2 + tol && (!best || d < best.d)) best = { id: e.id, d };
+  }
+  if (best) return best.id;
   for (const e of Object.values(doc.entities)) {
     if (!editable(e.id)) continue;
     const d = distToEntity(p, e);
@@ -62,6 +70,7 @@ export function rectSelect(doc: CadmixDocument, a: Vec2, b: Vec2): string[] {
   };
   for (const e of Object.values(doc.mep)) test(e.id, e.kind === 'segment' ? [[e.start, e.end]] : [[e.at, e.at]]);
   for (const e of Object.values(doc.entities)) test(e.id, entitySegments(e));
+  for (const o of ductOutlines(doc)) test(o.id, o.lines);
   return out;
 }
 

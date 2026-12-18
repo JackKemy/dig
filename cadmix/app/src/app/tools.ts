@@ -1,6 +1,9 @@
 // 道具ごとの動き（画面から切り離して、テストできるようにしてある）。
 // クリック・数字・文字を受け取り、「次の点の並び」と「変わった図面」を返す。配管（pipe）は App 側で扱う。
-import type { CadmixDocument, Entity, Vec2 } from '../core/types';
+import type { CadmixDocument, DuctShape, DuctSystemKind, Entity, Vec2 } from '../core/types';
+import { addDuctRun, ductSizeText } from '../core/duct';
+import { checkCorner } from '../core/pipe';
+import { DUCT_SYSTEMS } from '../core/catalog';
 import { addEntity, entitySegments } from '../core/entities';
 import { copyElements, moveElements, previewSegments, rotateElements } from '../core/edit';
 import { arcFrom3, rotatePoint } from '../core/geom';
@@ -9,7 +12,7 @@ import { extendAt, trimAt } from '../core/trim';
 import { distToEntity } from '../core/entities';
 import { isEditable, layerOf } from '../core/layers';
 
-export type Tool = 'select' | 'pipe' | 'line' | 'arc' | 'polyline' | 'circle' | 'text' | 'dim' | 'move' | 'copy' | 'rotate' | 'slope' | 'trim' | 'extend';
+export type Tool = 'select' | 'pipe' | 'duct' | 'line' | 'arc' | 'polyline' | 'circle' | 'text' | 'dim' | 'move' | 'copy' | 'rotate' | 'slope' | 'trim' | 'extend';
 /** pickTol：クリックで物を探す範囲（mm）。画面の拡大率から決める */
 export type DimMode = 'linear' | 'angle' | 'radius' | 'diameter';
 export const DIM_MODE_NAMES: Record<DimMode, string> = { linear: '長さ', angle: '角度', radius: '半径', diameter: '直径' };
@@ -26,7 +29,7 @@ export type StepResult = {
 };
 
 export const TOOL_NAMES: Record<Tool, string> = {
-  select: '選ぶ', pipe: '配管', line: '線', arc: '円弧', polyline: '折れ線', circle: '円', text: '文字', dim: '寸法', move: '移動', copy: '複写', rotate: '回転', slope: '勾配', trim: 'トリミング', extend: '伸ばす',
+  select: '選ぶ', pipe: '配管', duct: 'ダクト', line: '線', arc: '円弧', polyline: '折れ線', circle: '円', text: '文字', dim: '寸法', move: '移動', copy: '複写', rotate: '回転', slope: '勾配', trim: 'トリミング', extend: '伸ばす',
 };
 
 /** 命令入力欄の左に出す案内 */
@@ -36,6 +39,7 @@ export function promptFor(tool: Tool, n: number, waitingText: boolean, dimMode: 
   switch (tool) {
     case 'select': return '選ぶ：クリック（Shift で追加）、ドラッグで四角（右へ＝囲んだ物、左へ＝触れた物）';
     case 'pipe': return n === 0 ? '配管：始まりの点（z-300 で高さ）' : '配管：次の点（z2500 で立て管、Enter で終わり）';
+    case 'duct': return n === 0 ? 'ダクト：始まりの点' : 'ダクト：次の点（曲がりは 45° か 90°、Enter で終わり）';
     case 'line': return n === 0 ? '線：始まりの点' : '線：次の点（Enter・Esc で終わり）';
     case 'arc': return n === 0 ? '円弧：始まりの点' : n === 1 ? '円弧：通る点' : '円弧：終わりの点';
     case 'polyline': return n === 0 ? '折れ線：始まりの点' : '折れ線：次の点（Enter で終わり、c と打って Enter で閉じる）';
@@ -53,7 +57,7 @@ export function promptFor(tool: Tool, n: number, waitingText: boolean, dimMode: 
 
 /** 最後の点からカーソルまで線を引いて見せるか */
 export const usesRubber = (tool: Tool, n: number) =>
-  n > 0 && (tool === 'pipe' || tool === 'line' || tool === 'polyline' || (tool === 'arc' && n === 1) || tool === 'move' || tool === 'copy' || tool === 'rotate' || (tool === 'dim' && n === 1));
+  n > 0 && (tool === 'pipe' || tool === 'duct' || tool === 'line' || tool === 'polyline' || (tool === 'arc' && n === 1) || tool === 'move' || tool === 'copy' || tool === 'rotate' || (tool === 'dim' && n === 1));
 
 const needsSelection = (t: Tool) => t === 'move' || t === 'copy' || t === 'rotate';
 
@@ -87,6 +91,13 @@ export function clickPoint(tool: Tool, pts: Vec2[], p: Vec2, ctx: ToolCtx): Step
       const a = arcFrom3(pts[0]!, pts[1]!, p);
       if (!a) return { pts: pts.slice(0, 2), message: '円弧になりません。3つの点を一直線にしないでください', error: true };
       return tryAdd(ctx, { kind: 'arc', ...a, layerId: L }, '円弧を描く', [], '円弧を描きました');
+    }
+    case 'duct': {
+      const q = pts[pts.length - 1];
+      if (q && Math.hypot(q.x - p.x, q.y - p.y) < 1e-9) return { pts };
+      const bad = pts.length >= 2 ? checkCorner(pts[pts.length - 2]!, q!, p) : null;
+      if (bad) return { pts, message: bad, error: true };
+      return { pts: [...pts, p] };
     }
     case 'polyline': {
       const q = pts[pts.length - 1];
@@ -234,6 +245,21 @@ export function finishPolyline(pts: Vec2[], closed: boolean, ctx: ToolCtx): Step
   if (closed && pts.length < 3) return { pts, message: '閉じるには3つ以上の点が必要です', error: true };
   if (pts.length < 2) return { pts: [], message: '折れ線をやめました' };
   return tryAdd(ctx, { kind: 'polyline', pts: pts.map((p) => ({ x: p.x, y: p.y })), closed, layerId: ctx.layerId }, '折れ線を描く', [], closed ? '閉じた折れ線を描きました' : '折れ線を描きました');
+}
+
+export type DuctDefaults = { system: DuctSystemKind; shape: DuctShape; width: number; height: number; z: number };
+
+/** ダクトを終える（Enter など）。点が足りない・大きさがだめな時は error */
+export function finishDuct(pts: Vec2[], o: DuctDefaults, ctx: ToolCtx): StepResult {
+  const sheetId = ctx.doc.sheets[0]?.id ?? '';
+  try {
+    const r = addDuctRun(ctx.doc, { sheetId, points: pts, ...o });
+    const n = r.ids.filter((id) => r.doc.ducts![id]!.kind === 'duct').length;
+    const size = ductSizeText({ ...o, height: o.shape === 'round' ? o.width : o.height });
+    return { pts: [], doc: r.doc, label: 'ダクトを描く', message: `ダクトを描きました（${DUCT_SYSTEMS[o.system].name} ${size}・ダクト ${n} 本・エルボ ${r.ids.length - n} 個）` };
+  } catch (e) {
+    return { pts: pts.length < 2 ? [] : pts, message: (e as Error).message, error: true };
+  }
 }
 
 export function enterText(pts: Vec2[], text: string, ctx: ToolCtx): StepResult {

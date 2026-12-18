@@ -95,6 +95,9 @@ describe('版を残す・一覧（keepVersion・listVersions）', () => {
   test('ほかの失敗も日本語で知らせる', () => {
     expect(versionError(new Error('boom'))).toMatch(/^ブラウザの中に保存できませんでした/);
     expect(versionError({ name: 'QuotaExceededError' })).toMatch(/保存の場所がいっぱい/);
+    // ブラウザによっては、失敗の理由が null のまま届く。「（null）」とは出さない
+    expect(versionError(null)).toBe('ブラウザの中に保存できませんでした（理由は分かりませんでした）');
+    expect(versionError(undefined)).not.toMatch(/undefined|null/);
   });
 });
 

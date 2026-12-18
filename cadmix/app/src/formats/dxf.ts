@@ -13,6 +13,7 @@ import { LINE_TYPES, OD_MM, SYSTEM_DEFS } from '../core/catalog';
 import { isRiser } from '../core/pipe';
 import { pipeLabel } from '../core/slope';
 import { explodeDim } from '../core/entities';
+import { ductOutlines } from '../core/duct';
 
 export type DxfVersion = 'R12' | 'R2018';
 const PAPER_TEXT_MM = 2.5; // 用紙の上での文字の高さ
@@ -96,6 +97,24 @@ function emitDrawing(doc: CadmixDocument, k: Sink) {
   for (const f of fits) {
     k.point(layerOf(f.systemId).name, f.at);
     k.xdata([`kind=fitting`, `id=${f.id}`, `type=${f.type}`, `system=${sysOf(f.systemId).kind}`, `size=${f.sizes.join('x')}`, `material=${f.material}`, `z=${n(f.at.z)}`]);
+  }
+  // ダクト：幅の2本の線（1本目に中心の線と大きさのおまけ情報）、真ん中の文字、エルボの点
+  for (const o of ductOutlines(doc)) {
+    const du = doc.ducts![o.id]!;
+    if (du.kind !== 'duct') continue;
+    const layer = layerName(o.layerId);
+    k.line(layer, o.lines[0]![0], o.lines[0]![1]);
+    k.xdata(['kind=duct', `id=${du.id}`, `run=${du.runId}`, `system=${du.system}`, `shape=${du.shape}`, `w=${n(du.width)}`, `h=${n(du.height)}`, `z=${n(du.start.z)}`,
+      `x1=${n(du.start.x)}`, `y1=${n(du.start.y)}`, `x2=${n(du.end.x)}`, `y2=${n(du.end.y)}`]);
+    k.line(layer, o.lines[1]![0], o.lines[1]![1]);
+    k.xdata(['kind=ductline']);
+    k.text(layer, o.at, h, o.label, deg(o.angle), true);
+    k.xdata(['kind=label']);
+  }
+  for (const e of Object.values(doc.ducts ?? {})) {
+    if (e.kind !== 'ductElbow') continue;
+    k.point(layerName(e.layerId), e.at);
+    k.xdata(['kind=ductElbow', `id=${e.id}`, `angle=${e.angle}`, `a=${e.segIds[0]}`, `b=${e.segIds[1]}`, `z=${n(e.at.z)}`]);
   }
   // 一般の図形（線・円・文字・寸法）。寸法は、ほかのCADで崩れないよう線と文字に分けて書く
   // ほかのアプリのおまけ情報（持ち主の図形ごと）

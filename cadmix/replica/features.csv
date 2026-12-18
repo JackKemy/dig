@@ -29,8 +29,8 @@ IFCを開いて配管として編集を続ける,ファイル変換,must,Rebro/R
 ブラウザで動く,基本システム,must,AutoCAD Web のみ一部,yes,M1：Chrome・Edge 推奨
 3Dで立体表示・回転,3D CAD,should,Rebro/Linx/Revit/FILDER/Tfas,yes,M7：道具の「3D 表示（V）」で、管・立て管を立体で見られる。ドラッグで回す、ホイールで近づく。V か Esc で平面に戻る（自前の遠近法で、部品を足していない）
 平面から断面図・立面図を自動で作る,2D CAD,should,Rebro/Revit/Linx/FILDER,no,
-干渉チェック（配管・ダクト・梁・壁）,干渉検査,should,Rebro/Revit/Linx/FILDER,partial,M7：管どうしの重なりと「近すぎ（外径のすき間 20mm 未満）」を探して一覧にし、押すとその2本を選んで、その場所を画面の真ん中に出す。ダクト・梁・壁との干渉はまだ（梁・壁の読み込みが先）
-ダクトを描く（角・丸）,空調,should,Rebro/Tfas/Linx/FILDER/Revit,no,
+干渉チェック（配管・ダクト・梁・壁）,干渉検査,should,Rebro/Revit/Linx/FILDER,partial,M7・M8：管どうし・ダクトどうし・管とダクトの重なりと「近すぎ（すき間 20mm 未満）」を一覧にし、押すとその2本を選んで、その場所を画面の真ん中に出す（四角いダクトは箱として測る）。梁・壁との干渉はまだ（梁・壁の読み込みが先）
+ダクトを描く（角・丸）,空調,should,Rebro/Tfas/Linx/FILDER/Revit,partial,M8：道具の「ダクトを描く（U、AutoCAD 風は DU）」で、角・丸のダクトを給気・還気・排気・外気の系統で描ける。曲がり角に 45°・90° のエルボ、系統ごとのレイヤー、ダクトの材料表（長さ・面積・エルボの数）。DXF・JWW・IFC4・IFC2x3 に書き出し、CAD MIX の DXF からダクトに戻せる。3D 表示・干渉チェック・印刷にも出る。選んで移動・複写・回転（道のりごと動く）。まだ：大きさの変更、立てダクト、分岐・径違いの継手、IFC からダクトに戻すこと
 空調機器の配置,空調,should,Rebro/FILDER/Tfas/Revit,no,
 冷媒配管と自動サイズ決め,空調,should,FILDER,no,ダイキンの強み
 消火配管・スプリンクラー,消火設備,should,Rebro/Tfas/Linx,no,
@@ -39,16 +39,16 @@ IFCを開いて配管として編集を続ける,ファイル変換,must,Rebro/R
 Stem準拠のメーカー部品を読み込む,部材管理,should,Rebro/Tfas/FILDER,no,配布条件の確認が必要
 BE-Bridge（.ceq）で保存・読み込み,ファイル変換,should,Rebro,no,仕様書の入手先を要確認
 DWGで保存・読み込み,ファイル変換,should,AutoCAD/Rebro/Revit/Tfas,no,正規部品はODA会員（年額）→費用の許可が必要
-操作モード切替（統合・Jw_cad風・AutoCAD風・Rebro風…）,操作モード,should,なし（CAD MIX独自）,no,v0.1 に4種類あり。中身のデザインは写さない
-キー操作の割り当てをモードで変える,操作モード,should,AutoCAD/Jw_cad,no,
+操作モード切替（統合・Jw_cad風・AutoCAD風・Rebro風…）,操作モード,should,なし（CAD MIX独自）,partial,M8：道具の帯の「操作モード」で、標準・Jw_cad 風・AutoCAD 風を選べる（ブラウザが覚える。図面と元に戻すの記録は消えない）。Rebro 風は、キーの決まりの公開の情報が少ないので、オーナーの使い方を聞いてから足す
+キー操作の割り当てをモードで変える,操作モード,should,AutoCAD/Jw_cad,partial,M8：標準は1文字のキー、Jw_cad 風は何もしていない時の Esc で元に戻す、AutoCAD 風は L・C・PL・CO・TR などの短い命令を打って Enter か空白で決める。ボタンのキーの表示と「キーの一覧」もモードに合わせて変わる。自分でキーを決める機能はまだ
 変更履歴と版の復元,図面管理,should,Linx/Revit,yes,M7：名前をつけて版を残し（図面ごとに30まで、ブラウザの中だけ）、あとで戻せる。戻すのも元に戻す（Ctrl+Z）で取り消せる
-発注用の材料表（数量の手直し）,発注管理,should,Tfas/FILDER,no,
+発注用の材料表（数量の手直し）,発注管理,should,Tfas/FILDER,yes,M8：材料表のタブの「発注用の材料表」で、割り増し（全体・材質ごと）、定尺での本数（VP・HIVP 4m、SGP 5.5m を決まりに、材質ごとに変えられる）、行ごとの手直しの数とメモ。図面からの数も横に残り、図面から消えた行は「図面に無い」と出る。CSV・Excel で保存。元に戻せる
 AIに日本語で頼んで図面を直す（確認してから適用）,AI操作,should,なし（CAD MIX独自）,no,7種どれにもない→最大の違い
 AIで干渉・勾配・材料を自動で再確認,AI操作,should,なし（CAD MIX独自）,no,
 画像を書き出す（PNG・SVG）,成果物出力,should,Jw_cad/AutoCAD,yes,M7：PNG（100〜300dpi、用紙の大きさに合わせる。大きすぎる時は自動で細かさを下げて知らせる）と、M2 からの SVG
 JSONで完全に保存・復元,図面管理,should,なし（CAD MIX独自）,yes,M1：.cadmix（中身はJSON）。読み込み時に中身を確認
 PDFの建築図をCADの線に起こす,ファイル変換,should,FILDER/AutoCAD,no,
-相手のCADで直された図面との差分を表示,ファイル変換,should,なし（CAD MIX独自）,no,双方向の帰り道（F06）
+相手のCADで直された図面との差分を表示,ファイル変換,should,なし（CAD MIX独自）,yes,"M8：「確認」タブで JWW・DXF を選ぶと、増えた・消えた・動いた・文字が変わった図形を一覧にし、画面に印（線の形と1文字の札）を付ける。押すとその場所へ。図面全体のずれは引いて比べる。1 mm 未満の動きは無視。いまの図面は変えない"
 複数人で同時に作業,図面管理,could,Linx/Revit,no,
 配管ルートの候補を自動で出す,自動作図,could,Rebro/Tfas（一部）,no,
 器具の自動配置,自動作図,could,FILDER/Tfas（一部）,no,

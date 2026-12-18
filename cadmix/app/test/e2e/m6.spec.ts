@@ -258,7 +258,7 @@ test('壊れた PDF は理由を出す', async ({ page }) => {
 });
 
 test('DXF のハッチ・点とほかのアプリのおまけ情報は、描かずに保管すると知らせる', async ({ page }) => {
-  await page.locator('input[type=file]').setInputFiles(join(here, '..', 'fixtures', 'm6', 'foreign-r2018.dxf'));
+  await page.getByLabel('下図にする DXF・JWW・PDF ファイル').setInputFiles(join(here, '..', 'fixtures', 'm6', 'foreign-r2018.dxf'));
   const dlg = page.getByRole('dialog', { name: '下図を読み込む（DXF）' });
   const kept = dlg.getByRole('note', { name: '保管する物' });
   await expect(kept).toContainText('ハッチ（塗りつぶし）：1 個');
@@ -272,7 +272,7 @@ test('DXF のハッチ・点とほかのアプリのおまけ情報は、描か�
 });
 
 test('保管した相手の CAD の図形は、レイヤーの設定で数を見て、消せる（元に戻せる）', async ({ page }) => {
-  await page.locator('input[type=file]').setInputFiles(join(here, '..', 'fixtures', 'm6', 'foreign-r2018.dxf'));
+  await page.getByLabel('下図にする DXF・JWW・PDF ファイル').setInputFiles(join(here, '..', 'fixtures', 'm6', 'foreign-r2018.dxf'));
   await page.getByRole('dialog', { name: '下図を読み込む（DXF）' }).getByRole('button', { name: '読み込む' }).click();
   await page.getByRole('tab', { name: 'レイヤー' }).click();
   await page.getByRole('button', { name: '下図_仕上 の設定' }).click();

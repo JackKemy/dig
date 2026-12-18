@@ -8,8 +8,9 @@
 // - GUID は図面の id と部材の id から決まる（同じ図面なら同じ GUID）。
 // - 線・円・文字・寸法（2D の図形）は入れない（欠ける情報として画面で知らせる）。
 // - IFC を開いた時に保管した、配管でない物（壁・部屋など）は、同じ版なら階に入れて書き戻す（ifc-keep.ts）。
-import type { CadmixDocument, Fitting, MepElement, PipeSegment, Port, SystemKind, Vec3 } from '../core/types';
-import { MATERIALS, OD_MM, SYSTEM_DEFS } from '../core/catalog';
+import type { CadmixDocument, DuctElement, DuctSystemKind, Fitting, MepElement, PipeSegment, Port, SystemKind, Vec3 } from '../core/types';
+import { DUCT_SYSTEMS, MATERIALS, OD_MM, SYSTEM_DEFS } from '../core/catalog';
+import { ductLayerName, ductSizeText } from '../core/duct';
 import { isRiser } from '../core/pipe';
 import { slopeOf, invertAt } from '../core/slope';
 import { writeKeptIfc } from './ifc-keep';
@@ -22,6 +23,10 @@ const APP_VERSION = '0.5.0';
 const SYSTEM_ENUM: Record<SystemKind, string> = {
   supply: 'DOMESTICCOLDWATER', hot: 'DOMESTICHOTWATER', drain: 'DRAINAGE', vent: 'VENT', rain: 'STORMWATER',
 };
+/** ダクトの系統の IFC の決まった型。給気・還気は空調、排気は排気、外気は換気 */
+const DUCT_SYSTEM_ENUM: Record<DuctSystemKind, string> = { sa: 'AIRCONDITIONING', ra: 'AIRCONDITIONING', ea: 'EXHAUST', oa: 'VENTILATION' };
+/** ダクトの材料（亜鉛鉄板）。会社の決まりで変えられるよう、ここだけに書く */
+const DUCT_MATERIAL = '亜鉛鉄板';
 const FITTING_ENUM = { elbow90: 'BEND', elbow45: 'BEND', tee: 'JUNCTION', wye: 'JUNCTION', reducer: 'TRANSITION' } as const;
 
 // ---- STEP の値の書き方 ----
@@ -226,6 +231,59 @@ export function exportIfc(doc: CadmixDocument, opts: { schema: IfcSchema; now?: 
   };
   for (const e of [...segsOf, ...fitsOf]) addElement(e);
 
+  // ---- ダクト：角は IfcRectangleProfileDef、丸は IfcCircleProfileDef を中心の線に沿って押し出す ----
+  const ductRef = new Map<string, string>();
+  const ducts = Object.values(doc.ducts ?? {});
+  const pl2 = ducts.length ? E(`IFCAXIS2PLACEMENT2D(${E('IFCCARTESIANPOINT((0.,0.))')},$)`) : '';
+  const up = ducts.length ? dir({ x: 0, y: 0, z: 1 }) : '';
+  const profiles = new Map<string, string>();
+  const profile = (d: DuctElement) => {
+    const key = `${d.shape}:${d.width}:${d.height}`;
+    let p = profiles.get(key);
+    if (!p) {
+      p = d.shape === 'rect' ? E(`IFCRECTANGLEPROFILEDEF(.AREA.,$,${pl2},${real(d.width)},${real(d.height)})`) : E(`IFCCIRCLEPROFILEDEF(.AREA.,$,${pl2},${real(d.width / 2)})`);
+      profiles.set(key, p);
+    }
+    return p;
+  };
+  /** from から u の向きへ len だけ押し出す（断面の幅は水平、高さは上下） */
+  const extrude = (d: DuctElement, from: Vec3, u: Vec3, len: number) => {
+    const x = unit({ x: -u.y, y: u.x, z: 0 }) ?? perp(u);
+    const pos = E(`IFCAXIS2PLACEMENT3D(${pt(from)},${dir(u)},${dir(x)})`);
+    return E(`IFCEXTRUDEDAREASOLID(${profile(d)},${pos},${up},${real(Math.max(MIN_ROD, len))})`);
+  };
+  const swept = (items: string[]) => {
+    const rep = E(`IFCSHAPEREPRESENTATION(${body},${str('Body')},${str('SweptSolid')},${list(items)})`);
+    return E(`IFCPRODUCTDEFINITIONSHAPE($,$,(${rep}))`);
+  };
+  for (const d of ducts) {
+    const pl = E(`IFCLOCALPLACEMENT(${stPl},${axis0})`);
+    const size = ductSizeText(d), mark = DUCT_SYSTEMS[d.system].mark;
+    let items: string[], name: string, cls: string, pre: string, tcls: string;
+    if (d.kind === 'duct') {
+      const u = unit(sub(d.end, d.start)) ?? { x: 1, y: 0, z: 0 };
+      items = [extrude(d, d.start, u, Math.hypot(d.end.x - d.start.x, d.end.y - d.start.y, d.end.z - d.start.z))];
+      name = `${mark} ${size}`; cls = ifc4 ? 'IFCDUCTSEGMENT' : 'IFCFLOWSEGMENT'; pre = 'RIGIDSEGMENT'; tcls = 'IFCDUCTSEGMENTTYPE';
+    } else {
+      // エルボ：曲がり角から、入ってくる向きの後ろと出ていく向きの前へ、大きさの半分ずつ
+      const a = doc.ducts![d.segIds[0]], b = doc.ducts![d.segIds[1]];
+      const uin = a?.kind === 'duct' ? unit(sub(a.end, a.start)) ?? { x: 1, y: 0, z: 0 } : { x: 1, y: 0, z: 0 };
+      const uout = b?.kind === 'duct' ? unit(sub(b.end, b.start)) ?? uin : uin;
+      const L = Math.max(d.width, d.height) / 2;
+      items = [extrude(d, { x: d.at.x - uin.x * L, y: d.at.y - uin.y * L, z: d.at.z - uin.z * L }, uin, L), extrude(d, d.at, uout, L)];
+      name = `${d.shape === 'rect' ? '角' : '丸'}エルボ ${d.angle}° ${size}`; cls = ifc4 ? 'IFCDUCTFITTING' : 'IFCFLOWFITTING'; pre = 'BEND'; tcls = 'IFCDUCTFITTINGTYPE';
+    }
+    const shp = swept(items);
+    const ref = ifc4 ? E(`${cls}(${G(d.id)},${oh},${str(name)},$,$,${pl},${shp},$,.${pre}.)`) : E(`${cls}(${G(d.id)},${oh},${str(name)},$,$,${pl},${shp},$)`);
+    ductRef.set(d.id, ref);
+    if (!ifc4) {
+      const typeKey = `duct:${d.kind}:${d.shape}:${size}`;
+      let t = typeRefs.get(typeKey);
+      if (!t) { t = { type: E(`${tcls}(${G(`type:${typeKey}`)},${oh},${str(name)},$,$,$,$,$,$,.${pre}.)`), members: [] }; typeRefs.set(typeKey, t); }
+      t.members.push(ref);
+    }
+  }
+
   // つながり（片方から1回だけ）
   const done = new Set<string>();
   for (const p of Object.values(doc.ports)) {
@@ -247,7 +305,7 @@ export function exportIfc(doc: CadmixDocument, opts: { schema: IfcSchema; now?: 
   if (kept.spaces.length) E(`IFCRELAGGREGATES(${G('agg-storey-kept')},${oh},$,$,${storey},${list(kept.spaces)})`);
 
   // 階に入れる
-  const all = [...elementRef.values(), ...kept.contained];
+  const all = [...elementRef.values(), ...ductRef.values(), ...kept.contained];
   if (all.length) E(`IFCRELCONTAINEDINSPATIALSTRUCTURE(${G('contained')},${oh},$,$,${list(all)},${storey})`);
 
   // 系統
@@ -261,6 +319,17 @@ export function exportIfc(doc: CadmixDocument, opts: { schema: IfcSchema; now?: 
     E(`IFCRELSERVICESBUILDINGS(${G(`serves:${s.id}`)},${oh},$,$,${sys},(${building}))`);
   }
 
+  // ダクトの系統
+  for (const k of Object.keys(DUCT_SYSTEMS) as DuctSystemKind[]) {
+    const members = ducts.filter((d) => d.system === k).map((d) => ductRef.get(d.id)!);
+    if (!members.length) continue;
+    const sys = ifc4
+      ? E(`IFCDISTRIBUTIONSYSTEM(${G(`ductsystem:${k}`)},${oh},${str(ductLayerName(k))},$,$,$,.${DUCT_SYSTEM_ENUM[k]}.)`)
+      : E(`IFCSYSTEM(${G(`ductsystem:${k}`)},${oh},${str(ductLayerName(k))},$,$)`);
+    E(`IFCRELASSIGNSTOGROUP(${G(`ductgroup:${k}`)},${oh},$,$,${list(members)},$,${sys})`);
+    E(`IFCRELSERVICESBUILDINGS(${G(`ductserves:${k}`)},${oh},$,$,${sys},(${building}))`);
+  }
+
   // 材料
   const byMat = new Map<string, string[]>();
   for (const e of [...segsOf, ...fitsOf]) byMat.set(e.material, [...(byMat.get(e.material) ?? []), elementRef.get(e.id)!]);
@@ -268,6 +337,11 @@ export function exportIfc(doc: CadmixDocument, opts: { schema: IfcSchema; now?: 
     const desc = MATERIALS.find((m) => m.code === code)?.name ?? code;
     const mat = ifc4 ? E(`IFCMATERIAL(${str(code)},${str(desc)},$)`) : E(`IFCMATERIAL(${str(code)})`);
     E(`IFCRELASSOCIATESMATERIAL(${G(`mat:${code}`)},${oh},$,$,${list(members)},${mat})`);
+  }
+
+  if (ducts.length) {
+    const mat = ifc4 ? E(`IFCMATERIAL(${str(DUCT_MATERIAL)},$,$)`) : E(`IFCMATERIAL(${str(DUCT_MATERIAL)})`);
+    E(`IFCRELASSOCIATESMATERIAL(${G('mat:duct')},${oh},$,$,${list([...ductRef.values()])},${mat})`);
   }
 
   // 属性（Pset_CADMIX）と、標準の管の属性（呼び径・外径）
@@ -288,6 +362,14 @@ export function exportIfc(doc: CadmixDocument, opts: { schema: IfcSchema; now?: 
     }
     const ps = E(`IFCPROPERTYSET(${G(`pset:${e.id}`)},${oh},${str('Pset_CADMIX')},$,${list(props)})`);
     E(`IFCRELDEFINESBYPROPERTIES(${G(`rpset:${e.id}`)},${oh},$,$,(${elementRef.get(e.id)}),${ps})`);
+  }
+
+  for (const d of ducts) {
+    const props = [sv('System', `IFCLABEL(${str(ductLayerName(d.system))})`), sv('Shape', `IFCLABEL(${str(d.shape === 'rect' ? '角' : '丸')})`), sv('Size', `IFCLABEL(${str(ductSizeText(d))})`),
+      sv('Width', `IFCPOSITIVELENGTHMEASURE(${real(d.width)})`), sv('Height', `IFCPOSITIVELENGTHMEASURE(${real(d.height)})`), sv('Material', `IFCLABEL(${str(DUCT_MATERIAL)})`)];
+    if (d.kind === 'ductElbow') props.push(sv('FittingType', `IFCLABEL(${str(`elbow${d.angle}`)})`));
+    const ps = E(`IFCPROPERTYSET(${G(`pset:${d.id}`)},${oh},${str('Pset_CADMIX')},$,${list(props)})`);
+    E(`IFCRELDEFINESBYPROPERTIES(${G(`rpset:${d.id}`)},${oh},$,$,(${ductRef.get(d.id)}),${ps})`);
   }
 
   const view = ifc4 ? 'ReferenceView_V1.2' : 'CoordinationView_V2.0';

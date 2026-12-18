@@ -7,12 +7,13 @@ import { isRiser } from '../core/pipe';
 import { pipeLabel } from '../core/slope';
 import { dimLine, entitySegments, explodeDim } from '../core/entities';
 import { boxOf, type Box } from '../core/geom';
+import { ductOutlines } from '../core/duct';
 
 export const PAPER_MM: Record<Sheet['paper'], [number, number]> = { A1: [841, 594], A2: [594, 420], A3: [420, 297], A4: [297, 210] };
 const MARGIN = 10;          // 用紙の端から枠まで（mm）
 const TITLE = { w: 120, h: 24 }; // 表題欄
 const TEXT_MM = 2.5;        // 管の横の文字（用紙の上）
-const W = { pipe: 0.5, line: 0.18, underlay: 0.13, frame: 0.5, thin: 0.25 }; // 線の太さ（mm）
+const W = { pipe: 0.5, duct: 0.35, line: 0.18, underlay: 0.13, frame: 0.5, thin: 0.25 }; // 線の太さ（mm）
 
 const ACI: Record<number, string> = Object.fromEntries(Object.entries(ACI_COLORS).map(([k, v]) => [k, v.hex]));
 const BLACK = '#000000', GRAY = '#808080', WHITE = '#ffffff';
@@ -44,10 +45,12 @@ export function sheetToSvg(doc: CadmixDocument, opts: PrintOptions = {}): { svg:
   const segs = Object.values(doc.mep).filter((e) => e.sheetId === sheet.id && e.kind === 'segment' && sysLayer(e.systemId)?.visible);
   const fits_ = Object.values(doc.mep).filter((e) => e.sheetId === sheet.id && e.kind === 'fitting' && sysLayer(e.systemId)?.visible);
   const ents = Object.values(doc.entities).filter((e) => e.sheetId === sheet.id && layer(e.layerId)?.visible);
+  const ducts = ductOutlines(doc, sheet.id).filter((o) => layer(o.layerId)?.visible);
 
   const pts: Vec2[] = [];
   for (const e of segs) if (e.kind === 'segment') pts.push(e.start, e.end);
   for (const e of ents) pts.push(...entitySegments(e).flat());
+  for (const o of ducts) pts.push(...o.lines.flat());
   const extents = pts.length ? boxOf(pts) : null;
 
   // 枠の中央に図面の中心を合わせる
@@ -127,6 +130,14 @@ export function sheetToSvg(doc: CadmixDocument, opts: PrintOptions = {}): { svg:
     if (e.kind !== 'fitting') continue;
     const A = P(e.at);
     out.push(`<circle cx="${f(A.x)}" cy="${f(A.y)}" r="0.6" fill="${col(sysLayer(e.systemId)!.color, false)}"/>`);
+  }
+
+  // ダクト：幅の2本の線（系統の線の種類）と真ん中の文字（例：SA 400×300）
+  for (const o of ducts) {
+    const l = layer(o.layerId)!;
+    const stroke = col(l.color, false);
+    for (const [a, b] of o.lines) line(a, b, stroke, W.duct, `${dash(l.lineType)} data-kind="duct"`);
+    text(o.at, o.label, TEXT_MM, o.angle, stroke, 'middle');
   }
 
   // 枠と表題欄

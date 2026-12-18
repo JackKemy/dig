@@ -68,5 +68,6 @@ export function versionError(e: unknown): string {
   const name = (e as { name?: string } | null)?.name;
   if (name === 'QuotaExceededError') return 'ブラウザの保存の場所がいっぱいで、版を残せませんでした。古い版を消してから、もう一度ためしてください';
   if (name === 'NoIndexedDB') return 'このブラウザでは版を残せません（ブラウザの中に保存する仕組みが使えません）';
-  return `ブラウザの中に保存できませんでした（${(e as Error | null)?.message ?? String(e)}）`;
+  const why = (e as Error | null | undefined)?.message || (e === null || e === undefined ? '' : String(e));
+  return `ブラウザの中に保存できませんでした（${why || '理由は分かりませんでした'}）`;
 }

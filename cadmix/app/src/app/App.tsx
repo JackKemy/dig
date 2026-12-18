@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import {
   Circle, Copy, FileInput, FileOutput, FilePlus, FolderOpen, Maximize, Minus, MousePointer2, Move, Printer, Redo2,
-  ArrowRightToLine, RotateCw, Ruler, Save, Scissors, Spline, Trash2, TrendingDown, Type, Undo2, Waypoints, Activity, Box as Box3d,
+  ArrowRightToLine, RotateCw, Ruler, Save, Scissors, Spline, Trash2, TrendingDown, Type, Undo2, Waypoints, Activity, Box as Box3d, Fan,
 } from 'lucide-preact';
 import { IconButton, Button } from '../ui/components/Button';
 import { Checkbox, NumberField, Select, TextField } from '../ui/components/Field';
@@ -17,7 +17,7 @@ import { checkCorner, routePipe, setProps, withZ, RouteError, type PropChange, t
 import { computeTakeoff } from '../core/takeoff';
 import { checkConnections } from '../core/check';
 import { findClashes, type Clash } from '../core/clash';
-import { takeoffXlsx } from '../formats/xlsx';
+import { orderXlsx, takeoffXlsx } from '../formats/xlsx';
 import { pickAt, rectSelect, segmentIndex, snapCandidates } from '../core/pick';
 import { changeLayer, drawLayerId, entityBox, setText } from '../core/entities';
 import { addLayer, removeKept, setLayer } from '../core/layers';
@@ -34,18 +34,26 @@ import { importJww } from '../formats/jww-import';
 import { exportJww } from '../formats/jww';
 import { exportIfc } from '../formats/ifc';
 import { exportLosses, type ExportFormat } from '../formats/losses';
-import { takeoffCsv } from '../formats/csv';
+import { orderCsv, takeoffCsv } from '../formats/csv';
 import { drawOverlay, drawStatic, readColors } from '../render/draw';
 import { fitView, screenToWorld, zoomAt, type Bounds, type View } from '../render/view';
 import { parseCoord, parseHeight, snapIntersection, snapPerpendicular, snapPoint, snapToPoints, snapToSegment } from './input';
 import { download, openCadmix, saveCadmix, type Handle } from './files';
-import { clickPoint, enterNumber, enterText, finishPolyline, ghostFor, promptFor, usesRubber, DIM_MODE_NAMES, TOOL_NAMES, type DimMode, type StepResult, type Tool, type ToolCtx } from './tools';
+import { clickPoint, enterNumber, enterText, finishDuct, finishPolyline, ghostFor, promptFor, usesRubber, DIM_MODE_NAMES, TOOL_NAMES, type DimMode, type StepResult, type Tool, type ToolCtx, type DuctDefaults } from './tools';
+import { DuctDefaultsPanel, DuctSelectionPanel, DuctTakeoffPanel } from './DuctPanels';
+import { computeDuctTakeoff, deleteDucts, ductLayerName } from '../core/duct';
+import type { DuctElement, DuctSystemKind } from '../core/types';
+import { DUCT_SYSTEMS } from '../core/catalog';
 import { clearDraft, loadDraft, saveDraft, type Draft } from './autosave';
 import { printPages } from './printing';
 import { ImportDialog, LayersPanel, PrintDialog } from './panels';
 import { ClashPanel } from './ClashPanel';
 import { VersionsButton } from './versions-panel';
 import { View3D } from './View3D';
+import { OrderPanel } from './OrderPanel';
+import { DiffPanel } from './DiffPanel';
+import { diffDrawings, DIFF_TYPE_NAME, type DrawingDiff } from '../formats/diff';
+import { OP_MODES, commandAction, keyAction, keyHint, keyTable, loadMode, saveMode, type Action, type OpMode } from './modes';
 
 const GRID = 50; // スナップの間隔（mm）
 const DEFAULT_AREA: Bounds = { minX: -1000, minY: -1000, maxX: 20000, maxY: 12000 };
@@ -57,7 +65,7 @@ const materialOptions = MATERIALS.map((m) => ({ value: m.code, label: m.name }))
 const systemOptions = (Object.keys(SYSTEM_DEFS) as SystemKind[]).map((k) => ({ value: k, label: SYSTEM_DEFS[k].name }));
 const fmt = (n: number) => n.toLocaleString('ja-JP', { maximumFractionDigits: 1 });
 const ENTITY_NAMES: Record<Entity['kind'], string> = { line: '線', circle: '円', arc: '円弧', polyline: '折れ線', text: '文字', dim: '寸法', adim: '角度の寸法', rdim: '半径・直径の寸法' };
-const DRAW_TOOLS: Tool[] = ['pipe', 'line', 'arc', 'polyline', 'circle', 'text', 'dim', 'slope', 'trim', 'extend'];
+const DRAW_TOOLS: Tool[] = ['pipe', 'duct', 'line', 'arc', 'polyline', 'circle', 'text', 'dim', 'slope', 'trim', 'extend'];
 const EDIT_TOOLS: Tool[] = ['move', 'copy', 'rotate'];
 type ImportKind = 'DXF' | 'JWW' | 'PDF';
 const FORMAT_NAME: Record<ExportFormat, string> = { 'dxf-r12': 'DXF R12', 'dxf-r2018': 'DXF R2018', jww: 'JWW', ifc4: 'IFC4', ifc2x3: 'IFC2x3' };
@@ -74,9 +82,12 @@ function docBounds(d: CadmixDocument): Bounds | null {
   const add = (x: number, y: number) => { minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y); };
   for (const e of Object.values(d.mep)) for (const p of e.kind === 'segment' ? [e.start, e.end] : [e.at]) add(p.x, p.y);
   for (const e of Object.values(d.entities)) { const b = entityBox(e); add(b.minX, b.minY); add(b.maxX, b.maxY); }
+  for (const e of Object.values(d.ducts ?? {})) for (const p of e.kind === 'duct' ? [e.start, e.end] : [e.at]) { add(p.x - e.width / 2, p.y - e.width / 2); add(p.x + e.width / 2, p.y + e.width / 2); }
   return Number.isFinite(minX) ? { minX, minY, maxX, maxY } : null;
 }
 
+/** キーの一覧に出す、することの名前 */
+const ACTION_NAMES: Record<Action, string> = { ...TOOL_NAMES, fit: '全体を表示', view3d: '3D 表示', undo: '元に戻す', delete: '消す' };
 const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA');
 
 export function App() {
@@ -92,6 +103,7 @@ export function App() {
   const [selection, setSelection] = useState<Set<string>>(new Set());
   const [rect, setRect] = useState<{ a: Vec2; b: Vec2; sx: number; sy: number; shift: boolean } | null>(null);
   const [pipeDefaults, setPipeDefaults] = useState({ systemKind: 'drain' as SystemKind, size: '75A', material: 'VP', z: 0 });
+  const [ductDefaults, setDuctDefaults] = useState<DuctDefaults>({ system: 'sa', shape: 'rect', width: 400, height: 300, z: 2700 });
   const [currentLayer, setCurrentLayer] = useState(() => drawLayerId(hist.current.current));
   const [snapGrid, setSnapGrid] = useState(true);
   const [snapAngle, setSnapAngle] = useState(true);
@@ -103,6 +115,9 @@ export function App() {
   const [dlgExport, setDlgExport] = useState(false);
   const [exportFmt, setExportFmt] = useState<ExportFormat>('dxf-r12');
   const [restoreAsk, setRestoreAsk] = useState<{ name: string; bytes: Uint8Array } | null>(null);
+  /** 相手の CAD で直された図面との違い（doc は比べた時の図面） */
+  const [diff, setDiff] = useState<{ file: { name: string; bytes: Uint8Array }; doc: CadmixDocument; result: DrawingDiff } | null>(null);
+  const [diffFocus, setDiffFocus] = useState<number | null>(null);
   const [dlgPrint, setDlgPrint] = useState(false);
   const [printWin, setPrintWin] = useState<Box | null>(null);
   /** 印刷の範囲を作図領域で指定している途中の点（null なら指定していない） */
@@ -114,6 +129,9 @@ export function App() {
   const [panning, setPanning] = useState(false);
   /** 3D 表示（見るだけ）。fit3d が増えると 3D の全体表示 */
   const [mode3d, setMode3d] = useState(false);
+  const [opMode, setOpModeState] = useState<OpMode>(() => loadMode(localStorage));
+  const setOpMode = (m: OpMode) => { setOpModeState(m); saveMode(localStorage, m); setMessage(`操作モードを「${OP_MODES.find((x) => x.id === m)!.name}」にしました（図面と元に戻すの記録はそのまま）`); };
+  const [dlgKeys, setDlgKeys] = useState(false);
   const [fit3d, bumpFit3d] = useReducer((x: number) => x + 1, 0);
   const fileHandle = useRef<Handle | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -192,13 +210,14 @@ export function App() {
       drawOverlay(g, colors, v, {
         pts, cursor: tool === 'select' ? null : cursor, cursorError: routeError,
         rubber: usesRubber(tool, pts.length) && !(tool === 'dim' && dimMode !== 'linear'), ghost, rect: rect ? { a: rect.a, b: rect.b } : printPick?.length && cursor ? { a: printPick[0]!, b: cursor } : null,
+        diff: diff ? { marks: diff.result.marks, focus: diffFocus } : undefined,
       });
     };
     draw();
     const ro = new ResizeObserver(() => draw());
     ro.observe(c);
     return () => ro.disconnect();
-  }, [doc, view, selection, pts, cursor, routeError, ghost, rect, tool, redrawTick, printPick]);
+  }, [doc, view, selection, pts, cursor, routeError, ghost, rect, tool, redrawTick, printPick, diff, diffFocus]);
   useEffect(() => () => clearTimeout(redrawTimer.current), []);
 
   // ---------- 道具の結果を画面に反映 ----------
@@ -245,6 +264,7 @@ export function App() {
   /** Enter・右クリック・ダブルクリック：配管は確定、線は終わり */
   const finish = () => {
     if (tool === 'pipe') finishRoute();
+    else if (tool === 'duct' && pts.length) apply(finishDuct(pts, ductDefaults, ctx));
     else if (tool === 'line' && pts.length) { setPts([]); setMessage('線を終えました'); }
     else if (tool === 'polyline' && pts.length) apply(finishPolyline(pts, false, ctx));
   };
@@ -271,7 +291,9 @@ export function App() {
 
   const deleteSelected = () => {
     if (!selection.size) return;
-    const r = deleteElements(doc, [...selection]);
+    const r0 = deleteElements(doc, [...selection]);
+    const r1 = deleteDucts(r0.doc, [...selection]);
+    const r = { doc: r1.doc, count: r0.count + r1.count };
     if (!r.count) { toast('warning', 'ロックされたレイヤーの物は消せません'); return; }
     commit('消す', r.doc);
     setSelection(new Set());
@@ -303,6 +325,8 @@ export function App() {
     if (waitingText && tool === 'text') { if (t) apply(enterText(pts, t, ctx)); return; }
     if (!t) { finish(); return; }
     if (tool === 'polyline' && /^(c|ｃ|C|Ｃ|閉じる?)$/.test(t)) { apply(finishPolyline(pts, true, ctx)); return; }
+    const named = commandAction(opMode, t);
+    if (named) { runAction(named); return; }
     const size = t.toUpperCase().replace(/Ａ/g, 'A');
     if ((SIZES as readonly string[]).includes(size)) {
       if (selection.size) applyProps({ size }); else { setPipeDefaults({ ...pipeDefaults, size }); setMessage(`これから描く配管を ${size} にしました`); }
@@ -449,7 +473,7 @@ export function App() {
       fileHandle.current = null;
       setSelection(new Set()); setCurrentLayer(drawLayerId(d)); resetView(); rerender(0);
       void clearDraft();
-      toast('success', `配管に戻して開きました（管 ${r.segments} 本・継手 ${r.fittings} 個・つながり ${r.links} か所）`);
+      toast('success', `配管に戻して開きました（管 ${r.segments} 本・継手 ${r.fittings} 個・つながり ${r.links} か所${r.ducts ? `・ダクト ${r.ducts} 本・ダクトのエルボ ${r.ductElbows ?? 0} 個` : ''}）`);
       const kept = r.skipped[RESTORE_KEPT] ?? 0;
       if (r.unconnected || r.lostFittings || kept) {
         const parts = [
@@ -495,6 +519,9 @@ export function App() {
     setDraft(null);
   };
 
+  const runAction = (a: Action) => {
+    if (a === 'fit') fit(); else if (a === 'view3d') toggle3d(); else if (a === 'undo') undo(); else if (a === 'delete') deleteSelected(); else switchTool(a);
+  };
   const undo = () => { const l = hist.current.undo(); if (l) { setSelection(new Set()); setMessage(`元に戻しました：${l}`); rerender(0); } };
   const redo = () => { const l = hist.current.redo(); if (l) { setMessage(`やり直しました：${l}`); rerender(0); } };
   const fit = () => { if (mode3d) { bumpFit3d(0); return; } const c = canvasRef.current; if (c) setView(fitView(docBounds(doc) ?? DEFAULT_AREA, c.clientWidth, c.clientHeight)); };
@@ -521,12 +548,12 @@ export function App() {
       if (k3 === 'v' || e.key === 'Escape') { e.preventDefault(); toggle3d(); } else if (k3 === 'f') fit();
       return;
     }
-    const keys: Record<string, Tool> = { p: 'pipe', s: 'select', l: 'line', a: 'arc', o: 'polyline', c: 'circle', t: 'text', d: 'dim', m: 'move', k: 'copy', r: 'rotate', g: 'slope', x: 'trim', e: 'extend' };
     const k = e.key.toLowerCase();
-    if (tool === 'polyline' && pts.length && k === 'c') apply(finishPolyline(pts, true, ctx)); // 描いている途中の c は「閉じる」
-    else if (keys[k]) switchTool(keys[k]!);
-    else if (k === 'f') fit();
-    else if (k === 'v') toggle3d();
+    // 操作モードごとのキー（modes.ts）。AutoCAD 風は文字を命令の欄へ、Jw_cad 風は何もしていない時の Esc で元に戻す
+    const act = keyAction(opMode, e.key, { busy: pts.length > 0 || selection.size > 0 || !!printPick || waitingText });
+    if (act === 'typeToCommand') { e.preventDefault(); setCmd(cmd + e.key); cmdRef.current?.focus(); return; }
+    if (tool === 'polyline' && pts.length && k === 'c' && opMode !== 'acad') apply(finishPolyline(pts, true, ctx)); // 描いている途中の c は「閉じる」
+    else if (act) runAction(act);
     else if (e.key === 'Escape') cancel();
     else if (e.key === 'Enter') finish();
     else if (e.key === 'Delete' || e.key === 'Backspace') deleteSelected();
@@ -647,6 +674,7 @@ export function App() {
   // ---------- 右の箱 ----------
   const [bySystem, setBySystem] = useState(false);
   const takeoff = useMemo(() => computeTakeoff(doc), [doc]);
+  const ductTakeoff = useMemo(() => computeDuctTakeoff(doc), [doc]);
   const takeoffShown = useMemo(() => (bySystem ? computeTakeoff(doc, { bySystem: true }) : takeoff), [doc, bySystem, takeoff]);
   const checks = useMemo(() => checkConnections(doc), [doc]);
   const nProblems = checks.filter((c) => c.level !== 'info').length;
@@ -666,15 +694,36 @@ export function App() {
   /** 干渉の項目から図へ：ぶつかっている2本を選んで、その場所を画面の真ん中に持ってくる */
   const showClash = (k: Clash) => {
     const c = canvasRef.current;
-    if (!c || !view || !doc.mep[k.a] || !doc.mep[k.b]) return;
-    setTool('select'); setPts([]);
+    const has = (id: string) => !!(doc.mep[id] ?? doc.ducts?.[id]);
+    if (!c || !view || !has(k.a) || !has(k.b)) return;
+    setMode3d(false); setTool('select'); setPts([]);
     setSelection(new Set([k.a, k.b]));
     setView({ ...view, ox: c.clientWidth / 2 - k.at.x * view.scale, oy: c.clientHeight / 2 + k.at.y * view.scale });
     setMessage('ぶつかっている2本を選びました');
   };
+  /** 相手の CAD で直された図面と比べる（いまの図面は変えない） */
+  const runDiff = (file: { name: string; bytes: Uint8Array }) => {
+    try {
+      const result = diffDrawings(doc, file);
+      setDiff({ file, doc, result }); setDiffFocus(null);
+      setMessage(result.marks.length ? `「${file.name}」と比べました：違い ${result.marks.length} 件（「確認」タブと画面の印で見られます）` : `「${file.name}」と比べました：違いはありません`);
+    } catch (e) { toast('danger', (e as Error).message); }
+  };
+  /** 違いの項目から図へ：その場所を画面の真ん中に持ってくる（選びはしない） */
+  const showDiff = (i: number) => {
+    const m = diff?.result.marks[i];
+    const c = canvasRef.current;
+    if (!m || !c || !view) return;
+    setMode3d(false); setDiffFocus(i);
+    setView({ ...view, ox: c.clientWidth / 2 - m.at.x * view.scale, oy: c.clientHeight / 2 + m.at.y * view.scale });
+    setMessage(`${DIFF_TYPE_NAME[m.type]}図形の場所に移りました（${m.label}）`);
+  };
   const sysLayerIds = new Set(doc.systems.map((s) => s.layerId));
+  for (const k of Object.keys(DUCT_SYSTEMS) as DuctSystemKind[]) { const l = doc.layers.find((x) => x.name === ductLayerName(k)); if (l) sysLayerIds.add(l.id); }
   const drawLayerOptions = doc.layers.filter((l) => !sysLayerIds.has(l.id) && (!l.locked || l.id === layerId)).map((l) => ({ value: l.id, label: `${l.name}${l.locked ? '（ロック中）' : ''}` }));
   const propsPanel = () => {
+    const selDucts = [...selection].map((id) => doc.ducts?.[id]).filter((e): e is DuctElement => !!e);
+    if (selDucts.length && selDucts.length === selection.size) return <DuctSelectionPanel items={selDucts} />;
     if ([...selection].some((id) => doc.mep[id])) {
       const fits = [...selection].map((id) => doc.mep[id]).filter((e) => e?.kind === 'fitting');
       if (!selSegs.length && fits.length) {
@@ -751,6 +800,7 @@ export function App() {
         </Panel>
       );
     }
+    if (tool === 'duct') return <DuctDefaultsPanel value={ductDefaults} onChange={setDuctDefaults} prompt={promptFor(tool, pts.length, waitingText, dimMode)} />;
     if (tool === 'pipe') {
       return (
         <Panel title="これから描く配管">
@@ -797,22 +847,23 @@ export function App() {
           <VersionsButton doc={doc} onRestore={(d, name) => { commit('版に戻す', d); setSelection(new Set()); setPts([]); setMessage(`版「${name}」に戻しました（「元に戻す」で戻す前に戻れます）`); }} />
         </ToolGroup>
         <ToolGroup label="描く">
-          <IconButton label="選ぶ" shortcut="S" pressed={tool === 'select'} onClick={() => switchTool('select')}><MousePointer2 size={18} /></IconButton>
-          <IconButton label="配管を描く" shortcut="P" pressed={tool === 'pipe'} onClick={() => switchTool('pipe')}><Waypoints size={18} /></IconButton>
-          <IconButton label="線" shortcut="L" pressed={tool === 'line'} onClick={() => switchTool('line')}><Minus size={18} /></IconButton>
-          <IconButton label="円弧（3点）" shortcut="A" pressed={tool === 'arc'} onClick={() => switchTool('arc')}><Spline size={18} /></IconButton>
-          <IconButton label="折れ線" shortcut="O" pressed={tool === 'polyline'} onClick={() => switchTool('polyline')}><Activity size={18} /></IconButton>
-          <IconButton label="円" shortcut="C" pressed={tool === 'circle'} onClick={() => switchTool('circle')}><Circle size={18} /></IconButton>
-          <IconButton label="文字" shortcut="T" pressed={tool === 'text'} onClick={() => switchTool('text')}><Type size={18} /></IconButton>
-          <IconButton label="寸法" shortcut="D" pressed={tool === 'dim'} onClick={() => switchTool('dim')}><Ruler size={18} /></IconButton>
+          <IconButton label="選ぶ" shortcut={keyHint(opMode, 'select')} pressed={tool === 'select'} onClick={() => switchTool('select')}><MousePointer2 size={18} /></IconButton>
+          <IconButton label="配管を描く" shortcut={keyHint(opMode, 'pipe')} pressed={tool === 'pipe'} onClick={() => switchTool('pipe')}><Waypoints size={18} /></IconButton>
+          <IconButton label="ダクトを描く" shortcut={keyHint(opMode, 'duct')} pressed={tool === 'duct'} onClick={() => switchTool('duct')}><Fan size={18} /></IconButton>
+          <IconButton label="線" shortcut={keyHint(opMode, 'line')} pressed={tool === 'line'} onClick={() => switchTool('line')}><Minus size={18} /></IconButton>
+          <IconButton label="円弧（3点）" shortcut={keyHint(opMode, 'arc')} pressed={tool === 'arc'} onClick={() => switchTool('arc')}><Spline size={18} /></IconButton>
+          <IconButton label="折れ線" shortcut={keyHint(opMode, 'polyline')} pressed={tool === 'polyline'} onClick={() => switchTool('polyline')}><Activity size={18} /></IconButton>
+          <IconButton label="円" shortcut={keyHint(opMode, 'circle')} pressed={tool === 'circle'} onClick={() => switchTool('circle')}><Circle size={18} /></IconButton>
+          <IconButton label="文字" shortcut={keyHint(opMode, 'text')} pressed={tool === 'text'} onClick={() => switchTool('text')}><Type size={18} /></IconButton>
+          <IconButton label="寸法" shortcut={keyHint(opMode, 'dim')} pressed={tool === 'dim'} onClick={() => switchTool('dim')}><Ruler size={18} /></IconButton>
         </ToolGroup>
         <ToolGroup label="直す">
-          <IconButton label="移動" shortcut="M" pressed={tool === 'move'} onClick={() => switchTool('move')}><Move size={18} /></IconButton>
-          <IconButton label="複写" shortcut="K" pressed={tool === 'copy'} onClick={() => switchTool('copy')}><Copy size={18} /></IconButton>
-          <IconButton label="回転" shortcut="R" pressed={tool === 'rotate'} onClick={() => switchTool('rotate')}><RotateCw size={18} /></IconButton>
-          <IconButton label="トリミング" shortcut="X" pressed={tool === 'trim'} onClick={() => switchTool('trim')}><Scissors size={18} /></IconButton>
-          <IconButton label="伸ばす" shortcut="E" pressed={tool === 'extend'} onClick={() => switchTool('extend')}><ArrowRightToLine size={18} /></IconButton>
-          <IconButton label="勾配をつける" shortcut="G" pressed={tool === 'slope'} onClick={() => switchTool('slope')}><TrendingDown size={18} /></IconButton>
+          <IconButton label="移動" shortcut={keyHint(opMode, 'move')} pressed={tool === 'move'} onClick={() => switchTool('move')}><Move size={18} /></IconButton>
+          <IconButton label="複写" shortcut={keyHint(opMode, 'copy')} pressed={tool === 'copy'} onClick={() => switchTool('copy')}><Copy size={18} /></IconButton>
+          <IconButton label="回転" shortcut={keyHint(opMode, 'rotate')} pressed={tool === 'rotate'} onClick={() => switchTool('rotate')}><RotateCw size={18} /></IconButton>
+          <IconButton label="トリミング" shortcut={keyHint(opMode, 'trim')} pressed={tool === 'trim'} onClick={() => switchTool('trim')}><Scissors size={18} /></IconButton>
+          <IconButton label="伸ばす" shortcut={keyHint(opMode, 'extend')} pressed={tool === 'extend'} onClick={() => switchTool('extend')}><ArrowRightToLine size={18} /></IconButton>
+          <IconButton label="勾配をつける" shortcut={keyHint(opMode, 'slope')} pressed={tool === 'slope'} onClick={() => switchTool('slope')}><TrendingDown size={18} /></IconButton>
           <IconButton label="消す" shortcut="Del" disabled={!selection.size} onClick={deleteSelected}><Trash2 size={18} /></IconButton>
         </ToolGroup>
         <ToolGroup label="履歴">
@@ -820,8 +871,12 @@ export function App() {
           <IconButton label="やり直す" shortcut="Ctrl+Y" disabled={!hist.current.canRedo} onClick={redo}><Redo2 size={18} /></IconButton>
         </ToolGroup>
         <ToolGroup label="表示">
-          <IconButton label="全体を表示" shortcut="F" onClick={fit}><Maximize size={18} /></IconButton>
-          <IconButton label="3D 表示" shortcut="V" pressed={mode3d} onClick={toggle3d}><Box3d size={18} /></IconButton>
+          <IconButton label="全体を表示" shortcut={keyHint(opMode, 'fit')} onClick={fit}><Maximize size={18} /></IconButton>
+          <IconButton label="3D 表示" shortcut={keyHint(opMode, 'view3d')} pressed={mode3d} onClick={toggle3d}><Box3d size={18} /></IconButton>
+        </ToolGroup>
+        <ToolGroup label="操作モード">
+          <Select label="操作モード" hideLabel size="sm" value={opMode} options={OP_MODES.map((m) => ({ value: m.id, label: m.name }))} onChange={(v) => setOpMode(v as OpMode)} />
+          <Button size="sm" variant="ghost" onClick={() => setDlgKeys(true)}>キーの一覧</Button>
         </ToolGroup>
         <div class="shell__title"><strong>{doc.project.name}</strong>{hist.current.dirty ? '（未保存の変更あり）' : ''}</div>
       </Toolbar>
@@ -894,9 +949,14 @@ export function App() {
                 <p class="panel-note">開いた端・管径の食い違い・排水の勾配（無い・緩い・逆）を調べます。図を変えるたびに調べ直します。</p>
               </Panel>
               <ClashPanel doc={doc} clashes={clashes} onShow={showClash} />
+              <DiffPanel diff={diff?.result ?? null} stale={!!diff && diff.doc !== doc} focus={diffFocus}
+                onFile={(name, bytes) => runDiff({ name, bytes })} onShow={showDiff}
+                onRecompare={() => diff && runDiff(diff.file)}
+                onClear={() => { setDiff(null); setDiffFocus(null); setMessage('比べるのをやめました（画面の印を消しました）'); }} />
               </>
             ) },
             { id: 'takeoff', title: `材料表（${takeoff.length}）`, content: (
+              <>
               <Panel title="材料表（図面全体）">
                 <Checkbox label="系統ごとに分ける" checked={bySystem} onChange={setBySystem} />
                 <TakeoffTable caption="材料表" rows={takeoffShown} />
@@ -906,13 +966,23 @@ export function App() {
                 </div>
                 <p class="panel-note">直管の長さは管の中心線の長さです（立て管も入ります。継手の差し込み分は引いていません）。Excel には「材料表」と「系統別」の2枚のシートが入ります。</p>
               </Panel>
+              {ductTakeoff.length > 0 && <DuctTakeoffPanel rows={ductTakeoff} />}
+              <Panel title="発注用の材料表">
+                <details class="order">
+                  <summary>開く（割り増し・定尺の本数・手直し）</summary>
+                  <OrderPanel doc={doc} onChange={commit}
+                    onCsv={(rows) => download(`${fileBase}_発注用.csv`, orderCsv(rows), 'text/csv')}
+                    onXlsx={() => download(`${fileBase}_発注用.xlsx`, orderXlsx(doc), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')} />
+                </details>
+              </Panel>
+              </>
             ) },
           ]} />
         </aside>
       </div>
 
       <CommandLine prompt={cmdError ?? prompt} error={!!cmdError} value={cmd} onValueChange={(v) => { setCmd(v); if (v) setCmdError(null); }} inputRef={cmdRef}
-        onSubmit={submitCmd} onEscape={() => { cancel(); canvasRef.current?.focus(); }} />
+        onSubmit={submitCmd} onEscape={() => { cancel(); canvasRef.current?.focus(); }} submitOnSpace={opMode === 'acad' && !(waitingText && tool === 'text')} />
       <StatusBar>
         <span class="num">{cursor ? `X ${fmt(cursor.x)}　Y ${fmt(cursor.y)}` : 'X —　Y —'}</span>
         {tool !== 'select' && pts.length > 0 && cursor && (
@@ -928,6 +998,20 @@ export function App() {
         <span>縮尺 1/{doc.sheets[0]!.scale}</span>
       </StatusBar>
 
+      <Dialog open={dlgKeys} title={`キーの一覧（${OP_MODES.find((m) => m.id === opMode)!.name}）`} onClose={() => setDlgKeys(false)}
+        footer={<Button variant="primary" onClick={() => setDlgKeys(false)}>閉じる</Button>}>
+        <p class="panel-note">{OP_MODES.find((m) => m.id === opMode)!.hint}</p>
+        <table class="table">
+          <caption class="sr-only">キーの一覧</caption>
+          <thead><tr><th scope="col">すること</th><th scope="col">{opMode === 'acad' ? '打つ命令' : 'キー'}</th></tr></thead>
+          <tbody>
+            {keyTable(opMode).map((r) => (
+              <tr key={r.action}><td>{ACTION_NAMES[r.action]}</td><td>{r.keys.join('・')}</td></tr>
+            ))}
+          </tbody>
+        </table>
+        <p class="panel-note">どのモードでも：Ctrl+Z 元に戻す、Ctrl+Y やり直す、Ctrl+S 保存、Delete 消す、Enter 決める、Esc やめる。</p>
+      </Dialog>
       <Dialog open={dlgNew} title="新しい図面" onClose={() => setDlgNew(false)} footer={
         <>
           <Button onClick={() => setDlgNew(false)}>キャンセル</Button>

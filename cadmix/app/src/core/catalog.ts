@@ -1,6 +1,6 @@
 // 部品マスタ（最初の範囲：VP の給水・排水など、20A〜150A）。
 // 実務の決まりはオーナーに確認しながら増やす（推測で継手を作らない）。
-import type { SystemKind } from './types';
+import type { DuctSystemKind, SystemKind } from './types';
 
 export const SIZES = ['20A', '25A', '30A', '40A', '50A', '65A', '75A', '100A', '125A', '150A'] as const;
 
@@ -30,6 +30,14 @@ export const SYSTEM_DEFS: Record<SystemKind, { name: string; mark: string; aci: 
   drain: { name: '排水', mark: 'D', aci: 30, lineType: 'CONTINUOUS' },
   vent: { name: '通気', mark: 'V', aci: 6, lineType: 'DOT' },
   rain: { name: '雨水', mark: 'RD', aci: 4, lineType: 'DASHDOT' },
+};
+
+/** ダクトの系統の決まり（色・線の種類は管と同じ決め方）。mark は図面の文字に使う */
+export const DUCT_SYSTEMS: Record<DuctSystemKind, { name: string; mark: string; aci: number; lineType: string }> = {
+  sa: { name: '給気', mark: 'SA', aci: 4, lineType: 'CONTINUOUS' },
+  ra: { name: '還気', mark: 'RA', aci: 3, lineType: 'DASHED' },
+  ea: { name: '排気', mark: 'EA', aci: 2, lineType: 'DASHDOT' },
+  oa: { name: '外気', mark: 'OA', aci: 6, lineType: 'DOT' },
 };
 
 /** 継手の名前（材料表に出す）。呼び方は会社に合わせて後で直せるよう、ここだけに書く */

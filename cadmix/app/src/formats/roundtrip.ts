@@ -28,8 +28,10 @@ export const ROUNDTRIP_ITEMS = ['ファイル認識', '図面表示', '座標・
 export type RoundTripItemName = (typeof ROUNDTRIP_ITEMS)[number];
 export type RoundTripItem = { item: RoundTripItemName; verdict: Verdict; detail: string };
 type Kind = DistEntity['kind'];
-export type Shape = { kind: Kind; layer: string; label: string };
-export type MovedShape = Shape & { toLayer: string; to: string; deviation: number };
+/** geo：図形の形（元の図面の座標。全体がずれていた時は、ずれを引いた後の形） */
+export type Shape = { kind: Kind; layer: string; label: string; geo?: DistEntity };
+/** toGeo：動いた後・変わった後の形（元の図面の座標） */
+export type MovedShape = Shape & { toLayer: string; to: string; deviation: number; toGeo?: DistEntity };
 /** 元の図面を、どの形で書き出した物と比べるか */
 export type Baseline = 'jww' | 'dxf-r12' | 'dxf-r2018';
 export type FileInput = { bytes: Uint8Array; name: string };
@@ -275,7 +277,7 @@ function compareShapes(expected: Item[], actual: Item[], tol: number): RoundTrip
   const moved: MovedShape[] = [], textChanged: MovedShape[] = [];
   const pair = (r: Rec, c: Rec, list: MovedShape[], dv: number) => {
     r.used = c.used = true;
-    list.push({ kind: r.e.kind, layer: r.layer, label: label(r.e), toLayer: c.layer, to: label(c.show ?? c.e), deviation: dv });
+    list.push({ kind: r.e.kind, layer: r.layer, label: label(r.e), geo: r.e, toLayer: c.layer, to: label(c.show ?? c.e), deviation: dv, toGeo: c.e });
   };
   if (restE.length * restA.length <= MAX_PAIR_SEARCH) {
     for (const r of restE) {
@@ -301,7 +303,7 @@ function compareShapes(expected: Item[], actual: Item[], tol: number): RoundTrip
   for (const [side, list] of [['expected', expected], ['actual', actual]] as const) {
     for (const { e } of list) { const c = counts[e.kind] ?? (counts[e.kind] = { expected: 0, actual: 0 }); c[side]++; }
   }
-  const shape = (r: Rec): Shape => ({ kind: r.e.kind, layer: r.layer, label: label(r.show ?? r.e) });
+  const shape = (r: Rec): Shape => ({ kind: r.e.kind, layer: r.layer, label: label(r.show ?? r.e), geo: r.e });
   return {
     matched, maxDeviation, counts, moved, textChanged,
     missing: exp.filter((r) => !r.used).map(shape),
